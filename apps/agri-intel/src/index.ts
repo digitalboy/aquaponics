@@ -1,5 +1,6 @@
 import { judgeIntelArticle, summarizeIntelArticle } from "./ai";
 import { sendIntelCardToFeishu } from "./feishu";
+import { runGm01DailySummary } from "./gm01DailySummary";
 import { collectFreshArticles } from "./sources";
 import {
   type Env,
@@ -228,6 +229,14 @@ export default {
       return jsonResponse(result, result.ok ? 200 : 500);
     }
 
+    if (url.pathname === "/api/internal/gm01-daily-summary" && request.method === "POST") {
+      if (!isAuthorizedInternal(request, env)) {
+        return jsonResponse({ error: "Unauthorized" }, 401);
+      }
+      const result = await runGm01DailySummary(env, true);
+      return jsonResponse(result, result.ok ? 200 : 500);
+    }
+
     if (url.pathname === "/api/internal/articles" && request.method === "GET") {
       if (!isAuthorizedInternal(request, env)) {
         return jsonResponse({ error: "Unauthorized" }, 401);
@@ -420,6 +429,10 @@ export default {
     // 晚上 20:00 全球学术前沿
     if (hour === 20 && minute < 20) {
       tasks.push(runIntelPipeline(env, "academic", false));
+    }
+    // 晚上 21:00 光明基地(GM01)鱼池与菜池生产日报
+    if (hour === 21 && minute < 20) {
+      tasks.push(runGm01DailySummary(env, false));
     }
 
     if (tasks.length > 0) {

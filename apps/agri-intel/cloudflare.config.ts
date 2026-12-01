@@ -22,6 +22,7 @@ export default defineConfig({
 			DECISION_MIN_SCORE: bindings.text("3.5"),
 			MAX_DAILY_ITEMS: bindings.text("5"),
 			LOOKBACK_HOURS: bindings.text("48"),
+			GM01_BASE_TOKEN: bindings.text("JiwabfeCgaMA8ksr9vOc8gvGnVg"),
 			INTEL_DB: bindings.d1({
 				name: "aquaponics-agri-intel-db",
 				id: "3423d090-1e2d-40a9-903b-d27d3c145d9a",

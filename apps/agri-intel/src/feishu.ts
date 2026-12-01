@@ -17,7 +17,7 @@ function categoryLabel(cat: IntelCategory): string {
   }
 }
 
-async function fetchFeishuTenantToken(appId: string, appSecret: string): Promise<string> {
+export async function fetchFeishuTenantToken(appId: string, appSecret: string): Promise<string> {
   const res = await fetch("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", {
     method: "POST",
     headers: { "Content-Type": "application/json; charset=utf-8" },
