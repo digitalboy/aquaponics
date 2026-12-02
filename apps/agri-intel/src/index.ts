@@ -1,6 +1,11 @@
 import { judgeIntelArticle, summarizeIntelArticle } from "./ai";
 import { sendIntelCardToFeishu } from "./feishu";
-import { runGm01DailySummary, runGm01MorningDispatch, runGm01VegBaselineRollover } from "./gm01DailySummary";
+import {
+  runGm01DailySummary,
+  runGm01MorningDispatch,
+  runGm01VegBaselineRollover,
+  runGm01WeeklyLaborReport,
+} from "./gm01DailySummary";
 import { collectFreshArticles } from "./sources";
 import {
   type Env,
@@ -253,6 +258,14 @@ export default {
       return jsonResponse(result, result.ok ? 200 : 500);
     }
 
+    if (url.pathname === "/api/internal/gm01-weekly-labor" && request.method === "POST") {
+      if (!isAuthorizedInternal(request, env)) {
+        return jsonResponse({ error: "Unauthorized" }, 401);
+      }
+      const result = await runGm01WeeklyLaborReport(env, true);
+      return jsonResponse(result, result.ok ? 200 : 500);
+    }
+
     if (url.pathname === "/api/internal/articles" && request.method === "GET") {
       if (!isAuthorizedInternal(request, env)) {
         return jsonResponse({ error: "Unauthorized" }, 401);
@@ -454,9 +467,12 @@ export default {
     if (hour === 20 && minute < 20) {
       tasks.push(runIntelPipeline(env, "academic", false));
     }
-    // 晚上 21:00 光明基地(GM01)鱼池与菜池生产日报
+    // 晚上 21:00 光明基地(GM01)鱼池与菜池生产日报；每周六 21:00 额外推送临时工周度工时汇总
     if (hour === 21 && minute < 20) {
       tasks.push(runGm01DailySummary(env, false));
+      if (dayOfWeek === 6) {
+        tasks.push(runGm01WeeklyLaborReport(env, false));
+      }
     }
 
     if (tasks.length > 0) {

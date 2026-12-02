@@ -945,3 +945,183 @@ export async function runGm01MorningDispatch(
     return { ok: false, runKey, detail };
   }
 }
+
+interface WorkerWeeklySummary {
+  name: string;
+  fullDays: number;
+  halfDays: number;
+  totalHours: number;
+  details: string[];
+}
+
+/**
+ * 每周六 21:00 汇总过去 7 天（上周日至本周六）每位临时工的出勤工天、小时数与每日工作明细，方便核对结算工资
+ */
+export async function runGm01WeeklyLaborReport(
+  env: Env,
+  force = false,
+): Promise<{ ok: boolean; skipped?: boolean; runKey: string; detail: string }> {
+  const startedAt = nowIsoUtc();
+  const nowMs = Date.parse(startedAt);
+  const endDate = toBjtDateStr(nowMs);
+  const startDate = toBjtDateStr(nowMs - 6 * 24 * 3600 * 1000);
+  const runKey = `gm01_weekly_labor:${endDate}`;
+
+  if (!force) {
+    const existing = await env.INTEL_DB.prepare(
+      `SELECT run_key, status FROM intel_runs WHERE run_key = ?1`,
+    )
+      .bind(runKey)
+      .first<{ run_key: string; status: string }>();
+    if (existing && existing.status === "ok") {
+      return { ok: true, skipped: true, runKey, detail: `already sent ${runKey}` };
+    }
+  }
+
+  const appId = env.FEISHU_APP_ID?.trim();
+  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  const laborBaseToken = env.GM01_LABOR_BASE_TOKEN?.trim() || "T4E4b9le9atu9Qsxh4ccKhcVn4z";
+  const webhookUrl = env.GM01_WEBHOOK_URL?.trim();
+
+  if (!appId || !appSecret || !webhookUrl) {
+    return {
+      ok: false,
+      runKey,
+      detail: "FEISHU_APP_ID, FEISHU_APP_SECRET or GM01_WEBHOOK_URL not configured",
+    };
+  }
+
+  try {
+    const token = await fetchFeishuTenantToken(appId, appSecret);
+    const records = await fetchAllRecords(token, laborBaseToken, GM01_LABOR_TABLE_ID);
+    const weekRows = records
+      .map((r) => ({ date: extractBjtDate(r.fields["用工日期"]), fields: r.fields }))
+      .filter((r) => r.date >= startDate && r.date <= endDate)
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    const byWorker = new Map<string, WorkerWeeklySummary>();
+    const auditNotes: string[] = [];
+
+    for (const row of weekRows) {
+      const selected = extractMultiSelect(row.fields["出勤临时工姓名"]).filter((n) => n !== "其他临时工");
+      const newName = extractText(row.fields["新增临时工姓名"]);
+      const workers = [...selected];
+      if (newName) workers.push(`${newName}(新)`);
+
+      const headcount = extractNumber(row.fields["实际出勤人数"]) ?? 0;
+      if (headcount > 0 && workers.length !== headcount) {
+        auditNotes.push(`${row.date.slice(5)}：填报 ${headcount} 人，名单仅核实 ${workers.length} 人`);
+      }
+
+      const duration = extractText(row.fields["用工时长"]);
+      const hours = extractNumber(row.fields["小时数"]);
+      const workDesc =
+        extractText(row.fields["工作内容详细说明"]) ||
+        extractText(row.fields["其他工作内容说明"]) ||
+        extractMultiSelect(row.fields["工作内容标签"]).filter((t) => t !== "其他").join("、") ||
+        "未注明工作内容";
+
+      const shortDate = row.date.slice(5);
+      const durLabel =
+        duration === "按小时/加班"
+          ? hours !== null
+            ? `${hours}小时`
+            : "按小时(未填小时数)"
+          : duration || "未注明时长";
+
+      for (const name of workers) {
+        const cur = byWorker.get(name) ?? { name, fullDays: 0, halfDays: 0, totalHours: 0, details: [] };
+        if (duration === "全天(1工)") cur.fullDays += 1;
+        else if (duration === "半天(0.5工)") cur.halfDays += 1;
+        else if (duration === "按小时/加班" && hours !== null) cur.totalHours += hours;
+
+        cur.details.push(`${shortDate}(${durLabel})：${workDesc}`);
+        byWorker.set(name, cur);
+      }
+    }
+
+    const workerBlocks: string[] = [];
+    if (byWorker.size === 0) {
+      workerBlocks.push(`• 本周（${startDate} ~ ${endDate}）暂无临时工出勤记录`);
+    } else {
+      const sorted = [...byWorker.values()].sort((a, b) => {
+        const scoreA = a.fullDays + a.halfDays * 0.5 + a.totalHours / 8;
+        const scoreB = b.fullDays + b.halfDays * 0.5 + b.totalHours / 8;
+        return scoreB - scoreA;
+      });
+      for (const w of sorted) {
+        const rawManDays = w.fullDays + w.halfDays * 0.5 + w.totalHours / 8;
+        const totalManDays = Number(rawManDays.toFixed(3));
+        const hourHint = w.totalHours > 0 ? `，含 ${w.totalHours} 小时折算` : "";
+        const summaryStr = totalManDays > 0 ? `**${totalManDays} 天**${hourHint}` : "时长待核";
+        workerBlocks.push(`**${w.name}**（合计：${summaryStr}）\n${w.details.map((d) => `  - ${d}`).join("\n")}`);
+      }
+    }
+
+    if (auditNotes.length > 0) {
+      workerBlocks.push(`---\n**⚠️ 本周待核对记录（人数与名单不符）**：\n${auditNotes.map((n) => `  - ${n}`).join("\n")}`);
+    }
+
+    const cardPayload = {
+      msg_type: "interactive",
+      card: {
+        header: {
+          template: "wathet",
+          title: {
+            tag: "plain_text",
+            content: `💰 光明基地(GM01) 周六临时工工时汇总 (${startDate.slice(5)} ~ ${endDate.slice(5)})`,
+          },
+        },
+        elements: [
+          {
+            tag: "div",
+            text: {
+              tag: "lark_md",
+              content: workerBlocks.join("\n\n"),
+            },
+          },
+          {
+            tag: "action",
+            actions: [
+              {
+                tag: "button",
+                text: { tag: "plain_text", content: "补填/修正用工记录" },
+                type: "default",
+                url: GM01_LABOR_FORM_URL,
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const { ok: isOk, detail } = await postWebhookCard(webhookUrl, cardPayload);
+    if (!force) {
+      await env.INTEL_DB.prepare(
+        `INSERT OR REPLACE INTO intel_runs (
+          run_key, edition, fetched_count, new_count, selected_count, sent_count, status, detail, started_at, finished_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      )
+        .bind(runKey, "gm01_weekly_labor", weekRows.length, 0, 0, isOk ? 1 : 0, isOk ? "ok" : "error", detail, startedAt, nowIsoUtc())
+        .run();
+    }
+    return { ok: isOk, runKey, detail };
+  } catch (err) {
+    const detail = `[app=${appId.slice(0, 10)}] ${err instanceof Error ? err.message : String(err)}`;
+    console.error("runGm01WeeklyLaborReport failed:", detail);
+    if (!force) {
+      try {
+        await env.INTEL_DB.prepare(
+          `INSERT OR REPLACE INTO intel_runs (
+            run_key, edition, fetched_count, new_count, selected_count, sent_count, status, detail, started_at, finished_at
+          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+        )
+          .bind(runKey, "gm01_weekly_labor", 0, 0, 0, 0, "error", detail, startedAt, nowIsoUtc())
+          .run();
+      } catch (dbErr) {
+        console.error("Failed to persist gm01_weekly_labor error:", dbErr);
+      }
+    }
+    return { ok: false, runKey, detail };
+  }
+}
