@@ -442,13 +442,18 @@ function analyzeLaborForDate(records: BitableRecord[], targetDate: string): Labo
       mismatchAlerts.push(`填报出勤 ${headcount} 人，但名单仅核实 ${rowNames.length} 人（${rowNames.join("、") || "无"}）`);
     }
 
-    const area = extractText(r.fields["工作区域"]) || "未注明区域";
+    const rawArea = extractText(r.fields["工作区域"]);
+    const otherArea = extractText(r.fields["其他工作区域说明"]);
+    const area = (rawArea === "其他区域" && otherArea ? otherArea : rawArea) || "未注明区域";
     const duration = extractText(r.fields["用工时长"]);
+    const hours = extractNumber(r.fields["小时数"]);
+    const durationText =
+      duration === "按小时/加班" && hours !== null ? `${duration} ${hours}小时` : duration;
     const detail = extractText(r.fields["工作内容详细说明"]) || extractText(r.fields["其他工作内容说明"]);
     const tags = extractMultiSelect(r.fields["工作内容标签"]).filter((t) => t !== "其他");
     const summaryText = detail || tags.join("、") || "⚠️ 未填写具体工作内容";
     workLines.push(
-      `  - [${area}${duration ? `/${duration}` : ""}] ${rowNames.join("、") || `${headcount}人`}：${summaryText}`,
+      `  - [${area}${durationText ? `/${durationText}` : ""}] ${rowNames.join("、") || `${headcount}人`}：${summaryText}`,
     );
 
     const tPeople = extractNumber(r.fields["明日预计需要人数"]);
