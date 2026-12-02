@@ -459,6 +459,10 @@ export default {
     if ([1, 3, 5].includes(dayOfWeek) && hour === 10 && minute < 20) {
       tasks.push(runIntelPipeline(env, "policy", false));
     }
+    // 每周一中午 12:00 结算上周（周一至周日）临时工工时
+    if (dayOfWeek === 1 && hour === 12 && minute < 20) {
+      tasks.push(runGm01WeeklyLaborReport(env, false));
+    }
     // 中午 12:30 全球开源数据集抓取
     if (hour === 12 && minute >= 30 && minute < 50) {
       tasks.push(runIntelPipeline(env, "dataset", false));
@@ -467,12 +471,9 @@ export default {
     if (hour === 20 && minute < 20) {
       tasks.push(runIntelPipeline(env, "academic", false));
     }
-    // 晚上 21:00 光明基地(GM01)鱼池与菜池生产日报；每周六 21:00 额外推送临时工周度工时汇总
+    // 晚上 21:00 光明基地(GM01)鱼池与菜池生产日报
     if (hour === 21 && minute < 20) {
       tasks.push(runGm01DailySummary(env, false));
-      if (dayOfWeek === 6) {
-        tasks.push(runGm01WeeklyLaborReport(env, false));
-      }
     }
 
     if (tasks.length > 0) {
