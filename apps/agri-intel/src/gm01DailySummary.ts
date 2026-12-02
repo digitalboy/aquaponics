@@ -955,7 +955,7 @@ interface WorkerWeeklySummary {
 }
 
 /**
- * 每周六 21:00 汇总过去 7 天（上周日至本周六）每位临时工的出勤工天、小时数与每日工作明细，方便核对结算工资
+ * 每周一中午 12:00 汇总上一周（上周一至上周日，共 7 天）每位临时工的折算人天与每日工作明细，方便核算上周工资
  */
 export async function runGm01WeeklyLaborReport(
   env: Env,
@@ -963,8 +963,9 @@ export async function runGm01WeeklyLaborReport(
 ): Promise<{ ok: boolean; skipped?: boolean; runKey: string; detail: string }> {
   const startedAt = nowIsoUtc();
   const nowMs = Date.parse(startedAt);
-  const endDate = toBjtDateStr(nowMs);
-  const startDate = toBjtDateStr(nowMs - 6 * 24 * 3600 * 1000);
+  // 周一触发：结算上一周 [上周一, 上周日] = [today - 7d, today - 1d]
+  const endDate = toBjtDateStr(nowMs - 1 * 24 * 3600 * 1000);
+  const startDate = toBjtDateStr(nowMs - 7 * 24 * 3600 * 1000);
   const runKey = `gm01_weekly_labor:${endDate}`;
 
   if (!force) {
@@ -1069,7 +1070,7 @@ export async function runGm01WeeklyLaborReport(
           template: "wathet",
           title: {
             tag: "plain_text",
-            content: `💰 光明基地(GM01) 周六临时工工时汇总 (${startDate.slice(5)} ~ ${endDate.slice(5)})`,
+            content: `💰 光明基地(GM01) 上周临时工工时结算 (${startDate.slice(5)} ~ ${endDate.slice(5)})`,
           },
         },
         elements: [
