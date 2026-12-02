@@ -38,6 +38,7 @@ export interface Env {
   FEISHU_APP_ID?: string;
   FEISHU_APP_SECRET?: string;
   GM01_BASE_TOKEN?: string;
+  GM01_LABOR_BASE_TOKEN?: string;
   GM01_WEBHOOK_URL?: string;
   GOOGLE_AI_STUDIO_API_KEY?: string;
   INTERNAL_API_KEY?: string;

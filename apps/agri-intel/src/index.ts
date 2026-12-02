@@ -1,6 +1,6 @@
 import { judgeIntelArticle, summarizeIntelArticle } from "./ai";
 import { sendIntelCardToFeishu } from "./feishu";
-import { runGm01DailySummary, runGm01VegBaselineRollover } from "./gm01DailySummary";
+import { runGm01DailySummary, runGm01MorningDispatch, runGm01VegBaselineRollover } from "./gm01DailySummary";
 import { collectFreshArticles } from "./sources";
 import {
   type Env,
@@ -245,6 +245,14 @@ export default {
       return jsonResponse(result, result.ok ? 200 : 500);
     }
 
+    if (url.pathname === "/api/internal/gm01-morning-dispatch" && request.method === "POST") {
+      if (!isAuthorizedInternal(request, env)) {
+        return jsonResponse({ error: "Unauthorized" }, 401);
+      }
+      const result = await runGm01MorningDispatch(env, true);
+      return jsonResponse(result, result.ok ? 200 : 500);
+    }
+
     if (url.pathname === "/api/internal/articles" && request.method === "GET") {
       if (!isAuthorizedInternal(request, env)) {
         return jsonResponse({ error: "Unauthorized" }, 401);
@@ -425,6 +433,10 @@ export default {
     // 凌晨 00:30 光明基地(GM01)菜池昨日基线批量延续
     if (hour === 0 && minute >= 20 && minute < 50) {
       tasks.push(runGm01VegBaselineRollover(env, false));
+    }
+    // 早上 07:00 GM01 晨间派工审计播报
+    if (hour === 7 && minute < 20) {
+      tasks.push(runGm01MorningDispatch(env, false));
     }
     // 早上 08:00 全球产业报道
     if (hour === 8 && minute < 20) {

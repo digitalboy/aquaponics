@@ -3,6 +3,8 @@ import { type Env, nowIsoUtc } from "./types";
 
 const GM01_FISH_TABLE_ID = "tblGNDrKwOf3rr1Y";
 const GM01_VEG_TABLE_ID = "tblPuMl0SuoH6opr";
+const GM01_LABOR_TABLE_ID = "tbluLPpm550yefxQ";
+const GM01_LABOR_FORM_URL = "https://vcnumicnjn61.feishu.cn/share/base/shrcnk8EmDNvF1KoqbGC9aaFa8b";
 const BJT_OFFSET_MS = 8 * 3600 * 1000;
 
 const ALL_FISH_PONDS = [
@@ -48,6 +50,29 @@ function extractText(val: unknown): string {
     return extractText((val as { value?: unknown }).value);
   }
   return "";
+}
+
+function extractMultiSelect(val: unknown): string[] {
+  if (!Array.isArray(val)) {
+    const s = extractText(val);
+    return s ? [s] : [];
+  }
+  return val.map((item) => extractText(item)).filter(Boolean);
+}
+
+async function postWebhookCard(
+  webhookUrl: string,
+  cardPayload: Record<string, unknown>,
+): Promise<{ ok: boolean; detail: string }> {
+  const hookRes = await fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify(cardPayload),
+  });
+  const hookData = (await hookRes.json()) as { code?: number; msg?: string; StatusCode?: number };
+  const isOk = hookRes.ok && (hookData.code === 0 || hookData.StatusCode === 0 || hookData.code === undefined);
+  const detail = isOk ? "sent" : `webhook error (${hookData.code ?? hookRes.status}): ${hookData.msg ?? "unknown"}`;
+  return { ok: isOk, detail };
 }
 
 function extractNumber(val: unknown): number | null {
@@ -351,6 +376,142 @@ function buildVegSummaryLines(records: BitableRecord[], targetDate: string): str
     lines.push("• **今日备注**：无异常备注");
   }
 
+  const hasAnyHarvest = [...states.values()].some(
+    (s) => ((s.q1 ?? 0) > 0 && s.harvest1 !== null) || (s.hasSecond === "是" && (s.q2 ?? 0) > 0 && s.harvest2 !== null),
+  );
+  if (plantedCount > 0 && !hasAnyHarvest) {
+    lines.push("• **💡 管理盲区**：当前在种菜池均未填写「预计采收日期」");
+  }
+
+  return lines;
+}
+
+interface LaborAuditResult {
+  hasRecord: boolean;
+  totalHeadcount: number;
+  names: string[];
+  mismatchAlerts: string[];
+  workLines: string[];
+  tomorrowHasPlan: boolean;
+  tomorrowTotalPeople: number | null;
+  tomorrowPlans: string[];
+  tomorrowIssues: string[];
+}
+
+function analyzeLaborForDate(records: BitableRecord[], targetDate: string): LaborAuditResult {
+  const rows = records.filter((r) => extractBjtDate(r.fields["用工日期"]) === targetDate);
+  if (rows.length === 0) {
+    return {
+      hasRecord: false,
+      totalHeadcount: 0,
+      names: [],
+      mismatchAlerts: [],
+      workLines: [],
+      tomorrowHasPlan: false,
+      tomorrowTotalPeople: null,
+      tomorrowPlans: [],
+      tomorrowIssues: ["当日未填报临时工用工记录，也未安排次日工作计划"],
+    };
+  }
+
+  let totalHeadcount = 0;
+  const nameSet = new Set<string>();
+  const mismatchAlerts: string[] = [];
+  const workLines: string[] = [];
+  let tomorrowTotalPeople: number | null = null;
+  const tomorrowPlans: string[] = [];
+  const tomorrowIssues: string[] = [];
+
+  for (const r of rows) {
+    const selectedNames = extractMultiSelect(r.fields["出勤临时工姓名"]);
+    const hasOtherFlag = selectedNames.includes("其他临时工");
+    const knownNames = selectedNames.filter((n) => n !== "其他临时工");
+    const newName = extractText(r.fields["新增临时工姓名"]);
+
+    const rowNames = [...knownNames];
+    if (newName) rowNames.push(`${newName}(新)`);
+    for (const n of rowNames) nameSet.add(n);
+
+    const headcount = extractNumber(r.fields["实际出勤人数"]) ?? 0;
+    totalHeadcount += headcount;
+
+    if (hasOtherFlag && !newName) {
+      mismatchAlerts.push("勾选了「其他临时工」但未填写新增临时工姓名");
+    }
+    if (headcount > 0 && rowNames.length !== headcount) {
+      mismatchAlerts.push(`填报出勤 ${headcount} 人，但名单仅核实 ${rowNames.length} 人（${rowNames.join("、") || "无"}）`);
+    }
+
+    const area = extractText(r.fields["工作区域"]) || "未注明区域";
+    const duration = extractText(r.fields["用工时长"]);
+    const detail = extractText(r.fields["工作内容详细说明"]) || extractText(r.fields["其他工作内容说明"]);
+    const tags = extractMultiSelect(r.fields["工作内容标签"]).filter((t) => t !== "其他");
+    const summaryText = detail || tags.join("、") || "⚠️ 未填写具体工作内容";
+    workLines.push(
+      `  - [${area}${duration ? `/${duration}` : ""}] ${rowNames.join("、") || `${headcount}人`}：${summaryText}`,
+    );
+
+    const tPeople = extractNumber(r.fields["明日预计需要人数"]);
+    if (tPeople !== null) {
+      tomorrowTotalPeople = (tomorrowTotalPeople ?? 0) + tPeople;
+    }
+    const tPlan = extractText(r.fields["明日大概工作内容"]);
+    if (tPlan) {
+      tomorrowPlans.push(tPlan);
+    } else if (tPeople !== null && tPeople > 0) {
+      tomorrowIssues.push(`预计明日用工 ${tPeople} 人，但**未填写具体工作内容**`);
+    }
+  }
+
+  const tomorrowHasPlan =
+    tomorrowTotalPeople !== null && (tomorrowTotalPeople === 0 || tomorrowPlans.length > 0);
+  if (tomorrowTotalPeople === null) {
+    tomorrowIssues.push("未填写「明日预计需要人数」与工作安排");
+  }
+
+  return {
+    hasRecord: true,
+    totalHeadcount,
+    names: [...nameSet],
+    mismatchAlerts,
+    workLines,
+    tomorrowHasPlan,
+    tomorrowTotalPeople,
+    tomorrowPlans,
+    tomorrowIssues,
+  };
+}
+
+function buildLaborSummaryLines(records: BitableRecord[], targetDate: string): string[] {
+  const audit = analyzeLaborForDate(records, targetDate);
+  if (!audit.hasRecord) {
+    return [
+      "• **今日用工**：⚠️ 暂无今日临时工填报记录（若今日未用工可忽略）",
+      "• **🚨 明日派工审计**：**今天并未安排明天的工作！** 请主管确认明日是否用工及具体派工清单。",
+    ];
+  }
+
+  const lines: string[] = [
+    `• **今日出勤**：共 **${audit.totalHeadcount} 人次**（${audit.names.join("、") || "未点选名单"}）`,
+    ...audit.workLines,
+  ];
+
+  if (audit.mismatchAlerts.length > 0) {
+    lines.push(`• **⚠️ 名单/人数核对异常**：${audit.mismatchAlerts.join("；")}`);
+  }
+
+  if (audit.tomorrowTotalPeople === 0 && audit.tomorrowPlans.length === 0) {
+    lines.push("• **明日派工计划**：已确认明日暂不需要临时工（0 人）");
+  } else if (audit.tomorrowHasPlan) {
+    lines.push(
+      `• **📋 明日派工计划**：预计 **${audit.tomorrowTotalPeople} 人** — ${audit.tomorrowPlans.join("；")}`,
+    );
+  } else {
+    lines.push(
+      `• **🚨 明日派工审计**：**今天并未安排明天的工作！**（${audit.tomorrowIssues.join("；")}）`,
+    );
+  }
+
   return lines;
 }
 
@@ -379,6 +540,7 @@ export async function runGm01DailySummary(
   const appId = env.FEISHU_APP_ID?.trim();
   const appSecret = env.FEISHU_APP_SECRET?.trim();
   const baseToken = env.GM01_BASE_TOKEN?.trim() || "JiwabfeCgaMA8ksr9vOc8gvGnVg";
+  const laborBaseToken = env.GM01_LABOR_BASE_TOKEN?.trim() || "T4E4b9le9atu9Qsxh4ccKhcVn4z";
   const webhookUrl = env.GM01_WEBHOOK_URL?.trim();
 
   if (!appId || !appSecret || !webhookUrl) {
@@ -391,13 +553,15 @@ export async function runGm01DailySummary(
 
   try {
     const token = await fetchFeishuTenantToken(appId, appSecret);
-    const [fishRecords, vegRecords] = await Promise.all([
+    const [fishRecords, vegRecords, laborRecords] = await Promise.all([
       fetchAllRecords(token, baseToken, GM01_FISH_TABLE_ID),
       fetchAllRecords(token, baseToken, GM01_VEG_TABLE_ID),
+      fetchAllRecords(token, laborBaseToken, GM01_LABOR_TABLE_ID),
     ]);
 
     const fishLines = buildFishSummaryLines(fishRecords, dateStr);
     const vegLines = buildVegSummaryLines(vegRecords, dateStr);
+    const laborLines = buildLaborSummaryLines(laborRecords, dateStr);
 
     const cardPayload = {
       msg_type: "interactive",
@@ -406,7 +570,7 @@ export async function runGm01DailySummary(
           template: "indigo",
           title: {
             tag: "plain_text",
-            content: `📊 光明基地(GM01) B3 每日生产日报 · ${dateStr}`,
+            content: `📊 光明基地(GM01) 每日生产与用工审计 · ${dateStr}`,
           },
         },
         elements: [
@@ -425,6 +589,14 @@ export async function runGm01DailySummary(
               content: `**🌱 B3 菜池存量与备注**\n${vegLines.join("\n")}`,
             },
           },
+          { tag: "hr" },
+          {
+            tag: "div",
+            text: {
+              tag: "lark_md",
+              content: `**👷 临时工用工与明日派工审计**\n${laborLines.join("\n")}`,
+            },
+          },
           {
             tag: "action",
             actions: [
@@ -440,20 +612,19 @@ export async function runGm01DailySummary(
                 type: "default",
                 url: "https://vcnumicnjn61.feishu.cn/share/base/shrcnF1N1ZeHYT4LEMuJZYj79kc",
               },
+              {
+                tag: "button",
+                text: { tag: "plain_text", content: "补填用工/安排明日派工" },
+                type: "primary",
+                url: GM01_LABOR_FORM_URL,
+              },
             ],
           },
         ],
       },
     };
 
-    const hookRes = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify(cardPayload),
-    });
-    const hookData = (await hookRes.json()) as { code?: number; msg?: string; StatusCode?: number };
-    const isOk = hookRes.ok && (hookData.code === 0 || hookData.StatusCode === 0 || hookData.code === undefined);
-    const detail = isOk ? "sent" : `webhook error (${hookData.code ?? hookRes.status}): ${hookData.msg ?? "unknown"}`;
+    const { ok: isOk, detail } = await postWebhookCard(webhookUrl, cardPayload);
 
     if (!force) {
       await env.INTEL_DB.prepare(
@@ -464,7 +635,7 @@ export async function runGm01DailySummary(
         .bind(
           runKey,
           "gm01_daily",
-          fishRecords.length + vegRecords.length,
+          fishRecords.length + vegRecords.length + laborRecords.length,
           0,
           0,
           isOk ? 1 : 0,
@@ -613,5 +784,159 @@ export async function runGm01VegBaselineRollover(
       }
     }
     return { ok: false, runKey, createdCount: 0, detail };
+  }
+}
+
+/**
+ * 每日早 08:00 晨间派工审计：播报昨日安排的今日临时工任务；若未安排则直接红牌预警暴露管理问题
+ */
+export async function runGm01MorningDispatch(
+  env: Env,
+  force = false,
+): Promise<{ ok: boolean; skipped?: boolean; runKey: string; detail: string }> {
+  const startedAt = nowIsoUtc();
+  const nowMs = Date.parse(startedAt);
+  const todayStr = toBjtDateStr(nowMs);
+  const yesterdayStr = toBjtDateStr(nowMs - 24 * 3600 * 1000);
+  const runKey = `gm01_morning_dispatch:${todayStr}`;
+
+  if (!force) {
+    const existing = await env.INTEL_DB.prepare(
+      `SELECT run_key, status FROM intel_runs WHERE run_key = ?1`,
+    )
+      .bind(runKey)
+      .first<{ run_key: string; status: string }>();
+    if (existing && existing.status === "ok") {
+      return { ok: true, skipped: true, runKey, detail: `already sent ${runKey}` };
+    }
+  }
+
+  const appId = env.FEISHU_APP_ID?.trim();
+  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  const laborBaseToken = env.GM01_LABOR_BASE_TOKEN?.trim() || "T4E4b9le9atu9Qsxh4ccKhcVn4z";
+  const webhookUrl = env.GM01_WEBHOOK_URL?.trim();
+
+  if (!appId || !appSecret || !webhookUrl) {
+    return {
+      ok: false,
+      runKey,
+      detail: "FEISHU_APP_ID, FEISHU_APP_SECRET or GM01_WEBHOOK_URL not configured",
+    };
+  }
+
+  try {
+    const token = await fetchFeishuTenantToken(appId, appSecret);
+    const laborRecords = await fetchAllRecords(token, laborBaseToken, GM01_LABOR_TABLE_ID);
+    const yestAudit = analyzeLaborForDate(laborRecords, yesterdayStr);
+
+    const isExplicitZero =
+      yestAudit.hasRecord && yestAudit.tomorrowTotalPeople === 0 && yestAudit.tomorrowPlans.length === 0;
+    const isMissingPlan = !yestAudit.tomorrowHasPlan;
+
+    const cardPayload = isExplicitZero
+      ? {
+          msg_type: "interactive",
+          card: {
+            header: {
+              template: "grey",
+              title: {
+                tag: "plain_text",
+                content: `☀️ 光明基地(GM01) 晨间派工播报 · ${todayStr}`,
+              },
+            },
+            elements: [
+              {
+                tag: "div",
+                text: {
+                  tag: "lark_md",
+                  content: `**今日无人派工**（昨日已确认今日暂不需要临时工）。\n如现场临时增派人手，请于今日 **17:00** 如实填报。`,
+                },
+              },
+            ],
+          },
+        }
+      : isMissingPlan
+        ? {
+            msg_type: "interactive",
+            card: {
+              header: {
+                template: "red",
+                title: {
+                  tag: "plain_text",
+                  content: `🚨 晨间派工预警 · ${todayStr}：今日无人派工`,
+                },
+              },
+              elements: [
+                {
+                  tag: "div",
+                  text: {
+                    tag: "lark_md",
+                    content: `**今日无人派工**（昨日 ${yesterdayStr} 未录入今日派工计划：${yestAudit.tomorrowIssues.join("；")}）。\n如今天实际有用工需求，**请现场主管立即在群内明确分工**，避免“先干活、下班后再回忆补账”。`,
+                  },
+                },
+                {
+                  tag: "action",
+                  actions: [
+                    {
+                      tag: "button",
+                      text: { tag: "plain_text", content: "今日 17:00 填报用工与明日计划" },
+                      type: "primary",
+                      url: GM01_LABOR_FORM_URL,
+                    },
+                  ],
+                },
+              ],
+            },
+          }
+        : {
+            msg_type: "interactive",
+            card: {
+              header: {
+                template: "blue",
+                title: {
+                  tag: "plain_text",
+                  content: `☀️ 光明基地(GM01) 今日临时工派工单 · ${todayStr}`,
+                },
+              },
+              elements: [
+                {
+                  tag: "div",
+                  text: {
+                    tag: "lark_md",
+                    content: `• **预计用工**：**${yestAudit.tomorrowTotalPeople} 人**\n• **今日工作内容**：${yestAudit.tomorrowPlans.join("；")}\n\n请现场带班按此分工推进，下午 **17:00** 对照验收并填报实际出勤与明日计划。`,
+                  },
+                },
+              ],
+            },
+          };
+
+    const { ok: isOk, detail } = await postWebhookCard(webhookUrl, cardPayload);
+    if (!force) {
+      await env.INTEL_DB.prepare(
+        `INSERT OR REPLACE INTO intel_runs (
+          run_key, edition, fetched_count, new_count, selected_count, sent_count, status, detail, started_at, finished_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      )
+        .bind(runKey, "gm01_morning_dispatch", laborRecords.length, 0, 0, isOk ? 1 : 0, isOk ? "ok" : "error", detail, startedAt, nowIsoUtc())
+        .run();
+    }
+    return { ok: isOk, runKey, detail };
+  } catch (err) {
+    const detail = `[app=${appId.slice(0, 10)}] ${err instanceof Error ? err.message : String(err)}`;
+    console.error("runGm01MorningDispatch failed:", detail);
+    if (!force) {
+      try {
+        await env.INTEL_DB.prepare(
+          `INSERT OR REPLACE INTO intel_runs (
+            run_key, edition, fetched_count, new_count, selected_count, sent_count, status, detail, started_at, finished_at
+          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+        )
+          .bind(runKey, "gm01_morning_dispatch", 0, 0, 0, 0, "error", detail, startedAt, nowIsoUtc())
+          .run();
+      } catch (dbErr) {
+        console.error("Failed to persist gm01_morning_dispatch error:", dbErr);
+      }
+    }
+    return { ok: false, runKey, detail };
   }
 }
