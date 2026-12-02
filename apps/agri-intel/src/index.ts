@@ -1,6 +1,6 @@
 import { judgeIntelArticle, summarizeIntelArticle } from "./ai";
 import { sendIntelCardToFeishu } from "./feishu";
-import { runGm01DailySummary } from "./gm01DailySummary";
+import { runGm01DailySummary, runGm01VegBaselineRollover } from "./gm01DailySummary";
 import { collectFreshArticles } from "./sources";
 import {
   type Env,
@@ -237,6 +237,14 @@ export default {
       return jsonResponse(result, result.ok ? 200 : 500);
     }
 
+    if (url.pathname === "/api/internal/gm01-veg-rollover" && request.method === "POST") {
+      if (!isAuthorizedInternal(request, env)) {
+        return jsonResponse({ error: "Unauthorized" }, 401);
+      }
+      const result = await runGm01VegBaselineRollover(env, true);
+      return jsonResponse(result, result.ok ? 200 : 500);
+    }
+
     if (url.pathname === "/api/internal/articles" && request.method === "GET") {
       if (!isAuthorizedInternal(request, env)) {
         return jsonResponse({ error: "Unauthorized" }, 401);
@@ -414,6 +422,10 @@ export default {
     const { hour, minute, dayOfWeek } = getBeijingTimeParts(Date.now());
     const tasks: Array<Promise<unknown>> = [];
 
+    // 凌晨 00:30 光明基地(GM01)菜池昨日基线批量延续
+    if (hour === 0 && minute >= 20 && minute < 50) {
+      tasks.push(runGm01VegBaselineRollover(env, false));
+    }
     // 早上 08:00 全球产业报道
     if (hour === 8 && minute < 20) {
       tasks.push(runIntelPipeline(env, "industry", false));
