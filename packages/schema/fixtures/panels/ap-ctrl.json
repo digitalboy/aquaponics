@@ -334,19 +334,16 @@
       "dip_switch_mode": "default_open",
       "poe_budget_w": 360,
       "ports": [
-        { "port_id": "Port 01", "role": "poe_camera", "poe_standard": "802.3af", "allocated_power_w": 6, "target_device_id": "CAM-GATE-IN-01", "target_device_name": "正门内枪机", "target_ip": "192.168.1.101", "cable_tag": "NET-CAM01-P01" },
-        { "port_id": "Port 02", "role": "poe_camera", "poe_standard": "802.3af", "allocated_power_w": 6, "target_device_id": "CAM-GATE-OUT-01", "target_device_name": "正门外枪机", "target_ip": "192.168.1.102", "cable_tag": "NET-CAM02-P02" },
-        { "port_id": "Port 03", "role": "poe_camera", "poe_standard": "802.3af", "allocated_power_w": 6, "target_device_id": "CAM-BACK-IN-01", "target_device_name": "后门内枪机", "target_ip": "192.168.1.103", "cable_tag": "NET-CAM03-P03" },
-        { "port_id": "Port 04", "role": "poe_camera", "poe_standard": "802.3af", "allocated_power_w": 6, "target_device_id": "CAM-FISH-PAN-01", "target_device_name": "鱼池全景（向北）", "target_ip": "192.168.1.104", "cable_tag": "NET-CAM04-P04" },
+        { "port_id": "Port 01", "role": "lan_device", "poe_standard": "none", "allocated_power_w": 0, "target_device_id": "PLC-CPU-01", "target_device_name": "汇川 Easy320 ETH1", "target_ip": "192.168.1.10", "cable_tag": "NET-PLC-P01" },
+        { "port_id": "Port 02", "role": "lan_device", "poe_standard": "none", "allocated_power_w": 0, "target_device_id": "IPC-EDGE-01", "target_device_name": "倍控 N100 enp2s0", "target_ip": "192.168.1.50", "cable_tag": "NET-IPC-P02" },
+        { "port_id": "Port 03", "role": "lan_device", "poe_standard": "none", "allocated_power_w": 0, "target_device_id": "GW-MODEM-01", "target_device_name": "中国电信光猫 (PPPoE主网关)", "target_ip": "192.168.1.1", "cable_tag": "NET-GW-P03" },
+        { "port_id": "Port 04", "role": "lan_device", "poe_standard": "none", "allocated_power_w": 0, "target_device_id": "GW-ROUTER-01", "target_device_name": "导轨4 TL-TR904 (Web档纯WiFi AP)", "target_ip": "192.168.1.2", "cable_tag": "NET-WIFI-P04" },
         { "port_id": "Port 05", "role": "poe_camera", "poe_standard": "802.3af", "allocated_power_w": 6, "target_device_id": "CAM-FISH-P5-01", "target_device_name": "5号3米池近景", "target_ip": "192.168.1.105", "cable_tag": "NET-CAM05-P05" },
         { "port_id": "Port 06", "role": "poe_camera", "poe_standard": "802.3af", "allocated_power_w": 6, "target_device_id": "CAM-HYDRO-PAN-01", "target_device_name": "蔬菜全景（向西）", "target_ip": "192.168.1.106", "cable_tag": "NET-CAM06-P06" },
         { "port_id": "Port 07", "role": "poe_camera", "poe_standard": "802.3af", "allocated_power_w": 6, "target_device_id": "CAM-EQUIP-IN-01", "target_device_name": "设备进出门内", "target_ip": "192.168.1.107", "cable_tag": "NET-CAM07-P07" },
         { "port_id": "Port 19", "role": "poe_edge_box", "poe_standard": "802.3at", "allocated_power_w": 10, "target_device_id": "AP-EDGE-03", "target_device_name": "温室8米主立柱边缘箱", "target_ip": "192.168.1.15", "cable_tag": "NET-EDGE03-P19" },
         { "port_id": "Port 20", "role": "poe_edge_box", "poe_standard": "802.3at", "allocated_power_w": 12, "target_device_id": "AP-EDGE-02", "target_device_name": "出水调理池边缘控制箱", "target_ip": "192.168.1.12", "cable_tag": "NET-EDGE02-P20" },
         { "port_id": "Port 21", "role": "poe_edge_box", "poe_standard": "802.3at", "allocated_power_w": 12, "target_device_id": "AP-EDGE-01", "target_device_name": "进水调理池边缘控制箱", "target_ip": "192.168.1.11", "cable_tag": "NET-EDGE01-P21" },
-        { "port_id": "Port 22", "role": "lan_device", "poe_standard": "none", "allocated_power_w": 0, "target_device_id": "IPC-EDGE-01", "target_device_name": "倍控 N100 ETH1", "target_ip": "192.168.1.50", "cable_tag": "NET-IPC-P22" },
-        { "port_id": "Port 23", "role": "lan_device", "poe_standard": "none", "allocated_power_w": 0, "target_device_id": "PLC-CPU-01", "target_device_name": "汇川 Easy320 ETH1", "target_ip": "192.168.1.10", "cable_tag": "NET-PLC-P23" },
-        { "port_id": "Port 24", "role": "lan_device", "poe_standard": "none", "allocated_power_w": 0, "target_device_id": "GW-ROUTER-01", "target_device_name": "导轨4 工业无线路由器", "target_ip": "192.168.1.1", "cable_tag": "NET-GW-P24" },
         { "port_id": "Uplink G1", "role": "uplink_nvr", "poe_standard": "none", "allocated_power_w": 0, "target_device_id": "NVR-HIK-01", "target_device_name": "上层隔板 海康 DS-7816N-Q2 NVR", "target_ip": "192.168.1.100", "cable_tag": "NET-NVR-G01" }
       ]
     }
@@ -364,24 +361,46 @@
       "length_m": 40
     },
     {
-      "wire_id": "W-P23",
-      "cable_tag": "NET-PLC-P23",
+      "wire_id": "W-P01",
+      "cable_tag": "NET-PLC-P01",
       "cable_type": "Cat6_STP",
       "wire_spec": "0.5m Cat6 屏蔽短跳线",
       "color_code": "rj45",
       "signal_desc": "汇川 Easy320 PLC 主网通信 (ETH1)",
-      "from": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A1", "terminal_or_port": "Port 23" },
+      "from": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A1", "terminal_or_port": "Port 01" },
       "to": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A4", "terminal_or_port": "ETH1" },
       "length_m": 0.5
     },
     {
-      "wire_id": "W-P24",
-      "cable_tag": "NET-GW-P24",
+      "wire_id": "W-P02",
+      "cable_tag": "NET-IPC-P02",
+      "cable_type": "Cat6_STP",
+      "wire_spec": "0.5m Cat6 屏蔽短跳线",
+      "color_code": "rj45",
+      "signal_desc": "倍控 N100 工控机主网通信 (enp2s0)",
+      "from": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A1", "terminal_or_port": "Port 02" },
+      "to": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A3", "terminal_or_port": "enp2s0" },
+      "length_m": 0.5
+    },
+    {
+      "wire_id": "W-P03",
+      "cable_tag": "NET-GW-P03",
+      "cable_type": "Cat6_STP",
+      "wire_spec": "1.0m Cat6 屏蔽跳线",
+      "color_code": "rj45",
+      "signal_desc": "下层隔板交换机 Port 03 至电信光猫千兆 LAN 口 (主网关 192.168.1.1)",
+      "from": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A1", "terminal_or_port": "Port 03" },
+      "to": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A9", "terminal_or_port": "LAN" },
+      "length_m": 1.0
+    },
+    {
+      "wire_id": "W-P04",
+      "cable_tag": "NET-WIFI-P04",
       "cable_type": "Cat6_STP",
       "wire_spec": "1.5m Cat6 屏蔽跳线",
       "color_code": "rj45",
-      "signal_desc": "下层隔板交换机 Port 24 至导轨 4 工业无线路由器 LAN 口",
-      "from": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A1", "terminal_or_port": "Port 24" },
+      "signal_desc": "下层隔板交换机 Port 04 至导轨 4 工业无线路由器 TL-TR904 LAN 口 (Web档纯AP 192.168.1.2)",
+      "from": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A1", "terminal_or_port": "Port 04" },
       "to": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A8", "terminal_or_port": "LAN" },
       "length_m": 1.5
     }
