@@ -39,6 +39,8 @@ class VideoAgent:
         self._hls_inflight: set[Path] = set()
         self._inflight_cmds: set[str] = set()
         self._capture_inflight: set[str] = set()
+        self._cam_tcp_ok: dict[str, bool] = {c: True for c in cfg.active_cameras}
+        self._cam_snap_fail_streak: dict[str, int] = {c: 0 for c in cfg.active_cameras}
         self._faces_version: str = ""
         self.face_rec: FaceRecognizer | None = self._init_face_recognizer()
 
@@ -138,8 +140,49 @@ class VideoAgent:
         if prefer_hd:
             hd_snap = await self.runner.capture_snapshot(f"{cam_id}-HD")
             if hd_snap is not None:
+                self._cam_snap_fail_streak[cam_id] = 0
                 return hd_snap
-        return await self.runner.capture_snapshot(cam_id)
+        snap = await self.runner.capture_snapshot(cam_id)
+        if snap is not None:
+            self._cam_snap_fail_streak[cam_id] = 0
+        else:
+            self._cam_snap_fail_streak[cam_id] = self._cam_snap_fail_streak.get(cam_id, 0) + 1
+        return snap
+
+    def _resolve_cam_status(self, cam_id: str) -> str:
+        if not self._cam_tcp_ok.get(cam_id, True):
+            return "offline"
+        if self._cam_snap_fail_streak.get(cam_id, 0) >= 3:
+            return "degraded"
+        return "online"
+
+    async def camera_probe_loop(self) -> None:
+        """每 15 秒轻量探测各摄像头 RTSP 554 端口连通性，精准区分摄像头故障与工控机故障。"""
+        async def _probe_one(cam_id: str, ip: str) -> None:
+            ok = False
+            try:
+                _, writer = await asyncio.wait_for(asyncio.open_connection(ip, 554), timeout=2.5)
+                writer.close()
+                await writer.wait_closed()
+                ok = True
+            except Exception:
+                ok = False
+            prev = self._cam_tcp_ok.get(cam_id, True)
+            self._cam_tcp_ok[cam_id] = ok
+            if prev and not ok:
+                logger.warning("Camera RTSP port 554 unreachable: cam=%s ip=%s", cam_id, ip)
+            elif not prev and ok:
+                logger.info("Camera RTSP port 554 recovered: cam=%s ip=%s", cam_id, ip)
+
+        while True:
+            tasks = [
+                _probe_one(cam_id, self.cfg.cam_ip_map[cam_id])
+                for cam_id in self.cfg.active_cameras
+                if cam_id in self.cfg.cam_ip_map
+            ]
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.sleep(15.0)
 
     async def _run_single_command(self, client: httpx.AsyncClient, cmd: dict) -> None:
         cmd_id = cmd["cmd_id"]
@@ -270,7 +313,7 @@ class VideoAgent:
                         "cameras": [
                             {
                                 "cam_id": c,
-                                "status": "online",
+                                "status": self._resolve_cam_status(c),
                                 "active_live": self.runner.is_live_active(c),
                             }
                             for c in self.cfg.active_cameras
@@ -625,6 +668,7 @@ class VideoAgent:
         async with httpx.AsyncClient(timeout=20.0) as client:
             await asyncio.gather(
                 self.heartbeat_loop(client),
+                self.camera_probe_loop(),
                 self.snapshot_loop(client),
                 self.snapshot_upload_loop(client),
                 self.hls_upload_loop(client),
