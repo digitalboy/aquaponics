@@ -1,7 +1,11 @@
 import asyncio
+import logging
+import os
 from pathlib import Path
 
 from .utils import utc_now_iso
+
+logger = logging.getLogger("video-agent")
 
 
 class FFmpegRunner:
@@ -65,34 +69,69 @@ class FFmpegRunner:
             return None
         return out_file, ts
 
-    async def start_live_hls(self, cam_id: str, segment_sec: int = 4) -> None:
-        """启动按需 HLS 切片进程（将海康 H.265 子码流转为浏览器兼容 H.264 5fps，强制 -an）。"""
-        if self.is_live_active(cam_id):
-            return
+    @staticmethod
+    def _can_use_vaapi() -> bool:
+        """检查当前进程是否有权限访问 Intel VAAPI 硬件渲染节点。"""
+        dri = Path("/dev/dri/renderD128")
+        return dri.exists() and os.access(dri, os.R_OK | os.W_OK)
 
-        hls_dir = self.ram_dir / "hls" / cam_id
-        hls_dir.mkdir(parents=True, exist_ok=True)
-        playlist = hls_dir / "live.m3u8"
-        seg_pattern = str(hls_dir / "%Y%m%dT%H%M%SZ.ts")
+    def _build_live_hls_cmd(
+        self,
+        stream_name: str,
+        playlist: Path,
+        seg_pattern: str,
+        segment_sec: int,
+        use_vaapi: bool,
+        width: int,
+        height: int,
+        fps: int,
+        bitrate_kbps: int,
+    ) -> list[str]:
+        base = ["ffmpeg", "-y", "-rtsp_transport", "tcp"]
+        if use_vaapi:
+            base.extend(["-vaapi_device", "/dev/dri/renderD128"])
+        base.extend(["-i", f"{self.rtsp_base}/{stream_name}", "-an"])
 
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-rtsp_transport",
-            "tcp",
-            "-i",
-            f"{self.rtsp_base}/{cam_id}",
-            "-an",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "ultrafast",
-            "-tune",
-            "zerolatency",
+        gop = max(fps * 2, 10)
+        maxrate = int(bitrate_kbps * 1.3)
+        bufsize = bitrate_kbps * 2
+
+        if use_vaapi:
+            base.extend([
+                "-vf",
+                f"format=nv12,hwupload,scale_vaapi=w={width}:h={height}",
+                "-c:v",
+                "h264_vaapi",
+                "-b:v",
+                f"{bitrate_kbps}k",
+                "-maxrate",
+                f"{maxrate}k",
+                "-bufsize",
+                f"{bufsize}k",
+            ])
+        else:
+            base.extend([
+                "-vf",
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-tune",
+                "zerolatency",
+                "-b:v",
+                f"{bitrate_kbps}k",
+                "-maxrate",
+                f"{maxrate}k",
+                "-bufsize",
+                f"{bufsize}k",
+            ])
+
+        base.extend([
             "-r",
-            "5",
+            str(fps),
             "-g",
-            "10",
+            str(gop),
             "-f",
             "hls",
             "-hls_time",
@@ -106,13 +145,72 @@ class FFmpegRunner:
             "-hls_segment_filename",
             seg_pattern,
             str(playlist),
-        ]
+        ])
+        return base
+
+    async def start_live_hls(
+        self,
+        cam_id: str,
+        stream_name: str | None = None,
+        segment_sec: int = 4,
+        hw_accel: bool = True,
+        width: int = 1280,
+        height: int = 720,
+        fps: int = 12,
+        bitrate_kbps: int = 1500,
+    ) -> None:
+        """
+        启动按需 HLS 切片进程（将海康 H.265 码流转为浏览器兼容 H.264，强制 -an）。
+        注意：进程表 key 与输出目录固定使用规范 cam_id（不带 -HD），确保心跳状态与 D1 入库一致；
+        若指定 -HD 主码流拉流失败，自动降级回子码流 cam_id。
+        """
+        if self.is_live_active(cam_id):
+            return
+
+        hls_dir = self.ram_dir / "hls" / cam_id
+        hls_dir.mkdir(parents=True, exist_ok=True)
+        for old_file in hls_dir.iterdir():
+            if old_file.is_file() and old_file.suffix in (".ts", ".m3u8"):
+                old_file.unlink(missing_ok=True)
+
+        playlist = hls_dir / "live.m3u8"
+        seg_pattern = str(hls_dir / "%Y%m%dT%H%M%SZ.ts")
+        use_vaapi = hw_accel and self._can_use_vaapi()
+        target_stream = stream_name or cam_id
+
+        cmd = self._build_live_hls_cmd(
+            target_stream, playlist, seg_pattern, segment_sec, use_vaapi, width, height, fps, bitrate_kbps
+        )
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
         )
         self._live_procs[cam_id] = proc
+        logger.info(
+            "Started live HLS: cam=%s stream=%s encoder=%s %dx%d@%dfps",
+            cam_id,
+            target_stream,
+            "h264_vaapi" if use_vaapi else "libx264",
+            width,
+            height,
+            fps,
+        )
+
+        # 若拉取 -HD 主码流在 2.5s 内即异常退出（如该机位未配置 -HD），自动降级子码流
+        if target_stream != cam_id:
+            await asyncio.sleep(2.5)
+            if proc.returncode is not None:
+                logger.warning("Live stream %s exited early (%s), falling back to %s", target_stream, proc.returncode, cam_id)
+                fb_cmd = self._build_live_hls_cmd(
+                    cam_id, playlist, seg_pattern, segment_sec, use_vaapi, width, height, fps, bitrate_kbps
+                )
+                fb_proc = await asyncio.create_subprocess_exec(
+                    *fb_cmd,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                self._live_procs[cam_id] = fb_proc
 
     async def stop_live_hls(self, cam_id: str) -> None:
         """停止按需 HLS 切片进程并清理内存盘临时清单。"""

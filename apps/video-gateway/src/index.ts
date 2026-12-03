@@ -1,4 +1,9 @@
-import { dispatchAlertNotifications, runHealthCheckAndAlert, runPeriodicFeishuDigest } from "./alerts";
+import {
+  cleanupExpiredMediaRows,
+  dispatchAlertNotifications,
+  runHealthCheckAndAlert,
+  runPeriodicFeishuDigest,
+} from "./alerts";
 import {
   type ApprovalReportPeriod,
   inspectPurchaseApproval,
@@ -272,6 +277,7 @@ export default {
         runHealthCheckAndAlert(env),
         runPeriodicFeishuDigest(env),
         runScheduledApprovalReports(env),
+        cleanupExpiredMediaRows(env),
       ]),
     );
   },

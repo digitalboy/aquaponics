@@ -201,11 +201,11 @@ export function AquaponicsVideoPlayer({
 
       setRemainingSec(0);
       pullLatest();
-      // 工控机空闲心跳 5s，6s 后顺带回捞一次刚抓拍上传的新图
+      // 工控机空闲心跳 2s，3s 后顺带回捞一次刚抓拍上传的新图
       if (followUpTimer !== undefined) window.clearTimeout(followUpTimer);
       followUpTimer = window.setTimeout(() => {
         if (!cancelled && !document.hidden) pullLatest();
-      }, 6000);
+      }, 3000);
       rem = autoRefreshSec;
       setRemainingSec(rem);
     }
@@ -294,7 +294,7 @@ export function AquaponicsVideoPlayer({
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-zinc-950/75 text-xs">
           <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
           <span className="font-medium">
-            {status === "waking" ? "正在唤醒 4G 边缘推流..." : "正在加载视频通道..."}
+            {status === "waking" ? "正在唤醒边缘实时推流..." : "正在加载视频通道..."}
           </span>
           <span className="text-zinc-400">{camId}</span>
         </div>

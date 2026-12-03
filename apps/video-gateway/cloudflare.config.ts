@@ -22,7 +22,7 @@ export default defineConfig({
 			ALERT_EMAIL_TO: bindings.text("digitalboyzone@gmail.com"),
 			ALERT_EMAIL_FROM: bindings.text("video-alert@guoshu.dev"),
 			HEARTBEAT_TIMEOUT_SEC: bindings.text("300"),
-			SNAPSHOT_STALE_SEC: bindings.text("1500"),
+			SNAPSHOT_STALE_SEC: bindings.text("300"),
 			ALERT_COOLDOWN_SEC: bindings.text("1800"),
 			DIGEST_INTERVAL_SEC: bindings.text("3600"),
 			VIDEO_DB: bindings.d1({

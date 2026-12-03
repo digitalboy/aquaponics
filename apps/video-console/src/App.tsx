@@ -47,7 +47,7 @@ export function App() {
           {!isAdmin && (
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background/80 px-3 py-1 text-xs text-muted-foreground">
               <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
-              <span>每 15 秒自动更新现场画面</span>
+              <span>每 5 秒自动更新现场画面</span>
             </div>
           )}
         </div>
@@ -58,11 +58,11 @@ export function App() {
           <AdminFacePanel gatewayUrl={DEFAULT_GATEWAY} onBack={exitAdmin} />
         ) : (
           <>
-            {/* 固定 15 秒前台自动刷新（切后台自动暂停）；一期演示阶段免鉴权、隐藏按需直播入口 */}
+            {/* 光纤宽带模式：5 秒前台自动刷新（切后台自动暂停）+ 开放按需实时直播入口（切后台/5分钟超时自动断流） */}
             <CameraMonitorGrid
               gatewayUrl={DEFAULT_GATEWAY}
-              autoRefreshSec={15}
-              allowLive={false}
+              autoRefreshSec={5}
+              allowLive={true}
             />
             <div className="mt-6 flex justify-end">
               <button

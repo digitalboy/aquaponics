@@ -28,6 +28,11 @@ class AgentConfig:
     # =========================================================================
     snapshot_use_hd: bool
     live_use_hd: bool
+    live_hw_accel: bool
+    live_width: int
+    live_height: int
+    live_fps: int
+    live_bitrate_kbps: int
     heartbeat_idle_sec: int
     heartbeat_active_sec: int
     active_cameras: list[str]
@@ -78,10 +83,15 @@ class AgentConfig:
             snapshot_spool_dir=Path(os.getenv("SNAPSHOT_SPOOL_DIR", "/var/spool/aquaponics/snapshots")),
             snapshot_spool_limit_mb=int(os.getenv("SNAPSHOT_SPOOL_LIMIT_MB", "1024")),
             mediamtx_rtsp_base=os.getenv("MEDIAMTX_RTSP_BASE", "rtsp://127.0.0.1:8554").rstrip("/"),
-            snapshot_interval_sec=int(os.getenv("SNAPSHOT_INTERVAL_SEC", "600")),
+            snapshot_interval_sec=int(os.getenv("SNAPSHOT_INTERVAL_SEC", "60")),
             snapshot_use_hd=os.getenv("SNAPSHOT_USE_HD", "true").lower() in ("1", "true", "yes"),
-            live_use_hd=os.getenv("LIVE_USE_HD", "false").lower() in ("1", "true", "yes"),
-            heartbeat_idle_sec=int(os.getenv("HEARTBEAT_IDLE_SEC", "10")),
+            live_use_hd=os.getenv("LIVE_USE_HD", "true").lower() in ("1", "true", "yes"),
+            live_hw_accel=os.getenv("LIVE_HW_ACCEL", "true").lower() in ("1", "true", "yes"),
+            live_width=int(os.getenv("LIVE_WIDTH", "1280")),
+            live_height=int(os.getenv("LIVE_HEIGHT", "720")),
+            live_fps=int(os.getenv("LIVE_FPS", "12")),
+            live_bitrate_kbps=int(os.getenv("LIVE_BITRATE_KBPS", "1500")),
+            heartbeat_idle_sec=int(os.getenv("HEARTBEAT_IDLE_SEC", "2")),
             heartbeat_active_sec=int(os.getenv("HEARTBEAT_ACTIVE_SEC", "3")),
             active_cameras=[c.strip() for c in raw_cams.split(",") if c.strip()],
             night_ai_enabled=os.getenv("NIGHT_AI_ENABLED", "true").lower() in ("1", "true", "yes"),

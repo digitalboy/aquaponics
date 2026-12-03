@@ -149,16 +149,25 @@ class VideoAgent:
             ok = True
             if action == "wake_live":
                 live_stream = f"{cam_id}-HD" if self.cfg.live_use_hd else cam_id
-                await self.runner.start_live_hls(live_stream, segment_sec=int(payload.get("segment_sec", 4)))
+                await self.runner.start_live_hls(
+                    cam_id,
+                    stream_name=live_stream,
+                    segment_sec=int(payload.get("segment_sec", 4)),
+                    hw_accel=self.cfg.live_hw_accel,
+                    width=self.cfg.live_width,
+                    height=self.cfg.live_height,
+                    fps=self.cfg.live_fps,
+                    bitrate_kbps=self.cfg.live_bitrate_kbps,
+                )
             elif action == "sleep_live":
-                await self.runner.stop_live_hls(f"{cam_id}-HD" if self.cfg.live_use_hd else cam_id)
+                await self.runner.stop_live_hls(cam_id)
             elif action == "capture_now":
-                # 网页 15s 实时刷屏按 live_use_hd 策略走（一期 4G 默认子码流秒开，宽带后可改 LIVE_USE_HD=true）
+                # 网页 5s 实时刷屏按 live_use_hd 策略走；与 1 分钟保底归档 snapshots/ 前缀隔离，便于 R2 短期过期
                 snap = await self._capture_prefer_hd(cam_id, prefer_hd=self.cfg.live_use_hd)
                 if snap:
                     f, ts = snap
                     date_path = ts[:10].replace("-", "/")
-                    r2_key = f"snapshots/{self.cfg.site_id}/{cam_id}/{date_path}/{ts.replace(':', '-')}.jpg"
+                    r2_key = f"live-snapshots/{self.cfg.site_id}/{cam_id}/{date_path}/{ts.replace(':', '-')}.jpg"
                     ok = await self._upload_and_ingest(client, f, r2_key, "snapshot", cam_id, ts)
                 else:
                     ok = False

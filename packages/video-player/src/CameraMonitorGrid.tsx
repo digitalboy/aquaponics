@@ -38,6 +38,36 @@ export function CameraMonitorGrid({
     [gatewayUrl, siteId, authToken],
   );
 
+  const hasAnyLive = allowLive && Object.values(liveSet).some(Boolean);
+
+  // 带宽保护：切后台 3 秒或单次连续观看直播超过 5 分钟，自动切回快照模式以节省光纤上行带宽
+  useEffect(() => {
+    if (!hasAnyLive) return;
+    let hideTimer: number | undefined;
+    const idleTimer = window.setTimeout(() => {
+      setLiveSet({});
+    }, 5 * 60 * 1000);
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(() => {
+          if (document.hidden) setLiveSet({});
+        }, 3000);
+      } else if (hideTimer !== undefined) {
+        window.clearTimeout(hideTimer);
+        hideTimer = undefined;
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(idleTimer);
+      if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [hasAnyLive]);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -122,7 +152,7 @@ export function CameraMonitorGrid({
                   mode={isLive ? "live" : "snapshot"}
                   autoRefreshSec={autoRefreshSec}
                   refreshNonce={refreshMap[cam.cam_id] ?? 0}
-                  onClick={() => setDialogCam(cam)}
+                  onClick={isLive ? undefined : () => setDialogCam(cam)}
                 />
               </CardContent>
             </Card>

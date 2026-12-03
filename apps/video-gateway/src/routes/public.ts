@@ -185,9 +185,9 @@ export async function handlePublicRoutes(
       .bind(siteId, camId, start, end, limit)
       .all<{ r2_key: string; captured_at: string; size_bytes: number; width: number; height: number }>();
 
-    // 若前端浏览携带 refresh=1，则按 12 秒防抖下发一次 capture_now 指令，实现“看时 15s 刷新、不看不费流量”
+    // 若前端浏览携带 refresh=1，则按 3.5 秒防抖下发一次 capture_now 指令，适配前端 5s 自动刷新（切后台自动暂停不费资源）
     if (url.searchParams.get("refresh") === "1") {
-      const debounceCutoff = new Date(Date.now() - 12_000).toISOString();
+      const debounceCutoff = new Date(Date.now() - 3_500).toISOString();
       const latestCaptured = results[0]?.captured_at || "";
       if (latestCaptured < debounceCutoff) {
         const recentCmd = await env.VIDEO_DB.prepare(
