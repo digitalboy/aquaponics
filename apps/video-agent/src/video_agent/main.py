@@ -495,13 +495,11 @@ class VideoAgent:
                     if prev_alert > 0 and (now_mono - prev_alert) < self.cfg.night_ai_cooldown_sec:
                         continue
 
-                    # 本地连抓 6 帧（间隔 1 秒，内存盘零 SSD 擦写），优选 3 张：初现 + 最佳全身 + 去向
+                    # 触发告警后约 2 秒补抓 1 张去向画面（抓帧自身耗时约 1~1.5s，先等 0.8s 使两张图间隔稳定在 ~2 秒）
                     burst: list[tuple[bytes, str, list]] = [(raw_bytes, ts_iso, boxes)]
-                    for _ in range(5):
-                        await asyncio.sleep(1.0)
-                        next_snap = await self.runner.capture_snapshot(cam_id)
-                        if not next_snap:
-                            continue
+                    await asyncio.sleep(0.8)
+                    next_snap = await self._capture_prefer_hd(cam_id, prefer_hd=self.cfg.snapshot_use_hd)
+                    if next_snap:
                         next_file, next_ts = next_snap
                         next_bytes = next_file.read_bytes()
                         next_file.unlink(missing_ok=True)
