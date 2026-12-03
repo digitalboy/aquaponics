@@ -239,7 +239,14 @@ export function AquaponicsVideoPlayer({
     const video = videoRef.current;
 
     if (Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+      // 关闭激进低延迟模式并预留 3 个分片（~12s）缓冲，防止公网抖动导致播放器频繁断粮转圈
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 6,
+        maxBufferLength: 24,
+      });
       hls.loadSource(streamUrl);
       hls.attachMedia(video);
       return () => hls.destroy();

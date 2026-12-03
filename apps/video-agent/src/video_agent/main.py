@@ -36,6 +36,9 @@ class VideoAgent:
         self.runner = FFmpegRunner(cfg.mediamtx_rtsp_base, cfg.hls_ram_dir)
         self.desired_modes: dict[str, str] = {c: "snapshot" for c in cfg.active_cameras}
         self._uploaded_hls: set[Path] = set()
+        self._hls_inflight: set[Path] = set()
+        self._inflight_cmds: set[str] = set()
+        self._capture_inflight: set[str] = set()
         self._faces_version: str = ""
         self.face_rec: FaceRecognizer | None = self._init_face_recognizer()
 
@@ -138,15 +141,15 @@ class VideoAgent:
                 return hd_snap
         return await self.runner.capture_snapshot(cam_id)
 
-    async def _handle_commands(self, client: httpx.AsyncClient, commands: list[dict]) -> None:
-        for cmd in commands:
-            cmd_id = cmd["cmd_id"]
-            cam_id = cmd["cam_id"]
-            action = cmd["action"]
-            payload = cmd.get("payload") or {}
-            logger.info("Executing command %s: %s on %s", cmd_id, action, cam_id)
+    async def _run_single_command(self, client: httpx.AsyncClient, cmd: dict) -> None:
+        cmd_id = cmd["cmd_id"]
+        cam_id = cmd["cam_id"]
+        action = cmd["action"]
+        payload = cmd.get("payload") or {}
+        logger.info("Executing command %s: %s on %s", cmd_id, action, cam_id)
 
-            ok = True
+        ok = True
+        try:
             if action == "wake_live":
                 live_stream = f"{cam_id}-HD" if self.cfg.live_use_hd else cam_id
                 await self.runner.start_live_hls(
@@ -162,20 +165,45 @@ class VideoAgent:
             elif action == "sleep_live":
                 await self.runner.stop_live_hls(cam_id)
             elif action == "capture_now":
-                # 网页 5s 实时刷屏按 live_use_hd 策略走；与 1 分钟保底归档 snapshots/ 前缀隔离，便于 R2 短期过期
-                snap = await self._capture_prefer_hd(cam_id, prefer_hd=self.cfg.live_use_hd)
-                if snap:
-                    f, ts = snap
-                    date_path = ts[:10].replace("-", "/")
-                    r2_key = f"live-snapshots/{self.cfg.site_id}/{cam_id}/{date_path}/{ts.replace(':', '-')}.jpg"
-                    ok = await self._upload_and_ingest(client, f, r2_key, "snapshot", cam_id, ts)
+                if cam_id in self._capture_inflight:
+                    ok = True
                 else:
-                    ok = False
+                    self._capture_inflight.add(cam_id)
+                    try:
+                        # 网页 5s 实时刷屏按 live_use_hd 策略走；与 1 分钟保底归档 snapshots/ 前缀隔离，便于 R2 短期过期
+                        snap = await self._capture_prefer_hd(cam_id, prefer_hd=self.cfg.live_use_hd)
+                        if snap:
+                            f, ts = snap
+                            date_path = ts[:10].replace("-", "/")
+                            r2_key = f"live-snapshots/{self.cfg.site_id}/{cam_id}/{date_path}/{ts.replace(':', '-')}.jpg"
+                            ok = await self._upload_and_ingest(client, f, r2_key, "snapshot", cam_id, ts)
+                        else:
+                            ok = False
+                    finally:
+                        self._capture_inflight.discard(cam_id)
             elif action == "extract_face":
                 ok = await self._handle_extract_face(client, payload)
+        except Exception as exc:
+            logger.warning("Command %s (%s) failed: %s", cmd_id, action, exc)
+            ok = False
+        finally:
+            self._inflight_cmds.discard(cmd_id)
 
+        try:
             ack_body = json.dumps({"status": "completed" if ok else "failed"}).encode("utf-8")
             await self._signed_request(client, "POST", f"/api/internal/agent/commands/{cmd_id}/ack", ack_body)
+        except Exception as exc:
+            logger.warning("Ack command %s failed: %s", cmd_id, exc)
+
+    async def _handle_commands(self, client: httpx.AsyncClient, commands: list[dict]) -> None:
+        # 【经验教训备注】不能在心跳循环中串行 await capture_now，否则 6 路并发刷新会阻塞心跳 30s+，
+        # 导致 wake_live 推流指令被堵死超时；所有指令异步并发派发且同路 capture_now 去重。
+        for cmd in commands:
+            cmd_id = cmd["cmd_id"]
+            if cmd_id in self._inflight_cmds:
+                continue
+            self._inflight_cmds.add(cmd_id)
+            asyncio.create_task(self._run_single_command(client, cmd))
 
     async def _handle_extract_face(self, client: httpx.AsyncClient, payload: dict) -> bool:
         sample_id = str(payload.get("sample_id") or "")
@@ -320,25 +348,38 @@ class VideoAgent:
             else:
                 await asyncio.sleep(2.0 if uploaded_any else 5.0)
 
+    @staticmethod
+    def _ts_stem_to_iso_utc(stem: str) -> str:
+        try:
+            dt = datetime.strptime(stem, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+            return dt.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        except ValueError:
+            return utc_now_iso()
+
+    async def _upload_single_hls_segment(self, client: httpx.AsyncClient, ts_file: Path) -> None:
+        cam_id = ts_file.parent.name
+        ts_iso = self._ts_stem_to_iso_utc(ts_file.stem)
+        date_path = ts_iso[:10].replace("-", "/")
+        r2_key = f"hls/{self.cfg.site_id}/{cam_id}/{date_path}/{ts_file.name}"
+        try:
+            if await self._upload_and_ingest(client, ts_file, r2_key, "hls_segment", cam_id, ts_iso, 4.0):
+                self._uploaded_hls.add(ts_file)
+        except Exception as exc:
+            logger.warning("HLS upload error (%s): %s", ts_file.name, exc)
+        finally:
+            self._hls_inflight.discard(ts_file)
+
     async def hls_upload_loop(self, client: httpx.AsyncClient) -> None:
-        """扫描内存盘中已写完的 .ts 分片并异步上传至 R2。"""
+        """高频扫描内存盘中已写完的 .ts 分片并并发异步上传至 R2，避免串行排队导致播放器断流。"""
         while True:
             hls_root = self.cfg.hls_ram_dir / "hls"
             if hls_root.exists():
                 for ts_file in sorted(hls_root.rglob("*.ts")):
-                    if ts_file in self._uploaded_hls:
+                    if ts_file in self._uploaded_hls or ts_file in self._hls_inflight:
                         continue
-                    cam_id = ts_file.parent.name
-                    # 仅上传已不再增长的分片（简单等待 0.5s 校验）
-                    ts_iso = utc_now_iso()
-                    date_path = ts_iso[:10].replace("-", "/")
-                    r2_key = f"hls/{self.cfg.site_id}/{cam_id}/{date_path}/{ts_file.name}"
-                    try:
-                        if await self._upload_and_ingest(client, ts_file, r2_key, "hls_segment", cam_id, ts_iso, 4.0):
-                            self._uploaded_hls.add(ts_file)
-                    except Exception as exc:
-                        logger.warning("HLS upload error (%s): %s", ts_file.name, exc)
-            await asyncio.sleep(2.0)
+                    self._hls_inflight.add(ts_file)
+                    asyncio.create_task(self._upload_single_hls_segment(client, ts_file))
+            await asyncio.sleep(0.8)
 
     async def night_person_guard_loop(self, client: httpx.AsyncClient) -> None:
         """日落后至日出前本地 AI 轻量人形巡检：仅在夜间布防，检测到人后画红框传 R2 并触发云端实时报警。"""

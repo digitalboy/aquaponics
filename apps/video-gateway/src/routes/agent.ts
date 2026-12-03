@@ -89,7 +89,11 @@ export async function handleAgentRoutes(
     }
 
     const { results: commands } = await env.VIDEO_DB.prepare(
-      "SELECT cmd_id, cam_id, action, payload_json, expires_at FROM agent_commands WHERE site_id = ? AND status = 'pending' ORDER BY created_at ASC LIMIT 20",
+      `SELECT cmd_id, cam_id, action, payload_json, expires_at
+       FROM agent_commands
+       WHERE site_id = ? AND status = 'pending'
+       ORDER BY CASE action WHEN 'wake_live' THEN 0 WHEN 'sleep_live' THEN 1 WHEN 'extract_face' THEN 2 ELSE 3 END, created_at ASC
+       LIMIT 20`,
     )
       .bind(auth.siteId)
       .all<{ cmd_id: string; cam_id: string; action: string; payload_json: string; expires_at: string }>();

@@ -97,9 +97,11 @@ class FFmpegRunner:
         bufsize = bitrate_kbps * 2
 
         if use_vaapi:
+            # 【经验教训备注】Ubuntu 22.04 + FFmpeg 4.4 在 N100 上使用 scale_vaapi 会报
+            # "Failed to configure output pad"，必须先 scale + format=nv12 再 hwupload 给 h264_vaapi。
             base.extend([
                 "-vf",
-                f"format=nv12,hwupload,scale_vaapi=w={width}:h={height}",
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=nv12,hwupload",
                 "-c:v",
                 "h264_vaapi",
                 "-b:v",

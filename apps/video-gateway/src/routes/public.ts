@@ -90,20 +90,27 @@ export async function handlePublicRoutes(
 
       if (!recentSeg) {
         status = "waking";
-        const cmdId = `CMD-WAKE-${Date.now()}-${camId}`;
-        const expires = new Date(Date.now() + 60_000).toISOString();
-        await env.VIDEO_DB.prepare(
-          "INSERT OR IGNORE INTO agent_commands (cmd_id, site_id, cam_id, action, payload_json, status, expires_at, created_at) VALUES (?, ?, ?, 'wake_live', ?, 'pending', ?, ?)",
+        const pendingWake = await env.VIDEO_DB.prepare(
+          "SELECT cmd_id FROM agent_commands WHERE site_id = ? AND cam_id = ? AND action = 'wake_live' AND status = 'pending' AND expires_at >= ? LIMIT 1",
         )
-          .bind(
-            cmdId,
-            siteId,
-            camId,
-            JSON.stringify({ ttl_sec: Number(env.WAKE_TTL_SEC || "180"), segment_sec: 4 }),
-            expires,
-            now,
+          .bind(siteId, camId, now)
+          .first();
+        if (!pendingWake) {
+          const cmdId = `CMD-WAKE-${Date.now()}-${camId}`;
+          const expires = new Date(Date.now() + 60_000).toISOString();
+          await env.VIDEO_DB.prepare(
+            "INSERT OR IGNORE INTO agent_commands (cmd_id, site_id, cam_id, action, payload_json, status, expires_at, created_at) VALUES (?, ?, ?, 'wake_live', ?, 'pending', ?, ?)",
           )
-          .run();
+            .bind(
+              cmdId,
+              siteId,
+              camId,
+              JSON.stringify({ ttl_sec: Number(env.WAKE_TTL_SEC || "180"), segment_sec: 4 }),
+              expires,
+              now,
+            )
+            .run();
+        }
       }
     }
 
@@ -313,13 +320,22 @@ export async function handlePublicRoutes(
         .run();
 
       const { results: segs } = await env.VIDEO_DB.prepare(
-        "SELECT id, r2_key, duration_sec FROM hls_segments WHERE site_id = ? AND cam_id = ? ORDER BY start_at DESC LIMIT 6",
+        "SELECT id, r2_key, start_at, duration_sec FROM hls_segments WHERE site_id = ? AND cam_id = ? ORDER BY start_at DESC LIMIT 8",
       )
         .bind(payload.site_id, payload.cam_id)
-        .all<{ id: number; r2_key: string; duration_sec: number }>();
+        .all<{ id: number; r2_key: string; start_at: string; duration_sec: number }>();
 
       const ordered = segs.reverse();
-      const firstSeq = ordered[0]?.id ?? 1;
+      // 按单机位独立计算连续序列号，避免全局自增 id 在多机位并发时跳号触发 hls.js 重缓冲
+      let firstSeq = 1;
+      if (ordered[0]) {
+        const seqRow = await env.VIDEO_DB.prepare(
+          "SELECT COUNT(*) AS cnt FROM hls_segments WHERE site_id = ? AND cam_id = ? AND start_at < ?",
+        )
+          .bind(payload.site_id, payload.cam_id, ordered[0].start_at)
+          .first<{ cnt: number }>();
+        firstSeq = (seqRow?.cnt ?? 0) + 1;
+      }
       const lines = [
         "#EXTM3U",
         "#EXT-X-VERSION:3",
