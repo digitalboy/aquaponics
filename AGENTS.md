@@ -16,9 +16,10 @@
 ## 3. 安全红线
 * **严禁明文凭据入库**：绝不可将 Cloudflare Tunnel Token（`eyJ...`）、N100 密码、路由器或海康摄像头密码写入任何 Git 跟踪文件。
 
-## 4. 提交前必跑校验
-* 修改任意 `.ts` / `.tsx` 代码后，执行类型检查（`npx tsc --noEmit`）。
+## 4. 校验与自动提交推送纪律 (Verify, Commit & Push)
+* 修改任意 `.ts` / `.tsx` 代码后，执行类型检查（`npx tsc --noEmit`）及相关测试。
 * 修改、移动或新增任意文档后，执行全库文档门禁检查，确保 **0 Errors, 0 Warnings**：
   ```powershell
   pnpm docs:check
   ```
+* **校验通过后直接提交并推送 GitHub**：每次更新代码或文档后，只要上述对应校验全部通过且确认无明文凭据/敏感信息，**无需等待用户额外确认，直接执行 `git commit` 并 `git push` 推送到 GitHub**（`commit message` 须清晰准确描述本次变更）。
