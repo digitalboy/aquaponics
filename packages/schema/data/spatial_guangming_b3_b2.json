@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T02:15:00.000Z",
+  "calibrated_at_utc": "2026-12-04T02:20:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -80,13 +80,104 @@
           "thickness_m": { "value_m": 0.16, "status": "confirmed", "note": "用户确认：湿帘厚16cm，紧贴南墙12cm大立柱内侧（Z=35.88m）向棚内延伸至35.72m" }
         },
         {
-          "opening_id": "B3-FAN-BANK-01",
+          "opening_id": "B3-FAN-01",
           "kind": "exhaust_fan_bank",
-          "name": "负压排风机墙",
+          "name": "北墙负压风机 #01",
           "wall": "north",
-          "offset_along_wall_m": { "value_m": 4.0, "status": "estimated", "note": "用户确认：排风机在北边墙上（正门左右两侧分布，图120可见）" },
-          "width_m": { "value_m": 64.0, "status": "estimated", "note": "估算沿北墙分布跨度约64m" },
-          "height_m": { "value_m": 1.5, "status": "estimated", "note": "估算风机框高约1.5m" }
+          "offset_along_wall_m": { "value_m": 6.31, "status": "estimated", "note": "暂按西侧5台均匀分布估算；按照片占2.0m柱格约70%反推为1380型风机(1.38m×1.38m)" },
+          "width_m": { "value_m": 1.38, "status": "estimated", "note": "对照2.0m小立柱格宽反推为标准1380型负压风机，宽1.38m" },
+          "height_m": { "value_m": 1.38, "status": "estimated", "note": "正方形框架高约1.38m" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated", "note": "估算风机箱体厚约0.40m" }
+        },
+        {
+          "opening_id": "B3-FAN-02",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #02",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 12.31, "status": "estimated", "note": "正门西侧第2台，具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
+        },
+        {
+          "opening_id": "B3-FAN-03",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #03",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 18.31, "status": "estimated", "note": "正门西侧第3台，具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
+        },
+        {
+          "opening_id": "B3-FAN-04",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #04",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 24.31, "status": "estimated", "note": "正门西侧第4台，具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
+        },
+        {
+          "opening_id": "B3-FAN-05",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #05",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 30.31, "status": "estimated", "note": "控制柜西侧第1台（位于28~32m跨内），具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
+        },
+        {
+          "opening_id": "B3-FAN-06",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #06",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 42.31, "status": "estimated", "note": "正门东侧第1台（40~44m跨内），具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
+        },
+        {
+          "opening_id": "B3-FAN-07",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #07",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 48.31, "status": "estimated", "note": "正门东侧第2台，具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
+        },
+        {
+          "opening_id": "B3-FAN-08",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #08",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 54.31, "status": "estimated", "note": "正门东侧第3台，具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
+        },
+        {
+          "opening_id": "B3-FAN-09",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #09",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 60.31, "status": "estimated", "note": "正门东侧第4台（8m鱼池北侧），具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
+        },
+        {
+          "opening_id": "B3-FAN-10",
+          "kind": "exhaust_fan_bank",
+          "name": "北墙负压风机 #10",
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 66.31, "status": "estimated", "note": "正门东侧第5台（8m鱼池北侧），具体格位待确认" },
+          "width_m": { "value_m": 1.38, "status": "estimated" },
+          "height_m": { "value_m": 1.38, "status": "estimated" },
+          "thickness_m": { "value_m": 0.4, "status": "estimated" }
         }
       ]
     },

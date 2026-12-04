@@ -624,12 +624,12 @@
                   ? `东缓冲门 2.6×4m (门洞1.5m)`
                   : (op.kind === 'door'
                       ? `${op.name} (${ow}×${op.height_m?.value_m ?? '?'}m)`
-                      : (op.kind === 'wet_pad' ? `南湿帘墙 (${ow}m)` : `北排风机墙 (${ow}m)`));
-            const lx = op.kind === 'exhaust_fan_bank' ? ox + 10 : (op.wall === 'west' ? ox + 0.8 : (op.wall === 'east' ? x0 + len - 2.8 : ox + rx / 2));
+                      : (op.kind === 'wet_pad' ? `南湿帘墙 (${ow}m)` : `${op.opening_id.replace('B3-FAN-', 'F')}`));
+            const lx = op.kind === 'exhaust_fan_bank' ? ox + rx / 2 : (op.wall === 'west' ? ox + 0.8 : (op.wall === 'east' ? x0 + len - 2.8 : ox + rx / 2));
             const ly = op.wall === 'south' ? oz + 1.3 : (op.kind === 'exhaust_fan_bank' ? oz + 1.2 : (op.wall === 'west' || op.wall === 'east' ? oz - 0.5 : oz - 0.55));
             grp.appendChild(el('text', {
               x: lx, y: ly,
-              fill: '#cbd5e1', 'font-size': 0.8, 'text-anchor': op.wall === 'west' ? 'start' : (op.wall === 'east' ? 'end' : 'middle')
+              fill: '#cbd5e1', 'font-size': op.kind === 'exhaust_fan_bank' ? 0.68 : 0.8, 'text-anchor': op.wall === 'west' ? 'start' : (op.wall === 'east' ? 'end' : 'middle')
             }, labelText));
           }
         }
