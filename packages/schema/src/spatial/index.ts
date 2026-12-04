@@ -69,6 +69,16 @@ export const BuildingEnvelopeSchema = z.object({
   eave_height_m: DimensionValueSchema,   // 横梁/檐口高度
   ridge_height_m: DimensionValueSchema,  // 屋脊最高点
   column_grid: ColumnGridSchema,
+  wall_thickness_m: DimensionValueSchema.optional(), // 四周外墙厚度（如 0.12m）
+  perimeter_columns: z
+    .object({
+      section_m: z.tuple([z.number().positive(), z.number().positive()]),
+      spacing_m: DimensionValueSchema,
+      ew_wall_count_incl_corners: z.number().int().positive().optional(),
+      ns_wall_count_excl_corners: z.number().int().positive().optional(),
+      note: z.string().optional(),
+    })
+    .optional(),
   openings: z.array(WallOpeningSchema).default([]),
 });
 

@@ -425,6 +425,41 @@
           'stroke-dasharray': sty.dash
         }));
 
+        // 四周墙体厚度与外墙主立柱 (如 12cm 墙厚 + 12cm×6.5cm 主立柱)
+        const wt = b.wall_thickness_m?.value_m;
+        if (wt && wt > 0) {
+          grp.appendChild(el('rect', {
+            x: x0 + wt, y: z0 + wt, width: len - wt * 2, height: wid - wt * 2,
+            fill: 'none', stroke: '#64748b', 'stroke-width': 0.9
+          }));
+        }
+        if (showCols && b.perimeter_columns?.spacing_m?.value_m) {
+          const psp = b.perimeter_columns.spacing_m.value_m;
+          const [pShort, pLong] = b.perimeter_columns.section_m || [0.065, 0.12];
+          // 东西向墙（北墙 z0 与南墙 z0+wid）
+          for (let px = 0; px <= len + 0.01; px += psp) {
+            grp.appendChild(el('rect', {
+              x: x0 + px - pShort / 2, y: z0, width: pShort, height: pLong,
+              fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
+            }));
+            grp.appendChild(el('rect', {
+              x: x0 + px - pShort / 2, y: z0 + wid - pLong, width: pShort, height: pLong,
+              fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
+            }));
+          }
+          // 南北向墙（西墙 x0 与东墙 x0+len，不含两端）
+          for (let pz = psp; pz < wid - 0.01; pz += psp) {
+            grp.appendChild(el('rect', {
+              x: x0, y: z0 + pz - pShort / 2, width: pLong, height: pShort,
+              fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
+            }));
+            grp.appendChild(el('rect', {
+              x: x0 + len - pLong, y: z0 + pz - pShort / 2, width: pLong, height: pShort,
+              fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
+            }));
+          }
+        }
+
         if (showLabels) {
           grp.appendChild(el('text', {
             x: x0 + 0.5, y: z0 - 3.2,

@@ -332,6 +332,109 @@
             ],
             "additionalProperties": false
           },
+          "wall_thickness_m": {
+            "type": "object",
+            "properties": {
+              "value_m": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "estimated",
+                  "pending_measurement"
+                ]
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value_m",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "perimeter_columns": {
+            "type": "object",
+            "properties": {
+              "section_m": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "spacing_m": {
+                "type": "object",
+                "properties": {
+                  "value_m": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "confirmed",
+                      "estimated",
+                      "pending_measurement"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value_m",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              "ew_wall_count_incl_corners": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ns_wall_count_excl_corners": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "section_m",
+              "spacing_m"
+            ],
+            "additionalProperties": false
+          },
           "openings": {
             "default": [],
             "type": "array",
