@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T03:53:00.000Z",
+  "calibrated_at_utc": "2026-12-04T03:57:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -429,11 +429,11 @@
       "building_id": "B3",
       "kind": "cabinet",
       "panel_id": "AP-CTRL",
-      "name": "B3 中央 PLC 主控制柜",
-      "pose": { "x_m": null, "y_m": 0, "z_m": null, "yaw_deg": 0, "status": "pending_measurement", "note": "待确定实际安装位置后补填坐标" },
-      "width_m": { "value_m": null, "status": "pending_measurement" },
-      "depth_m": { "value_m": null, "status": "pending_measurement" },
-      "height_m": { "value_m": null, "status": "pending_measurement" }
+      "name": "B3 中央 PLC 主控制柜 (60×40cm)",
+      "pose": { "x_m": 33.06, "y_m": 0, "z_m": 34.855, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：位于冷库南侧透水砖区，距透水砖西缘(31.94m)0.82m -> X:32.76~33.36m；距冷库南缘(33.035m)1.62m -> Z:34.655~35.055m" },
+      "width_m": { "value_m": 0.6, "status": "confirmed", "note": "实测东西走向 60cm" },
+      "depth_m": { "value_m": 0.4, "status": "confirmed", "note": "实测南北走向 40cm" },
+      "height_m": { "value_m": 1.8, "status": "estimated", "note": "估算柜高约1.8m" }
     },
     {
       "object_id": "B3-CAM-GATE-IN-01",
