@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T02:33:00.000Z",
+  "calibrated_at_utc": "2026-12-04T02:34:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -258,8 +258,8 @@
       "kind": "hydro_raceway",
       "name": "B3 1号刀刮布落地水培菜池",
       "count": 1,
-      "pose": { "x_m": 16.585, "y_m": 0, "z_m": 1.08, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：宽1.02m，距北墙内侧(0.12m)0.45m（故Z:0.57~1.59m，中心1.08m）；东端距ENV-ORIG电箱0.60m，西端暂按距西墙内侧(0.12m)0.85m算（X:0.97~32.20m）" },
-      "length_m": { "value_m": 31.23, "status": "estimated", "note": "按西端距西墙内侧0.85m(X=0.97m)、东端距电箱0.60m(X=32.20m)推算，待实测电箱X坐标后精确锁定" },
+      "pose": { "x_m": 16.585, "y_m": 0, "z_m": 1.08, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：宽1.02m，距北墙内侧(0.12m)0.45m（故Z:0.57~1.59m，中心1.08m）；西端距西墙内侧(0.12m)0.85m（X=0.97m），东端距ENV-ORIG电箱0.60m（X=32.20m）" },
+      "length_m": { "value_m": 31.23, "status": "estimated", "note": "西端0.97m已确认，东端距电箱0.60m(X=32.20m)待实测电箱X坐标后精确锁定" },
       "width_m": { "value_m": 1.02, "status": "confirmed", "note": "实测池宽 102cm" },
       "height_m": { "value_m": 0.35, "status": "estimated", "note": "估算池壁高约0.35m" }
     },
