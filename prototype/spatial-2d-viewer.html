@@ -443,8 +443,8 @@
           let ox = x0, oz = z0, rx = ow, rz = 0.45;
           if (op.wall === 'north') { ox = x0 + off; oz = z0 - 0.22; rx = ow; rz = 0.45; }
           if (op.wall === 'south') { ox = x0 + off; oz = z0 + wid - 0.22; rx = ow; rz = 0.45; }
-          if (op.wall === 'east')  { ox = x0 + len - 0.22; oz = z0 + off - ow / 2; rx = 0.45; rz = ow; }
-          if (op.wall === 'west')  { ox = x0 - 0.22; oz = z0 + off - ow / 2; rx = 0.45; rz = ow; }
+          if (op.wall === 'east')  { ox = x0 + len - 0.22; oz = z0 + off; rx = 0.45; rz = ow; }
+          if (op.wall === 'west')  { ox = x0 - 0.22; oz = z0 + off; rx = 0.45; rz = ow; }
 
           const color = op.kind === 'wet_pad' ? '#92400e' : (op.kind === 'exhaust_fan_bank' ? '#6366f1' : '#f43f5e');
           grp.appendChild(el('rect', {
