@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B2 + B3)",
-  "calibrated_at_utc": "2026-12-04T00:25:00.000Z",
+  "calibrated_at_utc": "2026-12-04T00:50:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -35,40 +35,40 @@
       "name": "B3 主生产大棚 (SketchUp 棕色外墙，当前在产，含鱼池/菜池/摄像头)",
       "role": "鱼菜共生主力生产棚",
       "origin_m": { "x_m": 46.952, "y_m": 0, "z_m": 0 },
-      "length_x_m": { "value_m": 72.0, "status": "confirmed", "note": "B2(40.0m) + 棚间距(6.952m) + B3(72.0m) = 118.952m" },
-      "width_z_m": { "value_m": 36.0, "status": "estimated", "note": "根据图120/122数得横向共4个连栋大跨，按9m/跨估算为36.0m（72×36=2592㎡，与工程规范2590㎡吻合），待实测" },
+      "length_x_m": { "value_m": 72.0, "status": "confirmed", "note": "SketchUp 标注 72000 mm；B2(40.0m) + 棚间距(6.952m) + B3(72.0m) = 118.952m" },
+      "width_z_m": { "value_m": 36.0, "status": "confirmed", "note": "SketchUp 标注 36000 mm（已确认）" },
       "eave_height_m": { "value_m": 6.0, "status": "estimated", "note": "用户口述横梁距地面约 6 米，待精准实测" },
       "ridge_height_m": { "value_m": 8.1, "status": "estimated", "note": "参考连栋温室屋脊高度估算约 8.1m，待实测" },
       "column_grid": {
         "bay_spacing_x_m": { "value_m": 4.0, "status": "estimated", "note": "根据照片立柱密度估算约 4.0m 开间（18开间=72m），待实测" },
-        "span_spacing_z_m": { "value_m": 9.0, "status": "estimated", "note": "根据图120/122屋顶桁架4跨估算约 9.0m 跨距（4跨=36m），待实测" }
+        "span_spacing_z_m": { "value_m": 9.0, "status": "estimated", "note": "4 个连栋大跨 × 9.0m = 36.0m，待实测" }
       },
       "openings": [
         {
           "opening_id": "B3-DOOR-MAIN",
           "kind": "door",
           "name": "正门双开不锈钢大门 + 缓冲风淋",
-          "wall": "east",
-          "offset_along_wall_m": { "value_m": 18.0, "status": "estimated", "note": "图120显示正门位于东墙中偏北、正对东西主干道，距北墙约18m" },
+          "wall": "north",
+          "offset_along_wall_m": { "value_m": 32.0, "status": "estimated", "note": "用户确认：不锈钢双层门在北侧（沿北墙距西墙约32m，待实测）" },
           "width_m": { "value_m": 3.0, "status": "estimated", "note": "对照主干道2.9m宽度估算门洞宽约3.0m" },
           "height_m": { "value_m": 2.6, "status": "estimated", "note": "估算门高约2.6m" }
         },
         {
           "opening_id": "B3-WETPAD-01",
           "kind": "wet_pad",
-          "name": "水培菜池/育苗侧降温湿帘墙",
-          "wall": "north",
-          "offset_along_wall_m": { "value_m": 6.0, "status": "estimated", "note": "图113/117显示湿帘沿北墙大面积铺设，距西墙约6m起" },
-          "width_m": { "value_m": 58.0, "status": "estimated", "note": "估算覆盖北墙约58m长度" },
+          "name": "降温湿帘墙",
+          "wall": "west",
+          "offset_along_wall_m": { "value_m": 4.0, "status": "estimated", "note": "湿帘所在侧墙位置待现场二次确认（暂估西侧）" },
+          "width_m": { "value_m": 28.0, "status": "estimated", "note": "估算湿帘墙长度约28m" },
           "height_m": { "value_m": 2.0, "status": "estimated", "note": "估算湿帘高度约2.0m" }
         },
         {
           "opening_id": "B3-FAN-BANK-01",
           "kind": "exhaust_fan_bank",
           "name": "负压排风机墙",
-          "wall": "south",
-          "offset_along_wall_m": { "value_m": 4.0, "status": "estimated", "note": "图114/116/121显示排风机沿南墙分布" },
-          "width_m": { "value_m": 64.0, "status": "estimated", "note": "估算沿南墙分布跨度约64m" },
+          "wall": "east",
+          "offset_along_wall_m": { "value_m": 4.0, "status": "estimated", "note": "排风机所在侧墙位置待现场二次确认（暂估东侧）" },
+          "width_m": { "value_m": 28.0, "status": "estimated", "note": "估算排风机墙分布跨度约28m" },
           "height_m": { "value_m": 1.5, "status": "estimated", "note": "估算风机框高约1.5m" }
         }
       ]
@@ -79,31 +79,31 @@
       "object_id": "B3-WALKWAY-MAIN",
       "building_id": "B3",
       "kind": "walkway",
-      "name": "B3 通往不锈钢大门砖砌主干道 (可通行电动三轮车)",
-      "pose": { "x_m": 86.452, "y_m": 0, "z_m": 18.0, "yaw_deg": 0, "status": "estimated", "note": "图119/120/122显示从正门(东墙)直通西侧水处理区，中心暂估在X=86.45, Z=18.0" },
-      "length_m": { "value_m": 65.0, "status": "estimated", "note": "从东门向西延伸约65m" },
+      "name": "B3 通往不锈钢大门砖砌主干道 (南北向，宽2.9m)",
+      "pose": { "x_m": 78.952, "y_m": 0, "z_m": 18.0, "yaw_deg": 90, "status": "estimated", "note": "用户确认：从北侧不锈钢门向南延伸，方向为南北向，净宽2.90m；X坐标待实测" },
+      "length_m": { "value_m": 34.0, "status": "estimated", "note": "估算从北门向南贯通约34m" },
       "width_m": { "value_m": 2.9, "status": "confirmed", "note": "实测净路面宽 2.90m" },
       "curb_trough_width_each_side_m": { "value_m": 0.1, "status": "confirmed", "note": "两侧各有 10cm 宽线槽，含两侧线槽总宽 3.10m" },
       "surface": "brick"
     },
     {
-      "object_id": "B3-WALKWAY-CROSS-01",
+      "object_id": "B3-WALKWAY-CROSS-WEST",
       "building_id": "B3",
       "kind": "walkway",
-      "name": "B3 横向砖砌通道 1 (近正门南北通道)",
-      "pose": { "x_m": 108.5, "y_m": 0, "z_m": 18.0, "yaw_deg": 90, "status": "estimated", "note": "图119/120前景可见正门西侧约10m处有一条南北向横向通道" },
-      "length_m": { "value_m": 32.0, "status": "estimated", "note": "估算南北贯通约32m" },
+      "name": "B3 西侧东西向砖砌通道 (宽2.0m)",
+      "pose": { "x_m": 62.5, "y_m": 0, "z_m": 15.5, "yaw_deg": 0, "status": "estimated", "note": "用户确认：东西向、净宽2.0m；与东侧通道不在一条直线上，Z坐标及错开距离待实测" },
+      "length_m": { "value_m": 29.0, "status": "estimated", "note": "从主干道西侧向西延伸约29m" },
       "width_m": { "value_m": 2.0, "status": "confirmed", "note": "实测净路面宽 2.00m" },
       "curb_trough_width_each_side_m": { "value_m": 0.1, "status": "confirmed", "note": "两侧各有 10cm 宽线槽，含两侧线槽总宽 2.20m" },
       "surface": "brick"
     },
     {
-      "object_id": "B3-WALKWAY-CROSS-02",
+      "object_id": "B3-WALKWAY-CROSS-EAST",
       "building_id": "B3",
       "kind": "walkway",
-      "name": "B3 横向砖砌通道 2 (菜池西端南北通道)",
-      "pose": { "x_m": 72.0, "y_m": 0, "z_m": 15.0, "yaw_deg": 90, "status": "estimated", "note": "图117/122可见菜池西端与育苗/水处理区之间的横向砖路" },
-      "length_m": { "value_m": 26.0, "status": "estimated", "note": "估算南北长度约26m" },
+      "name": "B3 东侧东西向砖砌通道 (宽2.0m，与西侧错开)",
+      "pose": { "x_m": 99.0, "y_m": 0, "z_m": 20.5, "yaw_deg": 0, "status": "estimated", "note": "用户确认：东西向、净宽2.0m；与西侧东西向路不在一条直线上，暂估向南错开约5m，待实测" },
+      "length_m": { "value_m": 37.0, "status": "estimated", "note": "从主干道东侧向东延伸约37m" },
       "width_m": { "value_m": 2.0, "status": "confirmed", "note": "实测净路面宽 2.00m" },
       "curb_trough_width_each_side_m": { "value_m": 0.1, "status": "confirmed", "note": "两侧各有 10cm 宽线槽，含两侧线槽总宽 2.20m" },
       "surface": "brick"
@@ -112,22 +112,22 @@
       "object_id": "B3-HYDRO-TARPAULIN-GRP",
       "building_id": "B3",
       "kind": "hydro_raceway",
-      "name": "B3 蓝色刀刮布落地水培菜池组 (暂估6条并排)",
+      "name": "B3 蓝色刀刮布落地水培菜池组 (主干道东侧)",
       "count": 6,
-      "pose": { "x_m": 90.5, "y_m": 0, "z_m": 10.0, "yaw_deg": 0, "status": "estimated", "note": "图113/117/119/120显示位于主干道北侧东段，东西走向并排，暂估6条" },
-      "length_m": { "value_m": 34.0, "status": "estimated", "note": "根据立柱间距估算单池长约34.0m" },
-      "width_m": { "value_m": 1.3, "status": "estimated", "note": "对照三轮车与过道估算单池宽约1.3m" },
+      "pose": { "x_m": 99.0, "y_m": 0, "z_m": 28.0, "yaw_deg": 0, "status": "estimated", "note": "按SketchUp图暂置于主干道东侧（东西走向），待确认与鱼池的东西左右方位" },
+      "length_m": { "value_m": 34.0, "status": "estimated", "note": "估算单池长约34.0m" },
+      "width_m": { "value_m": 1.3, "status": "estimated", "note": "估算单池宽约1.3m" },
       "height_m": { "value_m": 0.35, "status": "estimated", "note": "估算池壁高约0.35m" },
-      "aisle_gap_m": { "value_m": 0.6, "status": "estimated", "note": "图113可见池间人行过道约0.6m" },
-      "note": "图119左下角主干道南侧尚有2条菜池待补拍确认后补充独立条目"
+      "aisle_gap_m": { "value_m": 0.6, "status": "estimated", "note": "池间人行过道约0.6m" },
+      "note": "SketchUp 图显示东西向通道南北两侧均有菜池阵列，待核对条数后细分"
     },
     {
       "object_id": "B3-NURSERY-COLD-ROOM",
       "building_id": "B3",
       "kind": "cold_room",
       "name": "育苗暗室保温房 (带黑网遮阳)",
-      "pose": { "x_m": 63.0, "y_m": 0, "z_m": 6.5, "yaw_deg": 0, "status": "estimated", "note": "图113/117/122显示位于北侧湿帘旁、菜池西端以西" },
-      "length_m": { "value_m": 6.0, "status": "estimated", "note": "对照保温板拼缝与立柱估算长约6.0m" },
+      "pose": { "x_m": 85.0, "y_m": 0, "z_m": 6.0, "yaw_deg": 0, "status": "estimated", "note": "紧邻北侧正门与东西通道之间，待实测" },
+      "length_m": { "value_m": 6.0, "status": "estimated", "note": "估算长约6.0m" },
       "width_m": { "value_m": 4.5, "status": "estimated", "note": "估算宽约4.5m" },
       "height_m": { "value_m": 2.8, "status": "estimated", "note": "估算高约2.8m" }
     },
@@ -137,7 +137,7 @@
       "kind": "fish_tank_round",
       "name": "B3 8米 PP 板大圆鱼池组 (2个，不含未来中鱼池)",
       "count": 2,
-      "pose": { "x_m": 55.702, "y_m": 0, "z_m": 31.5, "yaw_deg": 0, "status": "estimated", "note": "图114/116显示位于西南角紧贴南风机墙与西墙；距墙0.5m、池间净距0.5m，两池中心距8.5m" },
+      "pose": { "x_m": 56.0, "y_m": 0, "z_m": 31.0, "yaw_deg": 0, "status": "estimated", "note": "按SketchUp图暂置于主干道西侧；距墙0.5m、池间净距0.5m，两池中心距8.5m，待确认东西左右方位" },
       "diameter_m": { "value_m": 8.0, "status": "confirmed" },
       "height_m": { "value_m": 1.0, "status": "confirmed" },
       "tank_spacing_m": { "value_m": 0.5, "status": "confirmed" },
@@ -156,10 +156,10 @@
       "kind": "fish_tank_round",
       "name": "B3 3米 PP 板小鱼池组 (6个)",
       "count": 6,
-      "pose": { "x_m": 79.0, "y_m": 0, "z_m": 22.8, "yaw_deg": 0, "status": "estimated", "note": "图122右侧可见沿主干道南侧一字排开，过滤箱紧靠主干道边，暂按1排6个估算" },
+      "pose": { "x_m": 62.0, "y_m": 0, "z_m": 22.0, "yaw_deg": 0, "status": "estimated", "note": "按SketchUp图暂置于8m鱼池与东西通道之间，一排6个，待实测" },
       "diameter_m": { "value_m": 3.0, "status": "confirmed" },
       "height_m": { "value_m": 1.2, "status": "confirmed" },
-      "tank_spacing_m": { "value_m": 0.8, "status": "estimated", "note": "根据图122过滤箱间隔估算池间净距约0.8m" },
+      "tank_spacing_m": { "value_m": 0.8, "status": "estimated", "note": "估算池间净距约0.8m" },
       "paired_filter_box": {
         "count": 6,
         "length_m": { "value_m": 1.0, "status": "confirmed" },
@@ -173,8 +173,8 @@
       "building_id": "B3",
       "kind": "water_treatment",
       "name": "阶梯式 PP 水处理与立式过滤塔区",
-      "pose": { "x_m": 62.0, "y_m": 0, "z_m": 14.0, "yaw_deg": 0, "status": "estimated", "note": "图122中景显示位于育苗暗室南侧、主干道北侧西段（3座立式塔）；图118阶梯PP池待确认是否同区或西门旁" },
-      "length_m": { "value_m": 8.0, "status": "estimated", "note": "估算区长约8.0m" },
+      "pose": { "x_m": 73.5, "y_m": 0, "z_m": 11.5, "yaw_deg": 0, "status": "estimated", "note": "位于主干道与东西向路交界拐角处，待实测" },
+      "length_m": { "value_m": 5.0, "status": "estimated", "note": "估算区长约5.0m" },
       "width_m": { "value_m": 3.5, "status": "estimated", "note": "估算区宽约3.5m" },
       "height_m": { "value_m": 2.5, "status": "estimated", "note": "立式塔最高约2.5m" }
     },
@@ -184,7 +184,7 @@
       "kind": "cabinet",
       "panel_id": "AP-CTRL",
       "name": "B3 中央 PLC 主控制柜",
-      "pose": { "x_m": 118.2, "y_m": 0, "z_m": 13.5, "yaw_deg": -90, "status": "estimated", "note": "图120显示位于东墙内侧、正门北侧靠墙处" },
+      "pose": { "x_m": 82.0, "y_m": 0, "z_m": 1.2, "yaw_deg": 0, "status": "estimated", "note": "图120显示位于北侧正门旁靠北墙内侧，待实测" },
       "width_m": { "value_m": 1.2, "status": "estimated", "note": "估算柜宽约1.2m" },
       "depth_m": { "value_m": 0.6, "status": "estimated", "note": "估算柜深约0.6m" },
       "height_m": { "value_m": 2.0, "status": "estimated", "note": "估算柜高约2.0m" }
@@ -195,7 +195,7 @@
       "kind": "camera_mount",
       "cam_id": "CAM-GATE-IN-01",
       "name": "B3 · 正门内",
-      "pose": { "x_m": 117.5, "y_m": 3.0, "z_m": 17.5, "yaw_deg": -90, "status": "estimated", "note": "安装于正门内侧上方，向西俯视主干道" },
+      "pose": { "x_m": 78.952, "y_m": 3.0, "z_m": 1.5, "yaw_deg": 0, "status": "estimated", "note": "安装于北侧正门内上方，向南(+Z)俯视南北主干道" },
       "pitch_deg": -15
     },
     {
@@ -204,7 +204,7 @@
       "kind": "camera_mount",
       "cam_id": "CAM-GATE-OUT-01",
       "name": "B3 · 正门厅",
-      "pose": { "x_m": 119.5, "y_m": 3.0, "z_m": 18.0, "yaw_deg": 90, "status": "estimated", "note": "安装于正门外缓冲门厅，朝向东侧入口" },
+      "pose": { "x_m": 78.952, "y_m": 3.0, "z_m": -0.5, "yaw_deg": 180, "status": "estimated", "note": "安装于北侧正门外缓冲门厅，朝北(-Z)" },
       "pitch_deg": -15
     },
     {
@@ -213,7 +213,7 @@
       "kind": "camera_mount",
       "cam_id": "CAM-BACK-IN-01",
       "name": "B3 · 后门内",
-      "pose": { "x_m": 48.0, "y_m": 3.0, "z_m": 18.0, "yaw_deg": 90, "status": "estimated", "note": "估算安装于西侧后门内侧上方，向东俯视" },
+      "pose": { "x_m": 78.952, "y_m": 3.0, "z_m": 34.5, "yaw_deg": 180, "status": "estimated", "note": "估算安装于南侧后门内上方，向北(-Z)俯视" },
       "pitch_deg": -15
     },
     {
@@ -222,7 +222,7 @@
       "kind": "camera_mount",
       "cam_id": "CAM-FISH-PAN-01",
       "name": "B3 · 鱼池全景（向北）",
-      "pose": { "x_m": 75.0, "y_m": 3.5, "z_m": 34.5, "yaw_deg": 180, "status": "estimated", "note": "安装于南侧立柱/风机墙侧，向北俯视鱼池全景" },
+      "pose": { "x_m": 60.0, "y_m": 3.5, "z_m": 34.5, "yaw_deg": 180, "status": "estimated", "note": "安装于鱼池南侧立柱/墙侧，向北(-Z)俯视鱼池全景" },
       "pitch_deg": -20
     },
     {
@@ -231,7 +231,7 @@
       "kind": "camera_mount",
       "cam_id": "CAM-SEEDLING-01",
       "name": "B3 · 育苗区",
-      "pose": { "x_m": 67.0, "y_m": 3.0, "z_m": 11.5, "yaw_deg": 180, "status": "estimated", "note": "图122中景立柱上可见双枪机，位于育苗区旁" },
+      "pose": { "x_m": 82.0, "y_m": 3.0, "z_m": 8.0, "yaw_deg": 90, "status": "estimated", "note": "位于育苗区旁立柱上" },
       "pitch_deg": -20
     },
     {
@@ -240,7 +240,7 @@
       "kind": "camera_mount",
       "cam_id": "CAM-HYDRO-PAN-01",
       "name": "B3 · 蔬菜全景（向西）",
-      "pose": { "x_m": 116.5, "y_m": 3.5, "z_m": 10.0, "yaw_deg": -90, "status": "estimated", "note": "安装于东端菜池侧立柱上，向西俯视水培菜池全景" },
+      "pose": { "x_m": 116.5, "y_m": 3.5, "z_m": 25.0, "yaw_deg": -90, "status": "estimated", "note": "安装于东端立柱上，向西(-X)俯视水培菜池全景" },
       "pitch_deg": -20
     }
   ]
