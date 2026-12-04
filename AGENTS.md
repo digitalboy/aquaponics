@@ -15,6 +15,7 @@
 
 ## 3. 安全红线
 * **严禁明文凭据入库**：绝不可将 Cloudflare Tunnel Token（`eyJ...`）、N100 密码、路由器或海康摄像头密码写入任何 Git 跟踪文件。
+* **本地环境变量文件 (`.env.local`)**：用于本地运维与自动化脚本的敏感环境变量（如 `N100_SUDO_PASS` 等）统一存放在仓库根目录的 `.env.local` 中。该文件已被 `.gitignore` 忽略，**仅限本地使用，严禁同步到 GitHub 或云端**。
 
 ## 4. 校验与自动提交推送纪律 (Verify, Commit & Push)
 * 修改任意 `.ts` / `.tsx` 代码后，执行类型检查（`npx tsc --noEmit`）及相关测试。

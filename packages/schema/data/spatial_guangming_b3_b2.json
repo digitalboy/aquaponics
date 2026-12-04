@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T04:24:00.000Z",
+  "calibrated_at_utc": "2026-12-04T07:37:00.000Z",
   "base_elevation_m": {
     "value_m": 60.0,
     "status": "estimated",
@@ -321,11 +321,11 @@
       "kind": "fish_tank_round",
       "name": "B3 8米 PP 板大圆鱼池组 (1~2号，最东为1号)",
       "count": 2,
-      "pose": { "x_m": 62.5, "y_m": 0, "z_m": 5.0, "yaw_deg": 0, "status": "estimated", "note": "用户实测复核直径确为8.0m，最东边为1号；暂按东北角距东墙/北墙0.5m、池间净距0.5m估算，待实测精确坐标" },
+      "pose": { "x_m": 63.255, "y_m": 0, "z_m": 4.77, "yaw_deg": 0, "status": "confirmed", "note": "用户实测复核：直径8.0m，1号池(东)中心X=67.53m(东缘距东墙内侧71.88m为0.35m)、Z=4.77m(北缘距北墙内侧0.12m为0.65m)；两池净距0.55m，2号池(西)中心X=58.98m；组中心x_m=63.255m" },
       "diameter_m": { "value_m": 8.0, "status": "confirmed", "note": "现场实测复核直径为 8.0m" },
       "height_m": { "value_m": 1.0, "status": "confirmed" },
-      "tank_spacing_m": { "value_m": 0.5, "status": "estimated", "note": "暂估池间净距0.5m，待实测" },
-      "edge_clearance_m": { "value_m": 0.5, "status": "estimated", "note": "暂估距墙0.5m，待实测" },
+      "tank_spacing_m": { "value_m": 0.55, "status": "confirmed", "note": "用户实测两池间内空净距 0.55m" },
+      "edge_clearance_m": { "value_m": 0.35, "status": "confirmed", "note": "用户实测1号池距东墙内侧 0.35m、距北墙内侧 0.65m" },
       "paired_filter_box": {
         "count": 2,
         "length_m": { "value_m": 1.0, "status": "confirmed" },
