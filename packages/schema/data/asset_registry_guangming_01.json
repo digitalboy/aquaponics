@@ -11,8 +11,8 @@
     "cameras_and_panels": "标准 asset_id 统一带 B3-/B2- 前缀；摄像头已与 D1 cameras.cam_id 统一为 B3-CAM-*，panel_id 映射电路图主键"
   },
   "assets": [
-    { "asset_id": "B3-FISH-8M-01", "category": "fish_tank", "name_zh": "B3 · 8米大鱼池 1号 (东)", "spatial_object_id": "B3-FISH-8M-ROUND-GRP", "spatial_index": 0, "feishu_aliases": ["B3-10米小鱼池-1号"] },
-    { "asset_id": "B3-FISH-8M-02", "category": "fish_tank", "name_zh": "B3 · 8米大鱼池 2号 (西)", "spatial_object_id": "B3-FISH-8M-ROUND-GRP", "spatial_index": 1, "feishu_aliases": ["B3-10米小鱼池-2号"] },
+    { "asset_id": "B3-FISH-8M-01", "category": "fish_tank", "name_zh": "B3 · 8米大鱼池 1号 (东)", "spatial_object_id": "B3-FISH-8M-ROUND-GRP", "spatial_index": 1, "feishu_aliases": ["B3-10米小鱼池-1号"] },
+    { "asset_id": "B3-FISH-8M-02", "category": "fish_tank", "name_zh": "B3 · 8米大鱼池 2号 (西)", "spatial_object_id": "B3-FISH-8M-ROUND-GRP", "spatial_index": 0, "feishu_aliases": ["B3-10米小鱼池-2号"] },
 
     { "asset_id": "B3-FISH-3M-01", "category": "fish_tank", "name_zh": "B3 · 3米小鱼池 1号 (最东/斜置调理箱)", "spatial_object_id": "B3-FISH-3M-01", "spatial_index": 0, "feishu_aliases": ["B3-3米鱼池-1号"] },
     { "asset_id": "B3-FISH-3M-02", "category": "fish_tank", "name_zh": "B3 · 3米小鱼池 2号", "spatial_object_id": "B3-FISH-3M-02-06", "spatial_index": 4, "feishu_aliases": ["B3-3米鱼池-2号"] },
