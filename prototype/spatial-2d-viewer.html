@@ -422,17 +422,46 @@
           }, `${b.building_id} (${len}m × ${wid}m${b.width_z_m.status === 'estimated' ? ' 估' : ''})`));
         }
 
-        // 立柱网
-        if (showCols && b.column_grid?.bay_spacing_x_m?.value_m && b.column_grid?.span_spacing_z_m?.value_m) {
-          const bx = b.column_grid.bay_spacing_x_m.value_m;
-          const sz = b.column_grid.span_spacing_z_m.value_m;
-          for (let cx = x0; cx <= x0 + len + 0.01; cx += bx) {
-            for (let cz = z0; cz <= z0 + wid + 0.01; cz += sz) {
+        // 立柱网（优先支持显式非均匀 x_positions_m / z_positions_m，否则按等距网格）
+        if (showCols && b.column_grid) {
+          const xs = Array.isArray(b.column_grid.x_positions_m) && b.column_grid.x_positions_m.length
+            ? b.column_grid.x_positions_m.map(v => x0 + v)
+            : (() => {
+                const arr = [];
+                const bx = b.column_grid.bay_spacing_x_m?.value_m;
+                if (bx) for (let cx = x0; cx <= x0 + len + 0.01; cx += bx) arr.push(cx);
+                return arr;
+              })();
+          const zs = Array.isArray(b.column_grid.z_positions_m) && b.column_grid.z_positions_m.length
+            ? b.column_grid.z_positions_m.map(v => z0 + v)
+            : (() => {
+                const arr = [];
+                const sz = b.column_grid.span_spacing_z_m?.value_m;
+                if (sz) for (let cz = z0; cz <= z0 + wid + 0.01; cz += sz) arr.push(cz);
+                return arr;
+              })();
+          const sec = b.column_grid.column_section_m || [0.12, 0.12];
+          const cw = Math.max(sec[0], 0.24); // 俯视图最小可见尺寸 0.24m
+          const ch = Math.max(sec[1], 0.24);
+          for (const cx of xs) {
+            for (const cz of zs) {
               grp.appendChild(el('rect', {
-                x: cx - 0.14, y: cz - 0.14, width: 0.28, height: 0.28,
-                fill: '#94a3b8', opacity: 0.7
+                x: cx - cw / 2, y: cz - ch / 2, width: cw, height: ch,
+                fill: '#e2e8f0', stroke: '#475569', 'stroke-width': 0.04, opacity: 0.9
               }));
             }
+          }
+          if (showLabels && Array.isArray(b.column_grid.z_positions_m) && b.column_grid.z_positions_m.length >= 3) {
+            const z2 = z0 + b.column_grid.z_positions_m[1];
+            const z3 = z0 + b.column_grid.z_positions_m[2];
+            grp.appendChild(el('line', {
+              x1: x0 + 1.5, y1: z2, x2: x0 + 1.5, y2: z3,
+              stroke: '#38bdf8', 'stroke-width': 0.08, 'stroke-dasharray': '0.2 0.15'
+            }));
+            grp.appendChild(el('text', {
+              x: x0 + 2.0, y: (z2 + z3) / 2 + 0.3,
+              fill: '#38bdf8', 'font-size': 0.95
+            }, `第2~3排 ${(z3 - z2).toFixed(1)}m`));
           }
         }
 

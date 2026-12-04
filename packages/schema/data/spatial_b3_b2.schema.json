@@ -308,6 +308,20 @@
                 "minItems": 2,
                 "maxItems": 2
               },
+              "x_positions_m": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "z_positions_m": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
               "note": {
                 "type": "string"
               }

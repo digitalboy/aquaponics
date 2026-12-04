@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T01:05:00.000Z",
+  "calibrated_at_utc": "2026-12-04T01:12:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -24,8 +24,12 @@
       "eave_height_m": { "value_m": 6.0, "status": "estimated", "note": "用户口述横梁距地面约 6 米，待精准实测" },
       "ridge_height_m": { "value_m": 8.1, "status": "estimated", "note": "参考连栋温室屋脊高度估算约 8.1m，待实测" },
       "column_grid": {
-        "bay_spacing_x_m": { "value_m": 4.0, "status": "estimated", "note": "根据照片立柱密度估算约 4.0m 开间（18开间=72m），待实测" },
-        "span_spacing_z_m": { "value_m": 9.0, "status": "estimated", "note": "4 个连栋大跨 × 9.0m = 36.0m，待实测" }
+        "bay_spacing_x_m": { "value_m": 8.0, "status": "confirmed", "note": "实测东西向内部8排12×12cm方管立柱，间距8.0m且距东西棚边均为8.0m（9×8=72.0m）" },
+        "span_spacing_z_m": { "value_m": 8.025, "status": "estimated", "note": "实测南北向内部4排立柱，从北门方向数第2排与第3排间距为3.9m；其余4段按(36-3.9)/4=8.025m均分（约8.0m，含手工测量误差）" },
+        "column_section_m": [0.12, 0.12],
+        "x_positions_m": [8.0, 16.0, 24.0, 32.0, 40.0, 48.0, 56.0, 64.0],
+        "z_positions_m": [8.025, 16.05, 19.95, 27.975],
+        "note": "立柱截面 0.12m × 0.12m 方管；坐标均为相对 B3 西北角原点的中心线距离"
       },
       "openings": [
         {

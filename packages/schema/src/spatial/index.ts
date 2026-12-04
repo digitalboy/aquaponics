@@ -50,6 +50,8 @@ export const ColumnGridSchema = z.object({
   bay_spacing_x_m: DimensionValueSchema,  // 沿 X 轴柱距（开间）
   span_spacing_z_m: DimensionValueSchema, // 沿 Z 轴跨度（跨距）
   column_section_m: z.tuple([z.number().positive(), z.number().positive()]).optional(),
+  x_positions_m: z.array(z.number().nonnegative()).optional(), // 内部立柱相对建筑原点 X 中心坐标列表
+  z_positions_m: z.array(z.number().nonnegative()).optional(), // 内部立柱相对建筑原点 Z 中心坐标列表（支持非均匀跨距）
   note: z.string().optional(),
 });
 
