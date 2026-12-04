@@ -586,7 +586,9 @@
             stroke: '#d97706', 'stroke-width': 0.7
           }));
           if (showLabels) {
-            const label = obj.object_id === 'B3-WALKWAY-MAIN' ? `主干道 ${netW}m` : `东西路 ${netW}m`;
+            const label = obj.object_id === 'B3-WALKWAY-MAIN'
+              ? `主干道 ${netW}m`
+              : (obj.object_id.includes('WEST') ? `西路 ${netW}m` : `东路 ${netW}m`);
             inner.appendChild(el('text', {
               x: obj.object_id === 'B3-WALKWAY-MAIN' ? 6 : 0, y: 0.3,
               fill: '#fde68a', 'font-size': 0.8, 'text-anchor': 'middle'
