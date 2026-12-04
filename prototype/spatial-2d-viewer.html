@@ -112,6 +112,17 @@
       display: block;
       user-select: none;
     }
+    svg#plan-svg line, svg#plan-svg rect, svg#plan-svg circle, svg#plan-svg polygon {
+      vector-effect: non-scaling-stroke;
+    }
+    svg#plan-svg text {
+      paint-order: stroke;
+      stroke: #0b1120;
+      stroke-width: 3px;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+      pointer-events: none;
+    }
     .hud-bottom-left {
       position: absolute;
       left: 12px;
@@ -315,9 +326,9 @@
         return { stroke: baseColor || '#22c55e', dash: null, badge: 'confirmed', tag: '' };
       }
       if (status === 'estimated') {
-        return { stroke: '#f59e0b', dash: '0.45 0.25', badge: 'estimated', tag: ' (估)' };
+        return { stroke: '#f59e0b', dash: '5 3', badge: 'estimated', tag: ' (估)' };
       }
-      return { stroke: '#ef4444', dash: '0.2 0.2', badge: 'pending_measurement', tag: ' (待测)' };
+      return { stroke: '#ef4444', dash: '2 3', badge: 'pending_measurement', tag: ' (待测)' };
     }
 
     function updateViewBox() {
@@ -369,11 +380,11 @@
           gGrid.appendChild(el('line', {
             x1: x, y1: -10, x2: x, y2: 60,
             stroke: major ? '#1e293b' : '#131d31',
-            'stroke-width': major ? 0.08 : 0.03
+            'stroke-width': major ? 1 : 0.6
           }));
           if (major && x >= 0 && x <= 125) {
             gGrid.appendChild(el('text', {
-              x: x, y: -1.2, fill: '#64748b', 'font-size': 1.1, 'text-anchor': 'middle'
+              x: x, y: -1.4, fill: '#64748b', 'font-size': 0.9, 'text-anchor': 'middle'
             }, `${x}m`));
           }
         }
@@ -382,11 +393,11 @@
           gGrid.appendChild(el('line', {
             x1: -10, y1: z, x2: 130, y2: z,
             stroke: major ? '#1e293b' : '#131d31',
-            'stroke-width': major ? 0.08 : 0.03
+            'stroke-width': major ? 1 : 0.6
           }));
           if (major && z >= 0 && z <= 55) {
             gGrid.appendChild(el('text', {
-              x: -1.2, y: z + 0.35, fill: '#64748b', 'font-size': 1.1, 'text-anchor': 'end'
+              x: -1.2, y: z + 0.3, fill: '#64748b', 'font-size': 0.9, 'text-anchor': 'end'
             }, `${z}m`));
           }
         }
@@ -408,17 +419,17 @@
 
         grp.appendChild(el('rect', {
           x: x0, y: z0, width: len, height: wid,
-          fill: b.building_id === 'B3' ? 'rgba(30, 41, 59, 0.55)' : 'rgba(30, 41, 59, 0.25)',
+          fill: b.building_id === 'B3' ? 'rgba(30, 41, 59, 0.5)' : 'rgba(30, 41, 59, 0.25)',
           stroke: selectedId === b.building_id ? '#ffffff' : sty.stroke,
-          'stroke-width': selectedId === b.building_id ? 0.35 : 0.22,
+          'stroke-width': selectedId === b.building_id ? 2.5 : 1.8,
           'stroke-dasharray': sty.dash
         }));
 
         if (showLabels) {
           grp.appendChild(el('text', {
-            x: x0 + 1.0, y: z0 - 0.8,
+            x: x0 + 0.5, y: z0 - 3.2,
             fill: b.building_id === 'B3' ? '#38bdf8' : '#94a3b8',
-            'font-size': 1.5, 'font-weight': 'bold'
+            'font-size': 1.35, 'font-weight': 'bold'
           }, `${b.building_id} (${len}m × ${wid}m${b.width_z_m.status === 'estimated' ? ' 估' : ''})`));
         }
 
@@ -447,7 +458,7 @@
             for (const cz of zs) {
               grp.appendChild(el('rect', {
                 x: cx - cw / 2, y: cz - ch / 2, width: cw, height: ch,
-                fill: '#e2e8f0', stroke: '#475569', 'stroke-width': 0.04, opacity: 0.9
+                fill: '#e2e8f0', stroke: '#475569', 'stroke-width': 0.8, opacity: 0.9
               }));
             }
           }
@@ -456,11 +467,11 @@
             const z3 = z0 + b.column_grid.z_positions_m[2];
             grp.appendChild(el('line', {
               x1: x0 + 1.5, y1: z2, x2: x0 + 1.5, y2: z3,
-              stroke: '#38bdf8', 'stroke-width': 0.08, 'stroke-dasharray': '0.2 0.15'
+              stroke: '#38bdf8', 'stroke-width': 1.2, 'stroke-dasharray': '4 3'
             }));
             grp.appendChild(el('text', {
               x: x0 + 2.0, y: (z2 + z3) / 2 + 0.3,
-              fill: '#38bdf8', 'font-size': 0.95
+              fill: '#38bdf8', 'font-size': 0.85
             }, `第2~3排 ${(z3 - z2).toFixed(1)}m`));
           }
         }
@@ -469,22 +480,25 @@
         for (const op of (b.openings || [])) {
           const off = op.offset_along_wall_m.value_m ?? 0;
           const ow = op.width_m.value_m ?? 2;
-          let ox = x0, oz = z0, rx = ow, rz = 0.45;
-          if (op.wall === 'north') { ox = x0 + off; oz = z0 - 0.22; rx = ow; rz = 0.45; }
-          if (op.wall === 'south') { ox = x0 + off; oz = z0 + wid - 0.22; rx = ow; rz = 0.45; }
-          if (op.wall === 'east')  { ox = x0 + len - 0.22; oz = z0 + off; rx = 0.45; rz = ow; }
-          if (op.wall === 'west')  { ox = x0 - 0.22; oz = z0 + off; rx = 0.45; rz = ow; }
+          let ox = x0, oz = z0, rx = ow, rz = 0.35;
+          if (op.wall === 'north') { ox = x0 + off; oz = z0 - 0.18; rx = ow; rz = 0.35; }
+          if (op.wall === 'south') { ox = x0 + off; oz = z0 + wid - 0.18; rx = ow; rz = 0.35; }
+          if (op.wall === 'east')  { ox = x0 + len - 0.18; oz = z0 + off; rx = 0.35; rz = ow; }
+          if (op.wall === 'west')  { ox = x0 - 0.18; oz = z0 + off; rx = 0.35; rz = ow; }
 
           const color = op.kind === 'wet_pad' ? '#92400e' : (op.kind === 'exhaust_fan_bank' ? '#6366f1' : '#f43f5e');
           grp.appendChild(el('rect', {
             x: ox, y: oz, width: rx, height: rz,
-            fill: color, stroke: '#f8fafc', 'stroke-width': 0.08
+            fill: color, stroke: '#f8fafc', 'stroke-width': 1
           }));
           if (showLabels) {
+            const labelText = op.kind === 'door' ? `正门 (${ow}m)` : (op.kind === 'wet_pad' ? `南湿帘墙 (${ow}m)` : `北排风机墙 (${ow}m)`);
+            const lx = op.kind === 'exhaust_fan_bank' ? ox + 10 : ox + rx / 2;
+            const ly = op.wall === 'south' ? oz + 1.3 : (op.kind === 'exhaust_fan_bank' ? oz + 1.2 : oz - 0.55);
             grp.appendChild(el('text', {
-              x: ox + rx / 2, y: op.wall === 'south' ? oz + 1.4 : oz - 0.5,
-              fill: '#cbd5e1', 'font-size': 0.95, 'text-anchor': 'middle'
-            }, `${op.name.split(' ')[0]} (${ow}m)`));
+              x: lx, y: ly,
+              fill: '#cbd5e1', 'font-size': 0.85, 'text-anchor': 'middle'
+            }, labelText));
           }
         }
         gBuildings.appendChild(grp);
@@ -521,20 +535,22 @@
           const inner = el('g', { transform: `translate(${px}, ${pz}) rotate(${yaw})` });
           inner.appendChild(el('rect', {
             x: -len / 2, y: -totalW / 2, width: len, height: totalW,
-            fill: 'rgba(217, 119, 6, 0.25)',
+            fill: 'rgba(217, 119, 6, 0.22)',
             stroke: isSel ? '#fff' : sty.stroke,
-            'stroke-width': isSel ? 0.25 : 0.12,
+            'stroke-width': isSel ? 2.2 : 1.1,
             'stroke-dasharray': sty.dash
           }));
           inner.appendChild(el('rect', {
             x: -len / 2, y: -netW / 2, width: len, height: netW,
-            fill: 'rgba(245, 158, 11, 0.2)',
-            stroke: '#d97706', 'stroke-width': 0.06
+            fill: 'rgba(245, 158, 11, 0.16)',
+            stroke: '#d97706', 'stroke-width': 0.7
           }));
           if (showLabels) {
+            const label = obj.object_id === 'B3-WALKWAY-MAIN' ? `主干道 ${netW}m` : `东西路 ${netW}m`;
             inner.appendChild(el('text', {
-              x: 0, y: 0.35, fill: '#fde68a', 'font-size': 0.95, 'text-anchor': 'middle'
-            }, `${obj.object_id.replace('B3-', '')} (${netW}m)`));
+              x: obj.object_id === 'B3-WALKWAY-MAIN' ? 6 : 0, y: 0.3,
+              fill: '#fde68a', 'font-size': 0.8, 'text-anchor': 'middle'
+            }, label));
           }
           grp.appendChild(inner);
         }
@@ -549,16 +565,16 @@
             const ry = -totalSpan / 2 + i * (wid + gap);
             inner.appendChild(el('rect', {
               x: -len / 2, y: ry, width: len, height: wid,
-              fill: 'rgba(14, 165, 233, 0.35)',
+              fill: 'rgba(14, 165, 233, 0.3)',
               stroke: isSel ? '#fff' : sty.stroke,
-              'stroke-width': isSel ? 0.22 : 0.1,
+              'stroke-width': isSel ? 2 : 1,
               'stroke-dasharray': sty.dash
             }));
           }
           if (showLabels) {
             inner.appendChild(el('text', {
-              x: 0, y: 0.4, fill: '#bae6fd', 'font-size': 1.15, 'font-weight': 600, 'text-anchor': 'middle'
-            }, `菜池×${cnt} (${len}m×${wid}m${sty.tag})`));
+              x: 0, y: 0.3, fill: '#bae6fd', 'font-size': 0.9, 'font-weight': 600, 'text-anchor': 'middle'
+            }, `菜池×${cnt} (${len}×${wid}m${sty.tag})`));
           }
           grp.appendChild(inner);
         }
@@ -575,9 +591,9 @@
             const cx = -totalW / 2 + i * step;
             inner.appendChild(el('circle', {
               cx: cx, cy: 0, r: r,
-              fill: 'rgba(16, 185, 129, 0.28)',
+              fill: 'rgba(16, 185, 129, 0.25)',
               stroke: isSel ? '#fff' : sty.stroke,
-              'stroke-width': isSel ? 0.25 : 0.12,
+              'stroke-width': isSel ? 2.2 : 1.1,
               'stroke-dasharray': sty.dash
             }));
             if (fb) {
@@ -585,13 +601,13 @@
               const fl = fb.length_m.value_m || 1;
               inner.appendChild(el('rect', {
                 x: cx - fl / 2, y: -r - fw - 0.15, width: fl, height: fw,
-                fill: '#64748b', stroke: '#cbd5e1', 'stroke-width': 0.06
+                fill: '#64748b', stroke: '#cbd5e1', 'stroke-width': 0.8
               }));
             }
           }
           if (showLabels) {
             inner.appendChild(el('text', {
-              x: 0, y: 0.4, fill: '#a7f3d0', 'font-size': 1.1, 'font-weight': 600, 'text-anchor': 'middle'
+              x: 0, y: 0.3, fill: '#a7f3d0', 'font-size': 0.85, 'font-weight': 600, 'text-anchor': 'middle'
             }, `${d}m鱼池×${cnt}${sty.tag}`));
           }
           grp.appendChild(inner);
@@ -599,18 +615,18 @@
         else if (obj.kind === 'cold_room' || obj.kind === 'water_treatment') {
           const len = obj.length_m.value_m || 5;
           const wid = obj.width_m.value_m || 4;
-          const fill = obj.kind === 'cold_room' ? 'rgba(168, 85, 247, 0.3)' : 'rgba(20, 184, 166, 0.3)';
+          const fill = obj.kind === 'cold_room' ? 'rgba(168, 85, 247, 0.28)' : 'rgba(20, 184, 166, 0.28)';
           const inner = el('g', { transform: `translate(${px}, ${pz}) rotate(${yaw})` });
           inner.appendChild(el('rect', {
             x: -len / 2, y: -wid / 2, width: len, height: wid,
             fill, stroke: isSel ? '#fff' : sty.stroke,
-            'stroke-width': isSel ? 0.25 : 0.12,
+            'stroke-width': isSel ? 2.2 : 1.1,
             'stroke-dasharray': sty.dash
           }));
           if (showLabels) {
             inner.appendChild(el('text', {
-              x: 0, y: 0.35, fill: '#f8fafc', 'font-size': 0.95, 'text-anchor': 'middle'
-            }, `${obj.kind === 'cold_room' ? '育苗暗室' : '水处理塔区'} (${len}×${wid}m${sty.tag})`));
+              x: 0, y: 0.3, fill: '#f8fafc', 'font-size': 0.8, 'text-anchor': 'middle'
+            }, `${obj.kind === 'cold_room' ? '育苗暗室' : '水处理区'}${sty.tag}`));
           }
           grp.appendChild(inner);
         }
@@ -620,11 +636,11 @@
           const inner = el('g', { transform: `translate(${px}, ${pz}) rotate(${yaw})` });
           inner.appendChild(el('rect', {
             x: -w / 2, y: -d / 2, width: w, height: d,
-            fill: '#ec4899', stroke: isSel ? '#fff' : '#f472b6', 'stroke-width': 0.1
+            fill: '#ec4899', stroke: isSel ? '#fff' : '#f472b6', 'stroke-width': 1
           }));
           if (showLabels) {
             inner.appendChild(el('text', {
-              x: -1.0, y: 0, fill: '#fbcfe8', 'font-size': 0.85, 'text-anchor': 'end'
+              x: -1.0, y: 0.25, fill: '#fbcfe8', 'font-size': 0.72, 'text-anchor': 'end'
             }, obj.panel_id || '控制柜'));
           }
           grp.appendChild(inner);
@@ -634,7 +650,7 @@
           const rad = (yaw * Math.PI) / 180;
           const dirX = Math.sin(rad);
           const dirZ = Math.cos(rad);
-          const fovLen = 7.0;
+          const fovLen = 5.5;
           const halfAngle = Math.PI / 6;
           const p1x = px + fovLen * Math.sin(rad - halfAngle);
           const p1z = pz + fovLen * Math.cos(rad - halfAngle);
@@ -643,18 +659,18 @@
 
           grp.appendChild(el('polygon', {
             points: `${px},${pz} ${p1x},${p1z} ${p2x},${p2z}`,
-            fill: 'rgba(250, 204, 21, 0.14)',
-            stroke: 'rgba(250, 204, 21, 0.4)',
-            'stroke-width': 0.06
+            fill: 'rgba(250, 204, 21, 0.1)',
+            stroke: 'rgba(250, 204, 21, 0.35)',
+            'stroke-width': 0.8
           }));
           grp.appendChild(el('circle', {
-            cx: px, cy: pz, r: 0.45,
-            fill: '#facc15', stroke: isSel ? '#fff' : '#0f172a', 'stroke-width': 0.12
+            cx: px, cy: pz, r: 0.36,
+            fill: '#facc15', stroke: isSel ? '#fff' : '#0f172a', 'stroke-width': 1
           }));
           if (showLabels) {
             grp.appendChild(el('text', {
-              x: px + dirX * 1.1, y: pz + dirZ * 1.1,
-              fill: '#fef08a', 'font-size': 0.8, 'text-anchor': 'middle'
+              x: px + dirX * 1.2, y: pz + dirZ * 1.2,
+              fill: '#fef08a', 'font-size': 0.62, 'text-anchor': 'middle'
             }, obj.cam_id.replace('CAM-', '')));
           }
         }
