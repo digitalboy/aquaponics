@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T03:24:00.000Z",
+  "calibrated_at_utc": "2026-12-04T03:29:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -330,22 +330,39 @@
       "note": "当前现场仅此 2 个 8 米大池；中鱼池目前不存在，属于未来扩建规划"
     },
     {
-      "object_id": "B3-FISH-3M-ROUND-GRP",
+      "object_id": "B3-FISH-3M-01",
       "building_id": "B3",
       "kind": "fish_tank_round",
-      "name": "B3 3米 PP 板小鱼池组 (6个)",
-      "count": 6,
-      "pose": { "x_m": 56.5, "y_m": 0, "z_m": 12.2, "yaw_deg": 0, "status": "estimated", "note": "位于8m大鱼池南侧、东侧东西向通道北侧，一排6个，待实测" },
+      "name": "B3 1号 3米小鱼池 (最东端特殊位)",
+      "count": 1,
+      "pose": { "x_m": 66.8, "y_m": 0, "z_m": 18.5, "yaw_deg": 0, "status": "estimated", "note": "照片122显示最东端1号3m池靠近东端缓冲区北侧，过滤箱在南侧紧贴东路北缘(21.05m)，待现场实测精确坐标" },
       "diameter_m": { "value_m": 3.0, "status": "confirmed" },
       "height_m": { "value_m": 1.2, "status": "confirmed" },
-      "tank_spacing_m": { "value_m": 0.8, "status": "estimated", "note": "估算池间净距约0.8m" },
       "paired_filter_box": {
-        "count": 6,
+        "count": 1,
         "length_m": { "value_m": 1.0, "status": "confirmed" },
         "width_m": { "value_m": 1.0, "status": "confirmed" },
         "height_m": { "value_m": 1.2, "status": "confirmed" }
       },
-      "note": "小鱼池 6 个，配套过滤方箱 1.0m x 1.0m x 1.2m"
+      "note": "最东端1号3m鱼池，待量取与东墙/东路/2号池间距"
+    },
+    {
+      "object_id": "B3-FISH-3M-02-06",
+      "building_id": "B3",
+      "kind": "fish_tank_round",
+      "name": "B3 2~6号 3米 PP 板小鱼池组 (5个)",
+      "count": 5,
+      "pose": { "x_m": 52.5, "y_m": 0, "z_m": 18.5, "yaw_deg": 0, "status": "estimated", "note": "照片122显示沿东路北侧、C轴(19.95m)附近一字排开，过滤箱在南侧紧贴东路北缘(21.05m)，待现场实测池间距与坐标" },
+      "diameter_m": { "value_m": 3.0, "status": "confirmed" },
+      "height_m": { "value_m": 1.2, "status": "confirmed" },
+      "tank_spacing_m": { "value_m": 0.8, "status": "estimated", "note": "估算池间净距约0.8m" },
+      "paired_filter_box": {
+        "count": 5,
+        "length_m": { "value_m": 1.0, "status": "confirmed" },
+        "width_m": { "value_m": 1.0, "status": "confirmed" },
+        "height_m": { "value_m": 1.2, "status": "confirmed" }
+      },
+      "note": "2~6号小鱼池，配套过滤方箱 1.0m x 1.0m x 1.2m 位于南侧面向东路"
     },
     {
       "object_id": "B3-WATER-TREATMENT-01",

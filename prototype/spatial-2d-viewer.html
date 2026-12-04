@@ -728,8 +728,9 @@
             if (fb) {
               const fw = fb.width_m.value_m || 1;
               const fl = fb.length_m.value_m || 1;
+              // 过滤箱位于鱼池南侧（面向东路）
               inner.appendChild(el('rect', {
-                x: cx - fl / 2, y: -r - fw - 0.15, width: fl, height: fw,
+                x: cx - fl / 2, y: r + 0.15, width: fl, height: fw,
                 fill: '#64748b', stroke: '#cbd5e1', 'stroke-width': 0.8
               }));
             }
