@@ -570,11 +570,17 @@
         for (const op of (b.openings || [])) {
           const off = op.offset_along_wall_m.value_m ?? 0;
           const ow = op.width_m.value_m ?? 2;
-          let ox = x0, oz = z0, rx = ow, rz = 0.35;
-          if (op.wall === 'north') { ox = x0 + off; oz = z0 - 0.18; rx = ow; rz = 0.35; }
-          if (op.wall === 'south') { ox = x0 + off; oz = z0 + wid - 0.18; rx = ow; rz = 0.35; }
-          if (op.wall === 'east')  { ox = x0 + len - 0.18; oz = z0 + off; rx = 0.35; rz = ow; }
-          if (op.wall === 'west')  { ox = x0 - 0.18; oz = z0 + off; rx = 0.35; rz = ow; }
+          const th = op.thickness_m?.value_m ?? 0.35;
+          const wallT = wt || 0;
+          let ox = x0, oz = z0, rx = ow, rz = th;
+          if (op.wall === 'north') { ox = x0 + off; oz = z0 - th / 2; rx = ow; rz = th; }
+          if (op.wall === 'south') {
+            ox = x0 + off;
+            oz = op.thickness_m ? (z0 + wid - wallT - th) : (z0 + wid - th / 2);
+            rx = ow; rz = th;
+          }
+          if (op.wall === 'east')  { ox = x0 + len - th / 2; oz = z0 + off; rx = th; rz = ow; }
+          if (op.wall === 'west')  { ox = x0 - th / 2; oz = z0 + off; rx = th; rz = ow; }
 
           const color = op.kind === 'wet_pad' ? '#92400e' : (op.kind === 'exhaust_fan_bank' ? '#6366f1' : '#f43f5e');
           if (op.kind === 'door' && op.wall === 'north') {

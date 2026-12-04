@@ -43,6 +43,7 @@ export const WallOpeningSchema = z.object({
   offset_along_wall_m: DimensionValueSchema,
   width_m: DimensionValueSchema,
   height_m: DimensionValueSchema,
+  thickness_m: DimensionValueSchema.optional(), // 墙体开口/附属构件厚度（如湿帘 0.16m）
   sill_height_m: DimensionValueSchema.optional(),
 });
 
