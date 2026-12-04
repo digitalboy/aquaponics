@@ -201,6 +201,7 @@ export const SiteSpatialModelSchema = z.object({
   site_id: z.string(),
   site_name: z.string(),
   calibrated_at_utc: z.string().regex(ISO_UTC_MS_RE),
+  base_elevation_m: DimensionValueSchema.optional(), // 基地基准海拔高度（用于微气象、大气压与溶氧饱和度计算；3D相对建模仍以地面y=0为基准）
   coordinate_system: z.object({
     handedness: z.literal('right_handed_y_up'),
     unit: z.literal('meter'),

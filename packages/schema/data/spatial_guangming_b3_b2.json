@@ -2,7 +2,12 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T04:15:00.000Z",
+  "calibrated_at_utc": "2026-12-04T04:24:00.000Z",
+  "base_elevation_m": {
+    "value_m": 60.0,
+    "status": "estimated",
+    "note": "手机高度计现场实测约60m，用于微气象、气压与溶氧饱和度计算；3D建模与两棚相对高差仍以B3地面y=0为基准"
+  },
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
