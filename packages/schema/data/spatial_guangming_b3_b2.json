@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T02:20:00.000Z",
+  "calibrated_at_utc": "2026-12-04T02:25:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -323,15 +323,26 @@
       "height_m": { "value_m": 2.5, "status": "estimated", "note": "立式塔最高约2.5m" }
     },
     {
+      "object_id": "B3-CABINET-ENV-ORIG",
+      "building_id": "B3",
+      "kind": "cabinet",
+      "panel_id": "ENV-ORIG",
+      "name": "B3 原大棚自带环控柜 (风机/卷膜/轴流风扇)",
+      "pose": { "x_m": 33.2, "y_m": 0, "z_m": 0.595, "yaw_deg": 0, "status": "estimated", "note": "用户确认：实为原大棚自带环控柜（非AP-CTRL）；与北墙内侧(0.12m)中空0.30m，故中心Z=0.12+0.30+0.175=0.595m；X坐标待实测" },
+      "width_m": { "value_m": 0.8, "status": "confirmed", "note": "实测宽 80cm" },
+      "depth_m": { "value_m": 0.35, "status": "confirmed", "note": "实测厚 35cm" },
+      "height_m": { "value_m": 2.0, "status": "confirmed", "note": "实测高 2.0m" }
+    },
+    {
       "object_id": "B3-CABINET-AP-CTRL",
       "building_id": "B3",
       "kind": "cabinet",
       "panel_id": "AP-CTRL",
       "name": "B3 中央 PLC 主控制柜",
-      "pose": { "x_m": 34.8, "y_m": 0, "z_m": 1.2, "yaw_deg": 0, "status": "estimated", "note": "图120显示位于北侧正门左侧（西侧）靠北墙内侧，待实测" },
-      "width_m": { "value_m": 1.2, "status": "estimated", "note": "估算柜宽约1.2m" },
-      "depth_m": { "value_m": 0.6, "status": "estimated", "note": "估算柜深约0.6m" },
-      "height_m": { "value_m": 2.0, "status": "estimated", "note": "估算柜高约2.0m" }
+      "pose": { "x_m": null, "y_m": 0, "z_m": null, "yaw_deg": 0, "status": "pending_measurement", "note": "待确定实际安装位置后补填坐标" },
+      "width_m": { "value_m": null, "status": "pending_measurement" },
+      "depth_m": { "value_m": null, "status": "pending_measurement" },
+      "height_m": { "value_m": null, "status": "pending_measurement" }
     },
     {
       "object_id": "B3-CAM-GATE-IN-01",
