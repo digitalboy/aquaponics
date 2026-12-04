@@ -365,17 +365,6 @@
       ]
     },
     {
-      "object_id": "B3-CABINET-ENV-ORIG",
-      "building_id": "B3",
-      "kind": "cabinet",
-      "panel_id": "ENV-ORIG",
-      "name": "B3 原大棚自带环控柜 (风机/卷膜/轴流风扇)",
-      "pose": { "x_m": 33.2, "y_m": 0, "z_m": 0.595, "yaw_deg": 0, "status": "estimated", "note": "用户确认：实为原大棚自带环控柜（非AP-CTRL）；与北墙内侧(0.12m)中空0.30m，故中心Z=0.12+0.30+0.175=0.595m；X坐标待实测" },
-      "width_m": { "value_m": 0.8, "status": "confirmed", "note": "实测宽 80cm" },
-      "depth_m": { "value_m": 0.35, "status": "confirmed", "note": "实测厚 35cm" },
-      "height_m": { "value_m": 2.0, "status": "confirmed", "note": "实测高 2.0m" }
-    },
-    {
       "object_id": "B3-UTIL-WAREHOUSE-BLOWER",
       "building_id": "B3",
       "kind": "utility_zone",
