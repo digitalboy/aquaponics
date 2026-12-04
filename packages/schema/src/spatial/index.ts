@@ -143,6 +143,22 @@ export const SpatialObjectSchema = z.discriminatedUnion('kind', [
     length_m: DimensionValueSchema,
     width_m: DimensionValueSchema,
     height_m: DimensionValueSchema,
+    components: z
+      .array(
+        z.object({
+          id: z.string(),
+          shape: z.enum(['cylinder', 'box']),
+          x_m: z.number(),
+          z_m: z.number(),
+          diameter_m: z.number().positive().optional(),
+          length_m: z.number().positive().optional(),
+          width_m: z.number().positive().optional(),
+          height_m: z.number().positive().optional(),
+          status: MeasurementStatusEnum,
+          note: z.string().optional(),
+        }),
+      )
+      .optional(),
   }),
   z.object({
     ...BaseSpatialObject,

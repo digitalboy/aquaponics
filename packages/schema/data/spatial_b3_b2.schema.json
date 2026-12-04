@@ -1746,6 +1746,65 @@
                   "status"
                 ],
                 "additionalProperties": false
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "shape": {
+                      "type": "string",
+                      "enum": [
+                        "cylinder",
+                        "box"
+                      ]
+                    },
+                    "x_m": {
+                      "type": "number"
+                    },
+                    "z_m": {
+                      "type": "number"
+                    },
+                    "diameter_m": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "length_m": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "width_m": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "height_m": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "confirmed",
+                        "estimated",
+                        "pending_measurement"
+                      ]
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "shape",
+                    "x_m",
+                    "z_m",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [

@@ -742,22 +742,52 @@
           grp.appendChild(inner);
         }
         else if (obj.kind === 'cold_room' || obj.kind === 'water_treatment') {
-          const len = obj.length_m.value_m || 5;
-          const wid = obj.width_m.value_m || 4;
-          const fill = obj.kind === 'cold_room' ? 'rgba(168, 85, 247, 0.28)' : 'rgba(20, 184, 166, 0.28)';
-          const inner = el('g', { transform: `translate(${px}, ${pz}) rotate(${yaw})` });
-          inner.appendChild(el('rect', {
-            x: -len / 2, y: -wid / 2, width: len, height: wid,
-            fill, stroke: isSel ? '#fff' : sty.stroke,
-            'stroke-width': isSel ? 2.2 : 1.1,
-            'stroke-dasharray': sty.dash
-          }));
-          if (showLabels) {
-            inner.appendChild(el('text', {
-              x: 0, y: 0.3, fill: '#f8fafc', 'font-size': 0.8, 'text-anchor': 'middle'
-            }, `${obj.kind === 'cold_room' ? `冷库 ${len}×${wid}m` : '水处理区'}${sty.tag}`));
+          if (obj.kind === 'water_treatment' && Array.isArray(obj.components) && obj.components.length) {
+            for (const c of obj.components) {
+              const cSty = statusStyle(c.status);
+              if (c.shape === 'cylinder') {
+                grp.appendChild(el('circle', {
+                  cx: c.x_m, cy: c.z_m, r: (c.diameter_m || 1.2) / 2,
+                  fill: 'rgba(20, 184, 166, 0.35)',
+                  stroke: isSel ? '#fff' : cSty.stroke,
+                  'stroke-width': isSel ? 2.2 : 1.2,
+                  'stroke-dasharray': cSty.dash
+                }));
+              } else {
+                const bl = c.length_m || 1.0;
+                const bw = c.width_m || 1.0;
+                grp.appendChild(el('rect', {
+                  x: c.x_m - bl / 2, y: c.z_m - bw / 2, width: bl, height: bw,
+                  fill: 'rgba(45, 212, 191, 0.25)',
+                  stroke: isSel ? '#fff' : cSty.stroke,
+                  'stroke-width': isSel ? 2.2 : 1.2,
+                  'stroke-dasharray': cSty.dash
+                }));
+              }
+            }
+            if (showLabels) {
+              grp.appendChild(el('text', {
+                x: px, y: pz - 1.4, fill: '#99f6e4', 'font-size': 0.78, 'text-anchor': 'middle'
+              }, '生物塔×3 + 回流缸×2'));
+            }
+          } else {
+            const len = obj.length_m.value_m || 5;
+            const wid = obj.width_m.value_m || 4;
+            const fill = obj.kind === 'cold_room' ? 'rgba(168, 85, 247, 0.28)' : 'rgba(20, 184, 166, 0.28)';
+            const inner = el('g', { transform: `translate(${px}, ${pz}) rotate(${yaw})` });
+            inner.appendChild(el('rect', {
+              x: -len / 2, y: -wid / 2, width: len, height: wid,
+              fill, stroke: isSel ? '#fff' : sty.stroke,
+              'stroke-width': isSel ? 2.2 : 1.1,
+              'stroke-dasharray': sty.dash
+            }));
+            if (showLabels) {
+              inner.appendChild(el('text', {
+                x: 0, y: 0.3, fill: '#f8fafc', 'font-size': 0.8, 'text-anchor': 'middle'
+              }, `${obj.kind === 'cold_room' ? `冷库 ${len}×${wid}m` : '水处理区'}${sty.tag}`));
+            }
+            grp.appendChild(inner);
           }
-          grp.appendChild(inner);
         }
         else if (obj.kind === 'cabinet') {
           const w = obj.width_m.value_m || 1.2;
