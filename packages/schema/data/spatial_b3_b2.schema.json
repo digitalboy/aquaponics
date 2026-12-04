@@ -1385,6 +1385,15 @@
                       "status"
                     ],
                     "additionalProperties": false
+                  },
+                  "offset_x_m": {
+                    "type": "number"
+                  },
+                  "offset_z_m": {
+                    "type": "number"
+                  },
+                  "yaw_deg": {
+                    "type": "number"
                   }
                 },
                 "required": [

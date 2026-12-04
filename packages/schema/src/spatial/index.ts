@@ -127,6 +127,9 @@ export const SpatialObjectSchema = z.discriminatedUnion('kind', [
         length_m: DimensionValueSchema,
         width_m: DimensionValueSchema,
         height_m: DimensionValueSchema,
+        offset_x_m: z.number().optional(), // 相对鱼池圆心 X 偏移（未填默认 0）
+        offset_z_m: z.number().optional(), // 相对鱼池圆心 Z 偏移（未填默认在正南）
+        yaw_deg: z.number().optional(),    // 过滤箱旋转角度（顺时针为正）
       })
       .optional(),
   }),
