@@ -527,12 +527,28 @@
           if (op.wall === 'west')  { ox = x0 - 0.18; oz = z0 + off; rx = 0.35; rz = ow; }
 
           const color = op.kind === 'wet_pad' ? '#92400e' : (op.kind === 'exhaust_fan_bank' ? '#6366f1' : '#f43f5e');
-          grp.appendChild(el('rect', {
-            x: ox, y: oz, width: rx, height: rz,
-            fill: color, stroke: '#f8fafc', 'stroke-width': 1
-          }));
+          if (op.kind === 'door' && op.wall === 'north') {
+            // 2m×2m 缓冲区在大棚内侧，南北两道1m门框对开
+            grp.appendChild(el('rect', {
+              x: ox, y: z0, width: ow, height: 2.0,
+              fill: 'rgba(244, 63, 94, 0.22)', stroke: '#f43f5e', 'stroke-width': 1.2
+            }));
+            grp.appendChild(el('rect', {
+              x: ox + (ow - 1.0) / 2, y: z0 - 0.12, width: 1.0, height: 0.24,
+              fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
+            }));
+            grp.appendChild(el('rect', {
+              x: ox + (ow - 1.0) / 2, y: z0 + 2.0 - 0.12, width: 1.0, height: 0.24,
+              fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
+            }));
+          } else {
+            grp.appendChild(el('rect', {
+              x: ox, y: oz, width: rx, height: rz,
+              fill: color, stroke: '#f8fafc', 'stroke-width': 1
+            }));
+          }
           if (showLabels) {
-            const labelText = op.kind === 'door' ? `正门 (${ow}m)` : (op.kind === 'wet_pad' ? `南湿帘墙 (${ow}m)` : `北排风机墙 (${ow}m)`);
+            const labelText = op.kind === 'door' ? `正门缓冲 2×2m (门框1m)` : (op.kind === 'wet_pad' ? `南湿帘墙 (${ow}m)` : `北排风机墙 (${ow}m)`);
             const lx = op.kind === 'exhaust_fan_bank' ? ox + 10 : ox + rx / 2;
             const ly = op.wall === 'south' ? oz + 1.3 : (op.kind === 'exhaust_fan_bank' ? oz + 1.2 : oz - 0.55);
             grp.appendChild(el('text', {
