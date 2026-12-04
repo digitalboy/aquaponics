@@ -2083,6 +2083,181 @@
               "pitch_deg"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "object_id": {
+                "type": "string"
+              },
+              "building_id": {
+                "type": "string",
+                "enum": [
+                  "B2",
+                  "B3"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "pose": {
+                "type": "object",
+                "properties": {
+                  "x_m": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "y_m": {
+                    "default": 0,
+                    "type": "number"
+                  },
+                  "z_m": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "yaw_deg": {
+                    "default": 0,
+                    "type": "number"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "confirmed",
+                      "estimated",
+                      "pending_measurement"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "x_m",
+                  "y_m",
+                  "z_m",
+                  "yaw_deg",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              "note": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "const": "utility_zone"
+              },
+              "length_m": {
+                "type": "object",
+                "properties": {
+                  "value_m": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "confirmed",
+                      "estimated",
+                      "pending_measurement"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value_m",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              "width_m": {
+                "type": "object",
+                "properties": {
+                  "value_m": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "confirmed",
+                      "estimated",
+                      "pending_measurement"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value_m",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              "height_m": {
+                "type": "object",
+                "properties": {
+                  "value_m": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "confirmed",
+                      "estimated",
+                      "pending_measurement"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value_m",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "object_id",
+              "building_id",
+              "name",
+              "pose",
+              "kind",
+              "length_m",
+              "width_m"
+            ],
+            "additionalProperties": false
           }
         ]
       }

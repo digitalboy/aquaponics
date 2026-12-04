@@ -174,6 +174,13 @@ export const SpatialObjectSchema = z.discriminatedUnion('kind', [
     cam_id: z.string(),
     pitch_deg: z.number().default(-15),
   }),
+  z.object({
+    ...BaseSpatialObject,
+    kind: z.literal('utility_zone'),
+    length_m: DimensionValueSchema,
+    width_m: DimensionValueSchema,
+    height_m: DimensionValueSchema.optional(),
+  }),
 ]);
 
 export const SiteSpatialModelSchema = z.object({

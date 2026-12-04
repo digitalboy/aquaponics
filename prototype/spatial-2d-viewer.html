@@ -741,7 +741,7 @@
           }
           grp.appendChild(inner);
         }
-        else if (obj.kind === 'cold_room' || obj.kind === 'water_treatment') {
+        else if (obj.kind === 'cold_room' || obj.kind === 'water_treatment' || obj.kind === 'utility_zone') {
           if (obj.kind === 'water_treatment' && Array.isArray(obj.components) && obj.components.length) {
             for (const c of obj.components) {
               const cSty = statusStyle(c.status);
@@ -773,7 +773,9 @@
           } else {
             const len = obj.length_m.value_m || 5;
             const wid = obj.width_m.value_m || 4;
-            const fill = obj.kind === 'cold_room' ? 'rgba(168, 85, 247, 0.28)' : 'rgba(20, 184, 166, 0.28)';
+            const fill = obj.kind === 'cold_room'
+              ? 'rgba(168, 85, 247, 0.28)'
+              : (obj.kind === 'utility_zone' ? 'rgba(148, 163, 184, 0.26)' : 'rgba(20, 184, 166, 0.28)');
             const inner = el('g', { transform: `translate(${px}, ${pz}) rotate(${yaw})` });
             inner.appendChild(el('rect', {
               x: -len / 2, y: -wid / 2, width: len, height: wid,
@@ -782,9 +784,12 @@
               'stroke-dasharray': sty.dash
             }));
             if (showLabels) {
+              const txt = obj.kind === 'cold_room'
+                ? `冷库 ${len}×${wid}m`
+                : (obj.kind === 'utility_zone' ? `仓库/风机区 ${len}×${wid}m` : '水处理区');
               inner.appendChild(el('text', {
                 x: 0, y: 0.3, fill: '#f8fafc', 'font-size': 0.8, 'text-anchor': 'middle'
-              }, `${obj.kind === 'cold_room' ? `冷库 ${len}×${wid}m` : '水处理区'}${sty.tag}`));
+              }, `${txt}${sty.tag}`));
             }
             grp.appendChild(inner);
           }

@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T02:57:00.000Z",
+  "calibrated_at_utc": "2026-12-04T03:02:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -373,6 +373,16 @@
       "width_m": { "value_m": 0.8, "status": "confirmed", "note": "实测宽 80cm" },
       "depth_m": { "value_m": 0.35, "status": "confirmed", "note": "实测厚 35cm" },
       "height_m": { "value_m": 2.0, "status": "confirmed", "note": "实测高 2.0m" }
+    },
+    {
+      "object_id": "B3-UTIL-WAREHOUSE-BLOWER",
+      "building_id": "B3",
+      "kind": "utility_zone",
+      "name": "B3 未来仓库与罗茨风机区 (东南角 8m×6m)",
+      "pose": { "x_m": 67.88, "y_m": 0, "z_m": 32.72, "yaw_deg": 0, "status": "confirmed", "note": "照片右侧为南墙湿帘、左侧为东墙(外侧B2棚)，实为东南角（紧贴东墙内侧71.88m与南墙湿帘内侧35.72m，X:63.88~71.88m, Z:29.72~35.72m）" },
+      "length_m": { "value_m": 8.0, "status": "confirmed", "note": "东西走向 8.0m" },
+      "width_m": { "value_m": 6.0, "status": "confirmed", "note": "南北走向 6.0m" },
+      "height_m": { "value_m": 0.2, "status": "estimated", "note": "水泥台面高约0.2m（加气砖围挡约2.2m）" }
     },
     {
       "object_id": "B3-CABINET-AP-CTRL",
