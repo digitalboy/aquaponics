@@ -232,6 +232,7 @@ export const AssetRegistryEntrySchema = z.object({
   component_id: z.string().optional(),
   feishu_aliases: z.array(z.string()).optional(),
   d1_cam_id: z.string().optional(),
+  panel_id: z.string().optional(),
 });
 
 export const AssetRegistrySchema = z.object({

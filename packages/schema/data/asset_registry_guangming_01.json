@@ -2,12 +2,13 @@
   "registry_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T04:36:00.000Z",
+  "calibrated_at_utc": "2026-12-04T07:14:00.000Z",
   "numbering_rules": {
+    "building_prefix": "全厂所有标准资产编码强制以大棚编号开头（如 B3- / B2-），单基地内部可省略基地前缀 GM01-",
     "fish_tanks": "同规格圆形鱼池从东向西编号（最东边为 01 号）",
     "hydro_raceways": "同一片区（NW 西北区 / SW 西南区）水培菜池从北向南编号（最北边为 01 号）",
     "bio_towers_and_sumps": "南北向排列的水处理塔与回流缸从北向南编号（最北边为 01 号）",
-    "cameras": "沿用 D1 数据库现有 CAM-* 主键，保证历史 R2 切片与告警链路兼容"
+    "cameras_and_panels": "标准 asset_id 统一带 B3-/B2- 前缀；d1_cam_id 与 panel_id 映射既有 D1 数据库与电路图主键"
   },
   "assets": [
     { "asset_id": "B3-FISH-8M-01", "category": "fish_tank", "name_zh": "B3 · 8米大鱼池 1号 (东)", "spatial_object_id": "B3-FISH-8M-ROUND-GRP", "spatial_index": 0, "feishu_aliases": ["B3-10米小鱼池-1号"] },
@@ -48,14 +49,14 @@
     { "asset_id": "B3-BLOWER-ROOM-01", "category": "facility", "name_zh": "B3 · 罗茨风机房 (东南水泥台东北角)", "spatial_object_id": "B3-BLOWER-ROOM" },
     { "asset_id": "B3-PAD-WAREHOUSE-SE", "category": "facility", "name_zh": "B3 · 东南仓库与风机区水泥台面", "spatial_object_id": "B3-UTIL-WAREHOUSE-BLOWER" },
 
-    { "asset_id": "AP-CTRL", "category": "cabinet", "name_zh": "B3 · 中央 PLC 主控制柜", "spatial_object_id": "B3-CABINET-AP-CTRL" },
-    { "asset_id": "ENV-ORIG", "category": "cabinet", "name_zh": "B3 · 原大棚自带环控柜", "spatial_object_id": "B3-CABINET-ENV-ORIG" },
+    { "asset_id": "B3-AP-CTRL", "category": "cabinet", "name_zh": "B3 · 中央 PLC 主控制柜", "spatial_object_id": "B3-CABINET-AP-CTRL", "panel_id": "AP-CTRL" },
+    { "asset_id": "B3-ENV-ORIG", "category": "cabinet", "name_zh": "B3 · 原大棚自带环控柜", "spatial_object_id": "B3-CABINET-ENV-ORIG", "panel_id": "ENV-ORIG" },
 
-    { "asset_id": "CAM-GATE-IN-01", "category": "camera", "name_zh": "B3 · 正门内 (A5柱)", "spatial_object_id": "B3-CAM-GATE-IN-01", "d1_cam_id": "CAM-GATE-IN-01" },
-    { "asset_id": "CAM-GATE-OUT-01", "category": "camera", "name_zh": "B3 · 正门厅", "spatial_object_id": "B3-CAM-GATE-OUT-01", "d1_cam_id": "CAM-GATE-OUT-01" },
-    { "asset_id": "CAM-BACK-IN-01", "category": "camera", "name_zh": "B3 · 后门内 (东端缓冲西南角)", "spatial_object_id": "B3-CAM-BACK-IN-01", "d1_cam_id": "CAM-BACK-IN-01" },
-    { "asset_id": "CAM-FISH-PAN-01", "category": "camera", "name_zh": "B3 · 鱼池全景向北 (D7柱)", "spatial_object_id": "B3-CAM-FISH-PAN-01", "d1_cam_id": "CAM-FISH-PAN-01" },
-    { "asset_id": "CAM-SEEDLING-01", "category": "camera", "name_zh": "B3 · 育苗区向西 (D7柱)", "spatial_object_id": "B3-CAM-SEEDLING-01", "d1_cam_id": "CAM-SEEDLING-01" },
-    { "asset_id": "CAM-HYDRO-PAN-01", "category": "camera", "name_zh": "B3 · 蔬菜全景向西 (A5柱)", "spatial_object_id": "B3-CAM-HYDRO-PAN-01", "d1_cam_id": "CAM-HYDRO-PAN-01" }
+    { "asset_id": "B3-CAM-GATE-IN-01", "category": "camera", "name_zh": "B3 · 正门内 (A5柱)", "spatial_object_id": "B3-CAM-GATE-IN-01", "d1_cam_id": "CAM-GATE-IN-01" },
+    { "asset_id": "B3-CAM-GATE-OUT-01", "category": "camera", "name_zh": "B3 · 正门厅", "spatial_object_id": "B3-CAM-GATE-OUT-01", "d1_cam_id": "CAM-GATE-OUT-01" },
+    { "asset_id": "B3-CAM-BACK-IN-01", "category": "camera", "name_zh": "B3 · 后门内 (东端缓冲西南角)", "spatial_object_id": "B3-CAM-BACK-IN-01", "d1_cam_id": "CAM-BACK-IN-01" },
+    { "asset_id": "B3-CAM-FISH-PAN-01", "category": "camera", "name_zh": "B3 · 鱼池全景向北 (D7柱)", "spatial_object_id": "B3-CAM-FISH-PAN-01", "d1_cam_id": "CAM-FISH-PAN-01" },
+    { "asset_id": "B3-CAM-SEEDLING-01", "category": "camera", "name_zh": "B3 · 育苗区向西 (D7柱)", "spatial_object_id": "B3-CAM-SEEDLING-01", "d1_cam_id": "CAM-SEEDLING-01" },
+    { "asset_id": "B3-CAM-HYDRO-PAN-01", "category": "camera", "name_zh": "B3 · 蔬菜全景向西 (A5柱)", "spatial_object_id": "B3-CAM-HYDRO-PAN-01", "d1_cam_id": "CAM-HYDRO-PAN-01" }
   ]
 }
