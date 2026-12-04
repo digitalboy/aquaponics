@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T03:12:00.000Z",
+  "calibrated_at_utc": "2026-12-04T03:14:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -77,7 +77,8 @@
           "offset_along_wall_m": { "value_m": 6.0, "status": "estimated", "note": "用户确认：湿帘墙在南边；沿南墙距西墙约6m起铺设，长度待实测" },
           "width_m": { "value_m": 60.0, "status": "estimated", "note": "估算湿帘墙长度约60m" },
           "height_m": { "value_m": 2.0, "status": "estimated", "note": "估算湿帘高度约2.0m" },
-          "thickness_m": { "value_m": 0.16, "status": "confirmed", "note": "用户确认：湿帘厚16cm，紧贴南墙12cm大立柱内侧（Z=35.88m）向棚内延伸至35.72m" }
+          "thickness_m": { "value_m": 0.16, "status": "confirmed", "note": "用户确认：湿帘厚16cm，紧贴南墙12cm大立柱内侧（Z=35.88m）向棚内延伸至35.72m，且悬空安装于矮墙上方" },
+          "sill_height_m": { "value_m": 0.6, "status": "estimated", "note": "湿帘悬空安装（下方为混凝土矮墙，地台可直接贴南墙内侧35.88m）" }
         },
         {
           "opening_id": "B3-FAN-01",
@@ -379,7 +380,7 @@
       "building_id": "B3",
       "kind": "utility_zone",
       "name": "B3 未来仓库与罗茨风机区水泥台面 (东南角 8m×6m×0.2m)",
-      "pose": { "x_m": 67.88, "y_m": 0, "z_m": 32.72, "yaw_deg": 0, "status": "confirmed", "note": "东南角水泥地面台面（非透水砖），紧贴东墙内侧71.88m与南墙湿帘内侧35.72m（X:63.88~71.88m, Z:29.72~35.72m）" },
+      "pose": { "x_m": 67.88, "y_m": 0, "z_m": 32.88, "yaw_deg": 0, "status": "confirmed", "note": "东南角水泥地面台面（非透水砖）；因湿帘悬空，台面直接贴紧东墙内侧(71.88m)与南墙内侧(35.88m)（X:63.88~71.88m, Z:29.88~35.88m）" },
       "length_m": { "value_m": 8.0, "status": "confirmed", "note": "东西走向 8.0m" },
       "width_m": { "value_m": 6.0, "status": "confirmed", "note": "南北走向 6.0m" },
       "height_m": { "value_m": 0.2, "status": "confirmed", "note": "实测水泥台面高度 20cm" }
@@ -389,7 +390,7 @@
       "building_id": "B3",
       "kind": "utility_zone",
       "name": "B3 罗茨风机房 (轻质灰砖，3.08m×4.01m×2m)",
-      "pose": { "x_m": 70.34, "y_m": 0.2, "z_m": 31.725, "yaw_deg": 0, "status": "confirmed", "note": "位于8m×6m水泥台面东北角（X:68.80~71.88m, Z:29.72~33.73m），煤渣轻质灰砖砌筑，高2.0m" },
+      "pose": { "x_m": 70.34, "y_m": 0.2, "z_m": 31.885, "yaw_deg": 0, "status": "confirmed", "note": "位于8m×6m水泥台面东北角（X:68.80~71.88m, Z:29.88~33.89m），煤渣轻质灰砖砌筑，高2.0m" },
       "length_m": { "value_m": 3.08, "status": "confirmed", "note": "实测外尺寸东西走向 308cm" },
       "width_m": { "value_m": 4.01, "status": "confirmed", "note": "实测外尺寸南北走向 401cm" },
       "height_m": { "value_m": 2.0, "status": "confirmed", "note": "用户确认墙高 2.0m" },
