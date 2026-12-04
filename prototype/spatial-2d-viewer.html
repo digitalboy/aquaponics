@@ -594,23 +594,14 @@
         if (obj.kind === 'walkway') {
           const len = obj.length_m.value_m || 10;
           const netW = obj.width_m.value_m || 2;
-          const curb = obj.curb_trough_width_each_side_m?.value_m || 0;
-          const totalW = netW + curb * 2;
           const inner = el('g', { transform: `translate(${px}, ${pz}) rotate(${yaw})` });
           inner.appendChild(el('rect', {
-            x: -len / 2, y: -totalW / 2, width: len, height: totalW,
-            fill: 'rgba(217, 119, 6, 0.28)',
+            x: -len / 2, y: -netW / 2, width: len, height: netW,
+            fill: 'rgba(217, 119, 6, 0.32)',
             stroke: isSel ? '#fff' : sty.stroke,
             'stroke-width': isSel ? 2.2 : 1.2,
             'stroke-dasharray': sty.dash
           }));
-          if (curb > 0) {
-            inner.appendChild(el('rect', {
-              x: -len / 2, y: -netW / 2, width: len, height: netW,
-              fill: 'rgba(245, 158, 11, 0.14)',
-              stroke: 'none'
-            }));
-          }
           if (showLabels) {
             const label = obj.object_id === 'B3-WALKWAY-MAIN'
               ? `主干道 ${netW}m`
