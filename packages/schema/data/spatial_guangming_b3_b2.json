@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T02:54:00.000Z",
+  "calibrated_at_utc": "2026-12-04T02:55:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -351,16 +351,16 @@
       "building_id": "B3",
       "kind": "water_treatment",
       "name": "B3 生物过滤塔群(3圆塔)与方形回流缸(2方缸)",
-      "pose": { "x_m": 45.2, "y_m": 0, "z_m": 24.4, "yaw_deg": 0, "status": "estimated", "note": "位于东路南侧(Z>23.05m)、主干道东侧(X>39.40m)；含3座Ø1.2m圆柱生物塔与2座1.0×1.0m方形回流缸" },
-      "length_m": { "value_m": 5.0, "status": "estimated", "note": "整体占地东西约5.0m" },
-      "width_m": { "value_m": 2.6, "status": "estimated", "note": "整体占地南北约2.6m" },
+      "pose": { "x_m": 44.3, "y_m": 0, "z_m": 25.45, "yaw_deg": 0, "status": "estimated", "note": "位于东路南侧(Z>23.05m)、主干道东侧(X>39.40m)；3座生物塔南北排在西侧，2座回流缸南北排在东侧" },
+      "length_m": { "value_m": 2.8, "status": "estimated", "note": "整体占地东西约2.8m" },
+      "width_m": { "value_m": 4.0, "status": "estimated", "note": "整体占地南北约4.0m" },
       "height_m": { "value_m": 2.5, "status": "estimated", "note": "最高生物塔约2.5m" },
       "components": [
-        { "id": "BIO-TOWER-01", "shape": "cylinder", "x_m": 43.45, "z_m": 23.85, "diameter_m": 1.2, "height_m": 1.3, "status": "confirmed", "note": "最矮生物塔(Ø1.2m)，圆心距主干道东缘(39.40m)4.05m -> X=43.45m" },
-        { "id": "BIO-TOWER-02", "shape": "cylinder", "x_m": 45.05, "z_m": 23.85, "diameter_m": 1.2, "height_m": 2.0, "status": "estimated", "note": "中等高度生物塔(Ø1.2m)，Z位置待确认" },
-        { "id": "BIO-TOWER-03", "shape": "cylinder", "x_m": 46.65, "z_m": 23.85, "diameter_m": 1.2, "height_m": 2.5, "status": "estimated", "note": "最高生物塔(Ø1.2m)，Z位置待确认" },
-        { "id": "RETURN-SUMP-01", "shape": "box", "x_m": 45.12, "z_m": 24.75, "length_m": 1.0, "width_m": 1.0, "height_m": 0.6, "status": "confirmed", "note": "1号方形回流缸(1.0×1.0m)，距东路南缘(23.05m)1.2m(北缘24.25m)，距主干道东缘(39.40m)5.22m(西缘44.62m)" },
-        { "id": "RETURN-SUMP-02", "shape": "box", "x_m": 46.32, "z_m": 24.75, "length_m": 1.0, "width_m": 1.0, "height_m": 0.6, "status": "estimated", "note": "2号方形回流缸(1.0×1.0m)，暂估紧邻1号东侧，具体相对位置待确认" }
+        { "id": "BIO-TOWER-01", "shape": "cylinder", "x_m": 43.45, "z_m": 24.05, "diameter_m": 1.2, "height_m": 1.3, "status": "confirmed", "note": "最矮生物塔(Ø1.2m)，南北排最北端，圆心距主干道东缘(39.40m)4.05m -> X=43.45m" },
+        { "id": "BIO-TOWER-02", "shape": "cylinder", "x_m": 43.45, "z_m": 25.45, "diameter_m": 1.2, "height_m": 2.0, "status": "estimated", "note": "中等高度生物塔(Ø1.2m)，位于1号塔南侧，Z间距待实测" },
+        { "id": "BIO-TOWER-03", "shape": "cylinder", "x_m": 43.45, "z_m": 26.85, "diameter_m": 1.2, "height_m": 2.5, "status": "estimated", "note": "最高生物塔(Ø1.2m)，位于2号塔南侧，Z间距待实测" },
+        { "id": "RETURN-SUMP-01", "shape": "box", "x_m": 45.12, "z_m": 24.75, "length_m": 1.0, "width_m": 1.0, "height_m": 0.6, "status": "confirmed", "note": "1号方形回流缸(1.0×1.0m)，在生物塔东侧，距东路南缘(23.05m)1.2m(北缘24.25m)，距主干道东缘(39.40m)5.22m(西缘44.62m)" },
+        { "id": "RETURN-SUMP-02", "shape": "box", "x_m": 45.12, "z_m": 26.0, "length_m": 1.0, "width_m": 1.0, "height_m": 0.6, "status": "estimated", "note": "2号方形回流缸(1.0×1.0m)，位于1号缸南侧（南北走向），缸间距待实测" }
       ]
     },
     {
