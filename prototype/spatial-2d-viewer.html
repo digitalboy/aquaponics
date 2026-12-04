@@ -317,8 +317,27 @@
       for (const [k, v] of Object.entries(attrs)) {
         if (v !== undefined && v !== null) node.setAttribute(k, String(v));
       }
+      if (tag === 'text' && attrs['font-size'] !== undefined) {
+        node.dataset.baseFs = String(attrs['font-size']);
+      }
       if (text !== null) node.textContent = text;
       return node;
+    }
+
+    function updateTextScales() {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !viewBox.w) return;
+      const pxPerMeter = rect.width / viewBox.w;
+      const texts = svg.querySelectorAll('text[data-base-fs]');
+      for (const t of texts) {
+        const baseFs = parseFloat(t.dataset.baseFs);
+        const isTitle = baseFs >= 1.2;
+        const minPx = isTitle ? 12 : 9.5;
+        const maxPx = isTitle ? 18 : 14;
+        const naturalPx = baseFs * pxPerMeter;
+        const clampedPx = Math.max(minPx, Math.min(maxPx, naturalPx));
+        t.setAttribute('font-size', (clampedPx / pxPerMeter).toFixed(4));
+      }
     }
 
     function statusStyle(status, baseColor) {
@@ -333,6 +352,7 @@
 
     function updateViewBox() {
       svg.setAttribute('viewBox', `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`);
+      updateTextScales();
     }
 
     function focusB3() {
@@ -864,6 +884,7 @@
         gObjs.appendChild(grp);
       }
       svg.appendChild(gObjs);
+      updateTextScales();
     }
 
     function selectItem(kind, item) {
