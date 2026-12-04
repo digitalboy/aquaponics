@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T01:56:00.000Z",
+  "calibrated_at_utc": "2026-12-04T02:00:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -113,8 +113,8 @@
       "building_id": "B3",
       "kind": "walkway",
       "name": "B3 西路 (B~C轴之间，宽2.0m)",
-      "pose": { "x_m": 18.2, "y_m": 0, "z_m": 18.0, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：西路位于 B 轴(16.05m) 与 C 轴(19.95m) 之间正中 Z=18.0m；西接西墙货运大门(X=0)，东接主干道西缘(36.4m)" },
-      "length_m": { "value_m": 36.4, "status": "confirmed", "note": "从西墙货运大门(0m)贯通至主干道西缘(36.4m)" },
+      "pose": { "x_m": 18.25, "y_m": 0, "z_m": 18.0, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：西路位于 B 轴(16.05m) 与 C 轴(19.95m) 之间正中 Z=18.0m；西接西墙货运大门(0m)，东紧贴主干道西缘(36.50m)无缝衔接" },
+      "length_m": { "value_m": 36.5, "status": "confirmed", "note": "从西墙货运大门(0m)无缝衔接至主干道西缘(36.50m)" },
       "width_m": { "value_m": 2.0, "status": "confirmed", "note": "实测净路面宽 2.00m" },
       "curb_trough_width_each_side_m": { "value_m": 0.1, "status": "confirmed", "note": "两侧各有 10cm 宽线槽，含两侧线槽总宽 2.20m" },
       "surface": "brick"
@@ -124,8 +124,8 @@
       "building_id": "B3",
       "kind": "walkway",
       "name": "B3 东路 (C轴南侧110cm，宽2.0m)",
-      "pose": { "x_m": 54.45, "y_m": 0, "z_m": 22.05, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：东路净宽2.0m，北缘距 C 轴(19.95m) 中心 1.10m，故中心 Z=22.05m；西起主干道东缘(39.5m)，东接东端缓冲区(69.4m)" },
-      "length_m": { "value_m": 29.9, "status": "confirmed", "note": "从主干道东缘(39.5m)延伸至东端缓冲区西缘(69.4m)" },
+      "pose": { "x_m": 54.4, "y_m": 0, "z_m": 22.05, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：东路净宽2.0m，北缘距 C 轴(19.95m) 中心 1.10m，故中心 Z=22.05m；西紧贴主干道东缘(39.40m)，东接东端缓冲区(69.40m)" },
+      "length_m": { "value_m": 30.0, "status": "confirmed", "note": "从主干道东缘(39.40m)无缝衔接至东端缓冲区西缘(69.40m)" },
       "width_m": { "value_m": 2.0, "status": "confirmed", "note": "实测净路面宽 2.00m" },
       "curb_trough_width_each_side_m": { "value_m": 0.1, "status": "confirmed", "note": "两侧各有 10cm 宽线槽，含两侧线槽总宽 2.20m" },
       "surface": "brick"
