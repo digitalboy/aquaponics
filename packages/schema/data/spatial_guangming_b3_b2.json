@@ -477,7 +477,7 @@
       "kind": "camera_mount",
       "cam_id": "CAM-SEEDLING-01",
       "name": "B3 · 育苗区",
-      "pose": { "x_m": 42.5, "y_m": 3.0, "z_m": 28.0, "yaw_deg": 90, "status": "estimated", "note": "位于育苗区旁立柱上" },
+      "pose": { "x_m": 56.0, "y_m": 2.5, "z_m": 27.975, "yaw_deg": -90, "status": "confirmed", "note": "用户确认：安装于 D7 立柱(56.0m, 27.975m)上，高度2.5m，向西(-90°)" },
       "pitch_deg": -20
     },
     {
@@ -486,7 +486,7 @@
       "kind": "camera_mount",
       "cam_id": "CAM-HYDRO-PAN-01",
       "name": "B3 · 蔬菜全景（向西）",
-      "pose": { "x_m": 37.0, "y_m": 3.5, "z_m": 10.0, "yaw_deg": -90, "status": "estimated", "note": "安装于菜池东端立柱上，向西(-X)俯视水培菜池全景" },
+      "pose": { "x_m": 40.0, "y_m": 2.5, "z_m": 8.025, "yaw_deg": -90, "status": "confirmed", "note": "用户确认：与GATE-IN-01同在 A5 立柱(40.0m, 8.025m)上，高度2.5m，向西(-90°)俯视菜池" },
       "pitch_deg": -20
     }
   ]
