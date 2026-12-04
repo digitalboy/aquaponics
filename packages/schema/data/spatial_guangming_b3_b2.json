@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T01:28:00.000Z",
+  "calibrated_at_utc": "2026-12-04T01:31:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -111,6 +111,16 @@
       "width_m": { "value_m": 2.0, "status": "confirmed", "note": "实测净路面宽 2.00m" },
       "curb_trough_width_each_side_m": { "value_m": 0.1, "status": "confirmed", "note": "两侧各有 10cm 宽线槽，含两侧线槽总宽 2.20m" },
       "surface": "brick"
+    },
+    {
+      "object_id": "B3-PAVING-D4-D5-SOUTH",
+      "building_id": "B3",
+      "kind": "walkway",
+      "name": "B3 D4~D5与南墙之间透水砖区",
+      "pose": { "x_m": 36.0, "y_m": 0, "z_m": 32.018, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：东西向取D4西外缘(31.94m)至D5东外缘(40.06m)，南北向取D轴南侧面(28.035m)至南墙(36.0m)，铺装透水砖" },
+      "length_m": { "value_m": 8.12, "status": "confirmed", "note": "8.0m柱距 + 两侧各半根12cm方管 = 8.12m" },
+      "width_m": { "value_m": 7.965, "status": "confirmed", "note": "南墙36.0m - D轴南侧面28.035m = 7.965m" },
+      "surface": "permeable_brick"
     },
     {
       "object_id": "B3-HYDRO-TARPAULIN-GRP",
