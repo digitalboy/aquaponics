@@ -342,12 +342,12 @@
 
     function statusStyle(status, baseColor) {
       if (status === 'confirmed') {
-        return { stroke: baseColor || '#22c55e', dash: null, badge: 'confirmed', tag: '' };
+        return { stroke: baseColor || '#22c55e', dash: null, width: 1.1, badge: 'confirmed', tag: '' };
       }
       if (status === 'estimated') {
-        return { stroke: '#f59e0b', dash: '5 3', badge: 'estimated', tag: ' (估)' };
+        return { stroke: '#f59e0b', dash: '5 3', width: 2.0, badge: 'estimated', tag: ' (估)' };
       }
-      return { stroke: '#ef4444', dash: '2 3', badge: 'pending_measurement', tag: ' (待测)' };
+      return { stroke: '#ef4444', dash: '2 3', width: 2.2, badge: 'pending_measurement', tag: ' (待测)' };
     }
 
     function updateViewBox() {
@@ -615,39 +615,42 @@
           if (op.wall === 'east')  { ox = x0 + len - th / 2; oz = z0 + off; rx = th; rz = ow; }
           if (op.wall === 'west')  { ox = x0 - th / 2; oz = z0 + off; rx = th; rz = ow; }
 
-          const color = op.kind === 'wet_pad' ? '#92400e' : (op.kind === 'exhaust_fan_bank' ? '#6366f1' : '#f43f5e');
+          const opStatus = (op.offset_along_wall_m?.status === 'confirmed' && op.width_m?.status === 'confirmed') ? 'confirmed' : 'estimated';
+          const opBaseColor = op.kind === 'wet_pad' ? '#92400e' : (op.kind === 'exhaust_fan_bank' ? '#6366f1' : '#22d3ee');
+          const opSty = statusStyle(opStatus, opBaseColor);
+          const color = opStatus === 'confirmed' ? opBaseColor : opSty.stroke;
           if (op.kind === 'door' && op.wall === 'north') {
             // 2m×2m 缓冲区在大棚内侧，南北两道1m门框对开
             grp.appendChild(el('rect', {
               x: ox, y: z0, width: ow, height: 2.0,
-              fill: 'rgba(244, 63, 94, 0.22)', stroke: '#f43f5e', 'stroke-width': 1.2
+              fill: 'rgba(34, 211, 238, 0.16)', stroke: color, 'stroke-width': opSty.width, 'stroke-dasharray': opSty.dash
             }));
             grp.appendChild(el('rect', {
               x: ox + (ow - 1.0) / 2, y: z0 - 0.12, width: 1.0, height: 0.24,
-              fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
+              fill: '#0891b2', stroke: '#e0f2fe', 'stroke-width': 0.9
             }));
             grp.appendChild(el('rect', {
               x: ox + (ow - 1.0) / 2, y: z0 + 2.0 - 0.12, width: 1.0, height: 0.24,
-              fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
+              fill: '#0891b2', stroke: '#e0f2fe', 'stroke-width': 0.9
             }));
           } else if (op.kind === 'door' && op.wall === 'east') {
             // 东墙内侧 东西2.6m×南北4m 缓冲区，东西两道 1.5m 对开门框
             grp.appendChild(el('rect', {
               x: x0 + len - 2.6, y: oz, width: 2.6, height: ow,
-              fill: 'rgba(244, 63, 94, 0.16)', stroke: '#f43f5e', 'stroke-width': 1.2
+              fill: 'rgba(34, 211, 238, 0.16)', stroke: color, 'stroke-width': opSty.width, 'stroke-dasharray': opSty.dash
             }));
             grp.appendChild(el('rect', {
               x: x0 + len - 0.12, y: oz + (ow - 1.5) / 2, width: 0.24, height: 1.5,
-              fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
+              fill: '#0891b2', stroke: '#e0f2fe', 'stroke-width': 0.9
             }));
             grp.appendChild(el('rect', {
               x: x0 + len - 2.6 - 0.12, y: oz + (ow - 1.5) / 2, width: 0.24, height: 1.5,
-              fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
+              fill: '#0891b2', stroke: '#e0f2fe', 'stroke-width': 0.9
             }));
           } else {
             grp.appendChild(el('rect', {
               x: ox, y: oz, width: rx, height: rz,
-              fill: color, stroke: '#f8fafc', 'stroke-width': 1
+              fill: opBaseColor, stroke: opStatus === 'confirmed' ? '#e0f2fe' : opSty.stroke, 'stroke-width': opSty.width, 'stroke-dasharray': opSty.dash
             }));
           }
           if (showLabels) {
@@ -700,7 +703,7 @@
             x: -len / 2, y: -netW / 2, width: len, height: netW,
             fill: 'rgba(217, 119, 6, 0.32)',
             stroke: isSel ? '#fff' : sty.stroke,
-            'stroke-width': isSel ? 2.2 : 1.2,
+            'stroke-width': isSel ? 2.4 : sty.width,
             'stroke-dasharray': sty.dash
           }));
           if (showLabels) {
@@ -729,7 +732,7 @@
               x: -len / 2, y: ry, width: len, height: wid,
               fill: 'rgba(14, 165, 233, 0.3)',
               stroke: isSel ? '#fff' : sty.stroke,
-              'stroke-width': isSel ? 2 : 1,
+              'stroke-width': isSel ? 2.4 : sty.width,
               'stroke-dasharray': sty.dash
             }));
           }
@@ -755,7 +758,7 @@
               cx: cx, cy: 0, r: r,
               fill: 'rgba(16, 185, 129, 0.25)',
               stroke: isSel ? '#fff' : sty.stroke,
-              'stroke-width': isSel ? 2.2 : 1.1,
+              'stroke-width': isSel ? 2.4 : sty.width,
               'stroke-dasharray': sty.dash
             }));
             if (fb) {
@@ -787,7 +790,7 @@
                   cx: c.x_m, cy: c.z_m, r: (c.diameter_m || 1.2) / 2,
                   fill: 'rgba(20, 184, 166, 0.35)',
                   stroke: isSel ? '#fff' : cSty.stroke,
-                  'stroke-width': isSel ? 2.2 : 1.2,
+                  'stroke-width': isSel ? 2.4 : cSty.width,
                   'stroke-dasharray': cSty.dash
                 }));
               } else {
@@ -797,7 +800,7 @@
                   x: c.x_m - bl / 2, y: c.z_m - bw / 2, width: bl, height: bw,
                   fill: 'rgba(45, 212, 191, 0.25)',
                   stroke: isSel ? '#fff' : cSty.stroke,
-                  'stroke-width': isSel ? 2.2 : 1.2,
+                  'stroke-width': isSel ? 2.4 : cSty.width,
                   'stroke-dasharray': cSty.dash
                 }));
               }
@@ -817,7 +820,7 @@
             inner.appendChild(el('rect', {
               x: -len / 2, y: -wid / 2, width: len, height: wid,
               fill, stroke: isSel ? '#fff' : sty.stroke,
-              'stroke-width': isSel ? 2.2 : 1.1,
+              'stroke-width': isSel ? 2.4 : sty.width,
               'stroke-dasharray': sty.dash
             }));
             if (obj.wall_thickness_m?.value_m) {
@@ -832,7 +835,7 @@
                 const dx = len / 2 - dEast - dw;
                 inner.appendChild(el('rect', {
                   x: dx, y: wid / 2 - bwt, width: dw, height: bwt,
-                  fill: '#1e293b', stroke: '#f43f5e', 'stroke-width': 1
+                  fill: '#1e293b', stroke: '#22d3ee', 'stroke-width': 1.1
                 }));
               }
             }
