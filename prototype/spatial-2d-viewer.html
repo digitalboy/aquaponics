@@ -670,7 +670,7 @@
           if (showLabels) {
             inner.appendChild(el('text', {
               x: 0, y: 0.3, fill: '#f8fafc', 'font-size': 0.8, 'text-anchor': 'middle'
-            }, `${obj.kind === 'cold_room' ? '育苗暗室' : '水处理区'}${sty.tag}`));
+            }, `${obj.kind === 'cold_room' ? `冷库 ${len}×${wid}m` : '水处理区'}${sty.tag}`));
           }
           grp.appendChild(inner);
         }
