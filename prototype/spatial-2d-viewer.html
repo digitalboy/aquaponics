@@ -530,9 +530,9 @@
               fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
             }));
           } else if (op.kind === 'door' && op.wall === 'east') {
-            // 东墙内侧 4m×2.6m 缓冲区，东西两道 1.5m 对开门框
+            // 东墙内侧 东西2.6m×南北4m 缓冲区，东西两道 1.5m 对开门框
             grp.appendChild(el('rect', {
-              x: x0 + len - 4.0, y: oz, width: 4.0, height: ow,
+              x: x0 + len - 2.6, y: oz, width: 2.6, height: ow,
               fill: 'rgba(244, 63, 94, 0.16)', stroke: '#f43f5e', 'stroke-width': 1.2
             }));
             grp.appendChild(el('rect', {
@@ -540,7 +540,7 @@
               fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
             }));
             grp.appendChild(el('rect', {
-              x: x0 + len - 4.0 - 0.12, y: oz + (ow - 1.5) / 2, width: 0.24, height: 1.5,
+              x: x0 + len - 2.6 - 0.12, y: oz + (ow - 1.5) / 2, width: 0.24, height: 1.5,
               fill: '#f43f5e', stroke: '#f8fafc', 'stroke-width': 0.9
             }));
           } else {
@@ -553,11 +553,11 @@
             const labelText = (op.kind === 'door' && op.wall === 'north')
               ? `正门缓冲 2×2m (门框1m)`
               : (op.kind === 'door' && op.wall === 'east')
-                  ? `东缓冲门 4×2.6m (门洞1.5m)`
+                  ? `东缓冲门 2.6×4m (门洞1.5m)`
                   : (op.kind === 'door'
                       ? `${op.name} (${ow}×${op.height_m?.value_m ?? '?'}m)`
                       : (op.kind === 'wet_pad' ? `南湿帘墙 (${ow}m)` : `北排风机墙 (${ow}m)`));
-            const lx = op.kind === 'exhaust_fan_bank' ? ox + 10 : (op.wall === 'west' ? ox + 0.8 : (op.wall === 'east' ? x0 + len - 4.2 : ox + rx / 2));
+            const lx = op.kind === 'exhaust_fan_bank' ? ox + 10 : (op.wall === 'west' ? ox + 0.8 : (op.wall === 'east' ? x0 + len - 2.8 : ox + rx / 2));
             const ly = op.wall === 'south' ? oz + 1.3 : (op.kind === 'exhaust_fan_bank' ? oz + 1.2 : (op.wall === 'west' || op.wall === 'east' ? oz - 0.5 : oz - 0.55));
             grp.appendChild(el('text', {
               x: lx, y: ly,

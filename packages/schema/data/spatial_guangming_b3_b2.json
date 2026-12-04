@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T01:52:00.000Z",
+  "calibrated_at_utc": "2026-12-04T01:53:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -53,10 +53,10 @@
         {
           "opening_id": "B3-DOOR-EAST-BUFFER",
           "kind": "door",
-          "name": "东路尽头缓冲门 (4m×2.6m内侧，门洞1.5m)",
+          "name": "东路尽头缓冲门 (东西2.6m×南北4m，门洞1.5m)",
           "wall": "east",
-          "offset_along_wall_m": { "value_m": 20.75, "status": "confirmed", "note": "用户确认：东路尽头大棚内侧有4m×2.6m透水砖缓冲区（X:68.0~72.0m, Z:20.75~23.35m，对齐东路Z=22.05m），东西向两套对开大门，门洞宽1.5m" },
-          "width_m": { "value_m": 2.6, "status": "confirmed", "note": "缓冲区南北宽 2.6m（门洞宽 1.5m）" },
+          "offset_along_wall_m": { "value_m": 20.05, "status": "confirmed", "note": "用户确认：东路尽头大棚内侧有东西2.6m×南北4.0m透水砖缓冲区（X:69.4~72.0m, Z:20.05~24.05m，对齐东路Z=22.05m），东西向两套对开大门，门洞宽1.5m" },
+          "width_m": { "value_m": 4.0, "status": "confirmed", "note": "缓冲区南北宽 4.0m（门洞宽 1.5m）" },
           "height_m": { "value_m": 2.5, "status": "estimated", "note": "估算门高约2.5m" }
         },
         {
@@ -124,8 +124,8 @@
       "building_id": "B3",
       "kind": "walkway",
       "name": "B3 东路 (C轴南侧110cm，宽2.0m)",
-      "pose": { "x_m": 53.75, "y_m": 0, "z_m": 22.05, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：东路净宽2.0m，北缘距 C 轴(19.95m) 中心 1.10m，故中心 Z=22.05m；西起主干道东缘(39.5m)，东接东端缓冲区(68.0m)" },
-      "length_m": { "value_m": 28.5, "status": "confirmed", "note": "从主干道东缘(39.5m)延伸至东端缓冲区西缘(68.0m)" },
+      "pose": { "x_m": 54.45, "y_m": 0, "z_m": 22.05, "yaw_deg": 0, "status": "confirmed", "note": "用户确认：东路净宽2.0m，北缘距 C 轴(19.95m) 中心 1.10m，故中心 Z=22.05m；西起主干道东缘(39.5m)，东接东端缓冲区(69.4m)" },
+      "length_m": { "value_m": 29.9, "status": "confirmed", "note": "从主干道东缘(39.5m)延伸至东端缓冲区西缘(69.4m)" },
       "width_m": { "value_m": 2.0, "status": "confirmed", "note": "实测净路面宽 2.00m" },
       "curb_trough_width_each_side_m": { "value_m": 0.1, "status": "confirmed", "note": "两侧各有 10cm 宽线槽，含两侧线槽总宽 2.20m" },
       "surface": "brick"
@@ -134,10 +134,10 @@
       "object_id": "B3-PAVING-EAST-BUFFER",
       "building_id": "B3",
       "kind": "walkway",
-      "name": "B3 东路尽头透水砖缓冲区 (4m×2.6m)",
-      "pose": { "x_m": 70.0, "y_m": 0, "z_m": 22.05, "yaw_deg": 0, "status": "confirmed", "note": "位于东路尽头大棚内侧（X:68.0~72.0m, Z:20.75~23.35m），铺透水砖，作为东西向双门缓冲区" },
-      "length_m": { "value_m": 4.0, "status": "confirmed", "note": "东西进深 4.0m" },
-      "width_m": { "value_m": 2.6, "status": "confirmed", "note": "南北宽 2.6m" },
+      "name": "B3 东路尽头透水砖缓冲区 (东西2.6m×南北4m)",
+      "pose": { "x_m": 70.7, "y_m": 0, "z_m": 22.05, "yaw_deg": 0, "status": "confirmed", "note": "位于东路尽头大棚内侧（X:69.4~72.0m, Z:20.05~24.05m），铺透水砖，作为东西向双门缓冲区" },
+      "length_m": { "value_m": 2.6, "status": "confirmed", "note": "东西进深 2.6m" },
+      "width_m": { "value_m": 4.0, "status": "confirmed", "note": "南北宽 4.0m" },
       "surface": "permeable_brick"
     },
     {
