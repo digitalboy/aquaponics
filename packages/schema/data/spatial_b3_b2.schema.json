@@ -2080,6 +2080,11 @@
               "pitch_deg": {
                 "default": -15,
                 "type": "number"
+              },
+              "fov_deg": {
+                "default": 70,
+                "type": "number",
+                "exclusiveMinimum": 0
               }
             },
             "required": [
@@ -2089,7 +2094,8 @@
               "pose",
               "kind",
               "cam_id",
-              "pitch_deg"
+              "pitch_deg",
+              "fov_deg"
             ],
             "additionalProperties": false
           },

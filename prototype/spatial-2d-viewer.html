@@ -392,6 +392,19 @@
       const showCams = document.getElementById('chk-cams').checked;
       const estOnly = document.getElementById('chk-est-only').checked;
 
+      // 0. 全局渐变定义（摄像头径向渐变视场：中心 50% 透明度，远处渐隐至 0%）
+      const defs = el('defs');
+      const camGrad = el('radialGradient', {
+        id: 'cam-fov-grad',
+        gradientUnits: 'objectBoundingBox',
+        cx: '0.5', cy: '0.5', r: '0.5'
+      });
+      camGrad.appendChild(el('stop', { offset: '0%', 'stop-color': '#facc15', 'stop-opacity': '0.50' }));
+      camGrad.appendChild(el('stop', { offset: '60%', 'stop-color': '#facc15', 'stop-opacity': '0.18' }));
+      camGrad.appendChild(el('stop', { offset: '100%', 'stop-color': '#facc15', 'stop-opacity': '0.0' }));
+      defs.appendChild(camGrad);
+      svg.appendChild(defs);
+
       // 1. 网格层 (-20..140, -20..70)
       if (showGrid) {
         const gGrid = el('g', { id: 'layer-grid' });
@@ -857,18 +870,42 @@
           const rad = (yaw * Math.PI) / 180;
           const dirX = Math.sin(rad);
           const dirZ = Math.cos(rad);
-          const fovLen = 5.5;
-          const halfAngle = Math.PI / 6;
-          const p1x = px + fovLen * Math.sin(rad - halfAngle);
-          const p1z = pz + fovLen * Math.cos(rad - halfAngle);
-          const p2x = px + fovLen * Math.sin(rad + halfAngle);
-          const p2z = pz + fovLen * Math.cos(rad + halfAngle);
+          const fovLen = 9.0;
+          const fovDeg = obj.fov_deg || 70;
+          const halfAngle = (fovDeg * Math.PI) / 360;
+          const a1 = rad - halfAngle;
+          const a2 = rad + halfAngle;
+          const p1x = px + fovLen * Math.sin(a1);
+          const p1z = pz + fovLen * Math.cos(a1);
+          const p2x = px + fovLen * Math.sin(a2);
+          const p2z = pz + fovLen * Math.cos(a2);
 
-          grp.appendChild(el('polygon', {
-            points: `${px},${pz} ${p1x},${p1z} ${p2x},${p2z}`,
-            fill: 'rgba(250, 204, 21, 0.1)',
-            stroke: 'rgba(250, 204, 21, 0.35)',
-            'stroke-width': 0.8
+          // 每个摄像头独立的径向渐变（以摄像头为圆心，中心50%透明，远处渐隐为0%）
+          const gradId = `cam-grad-${obj.cam_id}`;
+          const grad = el('radialGradient', {
+            id: gradId, gradientUnits: 'userSpaceOnUse',
+            cx: px, cy: pz, r: fovLen
+          });
+          grad.appendChild(el('stop', { offset: '0%', 'stop-color': '#facc15', 'stop-opacity': '0.50' }));
+          grad.appendChild(el('stop', { offset: '55%', 'stop-color': '#facc15', 'stop-opacity': '0.18' }));
+          grad.appendChild(el('stop', { offset: '100%', 'stop-color': '#facc15', 'stop-opacity': '0.0' }));
+          defs.appendChild(grad);
+
+          // 扇形填充（无底边硬线）
+          const largeArc = fovDeg > 180 ? 1 : 0;
+          grp.appendChild(el('path', {
+            d: `M ${px} ${pz} L ${p1x} ${p1z} A ${fovLen} ${fovLen} 0 ${largeArc} 0 ${p2x} ${p2z} Z`,
+            fill: `url(#${gradId})`,
+            stroke: 'none'
+          }));
+          // 仅绘制两条渐隐边线，不画底边
+          grp.appendChild(el('line', {
+            x1: px, y1: pz, x2: p1x, y2: p1z,
+            stroke: 'rgba(250, 204, 21, 0.35)', 'stroke-width': 0.8
+          }));
+          grp.appendChild(el('line', {
+            x1: px, y1: pz, x2: p2x, y2: p2z,
+            stroke: 'rgba(250, 204, 21, 0.35)', 'stroke-width': 0.8
           }));
           grp.appendChild(el('circle', {
             cx: px, cy: pz, r: 0.08,

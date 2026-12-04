@@ -176,6 +176,7 @@ export const SpatialObjectSchema = z.discriminatedUnion('kind', [
     kind: z.literal('camera_mount'),
     cam_id: z.string(),
     pitch_deg: z.number().default(-15),
+    fov_deg: z.number().positive().default(70), // 水平视场角 HFOV（DS-2CD1245-LA 4mm 镜头为 70°）
   }),
   z.object({
     ...BaseSpatialObject,
