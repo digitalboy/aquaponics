@@ -3,9 +3,9 @@ import { type Env, nowIsoUtc } from "./types";
 
 const GM01_FISH_TABLE_ID = "tblGNDrKwOf3rr1Y";
 const GM01_VEG_TABLE_ID = "tblPuMl0SuoH6opr";
-const GM01_LABOR_TABLE_ID = "tbluLPpm550yefxQ";
+export const GM01_LABOR_TABLE_ID = "tbluLPpm550yefxQ";
 const GM01_LABOR_FORM_URL = "https://vcnumicnjn61.feishu.cn/share/base/shrcnk8EmDNvF1KoqbGC9aaFa8b";
-const BJT_OFFSET_MS = 8 * 3600 * 1000;
+export const BJT_OFFSET_MS = 8 * 3600 * 1000;
 
 const ALL_FISH_PONDS = [
   "B3-10米小鱼池-1号",
@@ -18,19 +18,19 @@ const ALL_FISH_PONDS = [
   "B3-3米鱼池-6号",
 ];
 
-interface BitableRecord {
+export interface BitableRecord {
   record_id: string;
   fields: Record<string, unknown>;
 }
 
-function toBjtDateStr(utcMs: number): string {
+export function toBjtDateStr(utcMs: number): string {
   const bjt = new Date(utcMs + BJT_OFFSET_MS);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${bjt.getUTCFullYear()}-${pad(bjt.getUTCMonth() + 1)}-${pad(bjt.getUTCDate())}`;
 }
 
 /** 兼容飞书 Bitable 文本 / 富文本数组 / 公式返回值提取纯字符串 */
-function extractText(val: unknown): string {
+export function extractText(val: unknown): string {
   if (val == null) return "";
   if (typeof val === "string") return val.trim();
   if (typeof val === "number" || typeof val === "boolean") return String(val);
@@ -52,7 +52,7 @@ function extractText(val: unknown): string {
   return "";
 }
 
-function extractMultiSelect(val: unknown): string[] {
+export function extractMultiSelect(val: unknown): string[] {
   if (!Array.isArray(val)) {
     const s = extractText(val);
     return s ? [s] : [];
@@ -75,7 +75,7 @@ async function postWebhookCard(
   return { ok: isOk, detail };
 }
 
-function extractNumber(val: unknown): number | null {
+export function extractNumber(val: unknown): number | null {
   if (typeof val === "number" && Number.isFinite(val)) return val;
   const s = extractText(val);
   if (!s) return null;
@@ -84,7 +84,7 @@ function extractNumber(val: unknown): number | null {
 }
 
 /** 将 Bitable 日期字段（毫秒时间戳或日期字符串）归一化为北京时间 YYYY-MM-DD */
-function extractBjtDate(val: unknown): string {
+export function extractBjtDate(val: unknown): string {
   if (typeof val === "number" && Number.isFinite(val)) {
     return toBjtDateStr(val);
   }
@@ -111,7 +111,7 @@ function parseBowlCount(raw: string): number {
   }
 }
 
-async function fetchAllRecords(
+export async function fetchAllRecords(
   token: string,
   baseToken: string,
   tableId: string,

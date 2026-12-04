@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type DailyIntelSummaryItem, IntelCalendar } from "./components/IntelCalendar";
+import { LaborTodayPage } from "./components/LaborTodayPage";
 
 interface IntelArticleMeta {
   platform?: string;
@@ -174,6 +175,13 @@ function editionBadgeMeta(edition: IntelArticleItem["edition"], category?: Intel
 }
 
 export function App() {
+  if (typeof window !== "undefined" && window.location.pathname.startsWith("/labor")) {
+    return <LaborTodayPage />;
+  }
+  return <IntelDashboardApp />;
+}
+
+function IntelDashboardApp() {
   const [calendarMonth, setCalendarMonth] = useState<string>(getCurrentBjtMonth);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [edition, setEdition] = useState<"all" | "industry" | "academic" | "dataset" | "policy">("all");

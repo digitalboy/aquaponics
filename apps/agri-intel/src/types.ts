@@ -40,6 +40,7 @@ export interface Env {
   GM01_BASE_TOKEN?: string;
   GM01_LABOR_BASE_TOKEN?: string;
   GM01_WEBHOOK_URL?: string;
+  GM01_LABOR_PASSCODE?: string;
   GOOGLE_AI_STUDIO_API_KEY?: string;
   INTERNAL_API_KEY?: string;
 }

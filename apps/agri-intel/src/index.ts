@@ -6,6 +6,7 @@ import {
   runGm01VegBaselineRollover,
   runGm01WeeklyLaborReport,
 } from "./gm01DailySummary";
+import { handleGm01LaborRequest } from "./gm01LaborWebApi";
 import { collectFreshArticles } from "./sources";
 import {
   type Env,
@@ -224,6 +225,9 @@ export default {
     if (url.pathname === "/health") {
       return jsonResponse({ ok: true, service: "aquaponics-agri-intel", time: nowIsoUtc() });
     }
+
+    const laborRes = await handleGm01LaborRequest(request, env, url);
+    if (laborRes) return laborRes;
 
     if (url.pathname === "/api/internal/run" && request.method === "POST") {
       if (!isAuthorizedInternal(request, env)) {
