@@ -248,9 +248,8 @@
       <div class="sub" id="site-meta">正在加载 spatial_guangming_b3_b2.json ...</div>
     </div>
     <div class="legend">
-      <div class="legend-item"><span class="swatch confirmed"></span><span>已实测 (confirmed)</span></div>
-      <div class="legend-item"><span class="swatch estimated"></span><span>猜测/估算 (estimated)</span></div>
-      <div class="legend-item"><span class="swatch pending"></span><span>待测 (pending)</span></div>
+      <div class="legend-item"><span class="swatch confirmed"></span><span>已实测</span></div>
+      <div class="legend-item"><span class="swatch estimated"></span><span>待确定</span></div>
     </div>
     <div class="toolbar">
       <button class="primary" id="btn-focus-b3">聚焦 B3 主生产棚</button>
@@ -344,10 +343,7 @@
       if (status === 'confirmed') {
         return { stroke: baseColor || '#22c55e', dash: null, width: 1.1, badge: 'confirmed', tag: '' };
       }
-      if (status === 'estimated') {
-        return { stroke: '#f59e0b', dash: '5 3', width: 2.0, badge: 'estimated', tag: ' (估)' };
-      }
-      return { stroke: '#ef4444', dash: '2 3', width: 2.2, badge: 'pending_measurement', tag: ' (待测)' };
+      return { stroke: '#f59e0b', dash: '5 3', width: 2.0, badge: 'estimated', tag: ' (待确定)' };
     }
 
     function updateViewBox() {
