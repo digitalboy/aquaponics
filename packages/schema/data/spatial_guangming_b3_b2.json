@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T07:37:00.000Z",
+  "calibrated_at_utc": "2026-12-04T08:06:00.000Z",
   "base_elevation_m": {
     "value_m": 60.0,
     "status": "estimated",
@@ -428,6 +428,16 @@
       "length_m": { "value_m": 5.98, "status": "confirmed", "note": "实测东西走向长 598cm" },
       "width_m": { "value_m": 1.96, "status": "confirmed", "note": "实测南北走向宽 196cm" },
       "height_m": { "value_m": 1.8, "status": "estimated", "note": "阶梯高池端估算约1.8m" }
+    },
+    {
+      "object_id": "B3-HYDRO-SUMP-01",
+      "building_id": "B3",
+      "kind": "water_treatment",
+      "name": "B3 西南角菜池回流缸 (暂估 1.9m×2.5m)",
+      "pose": { "x_m": 2.97, "y_m": 0, "z_m": 33.63, "yaw_deg": 0, "status": "estimated", "note": "位于B3西南角，用户口述距西墙内侧(0.12m)约1.9m(X:2.02~3.92m)、距南墙内侧(35.88m)内空约1.0m(南缘34.88m)；南北长度暂按2.5m估算，待实测" },
+      "length_m": { "value_m": 1.9, "status": "estimated", "note": "用户口述东西走向约 1.9m（待复核）" },
+      "width_m": { "value_m": 2.5, "status": "estimated", "note": "用户暂未填南北走向长度，暂按 2.5m 估算，待实测" },
+      "height_m": { "value_m": 0.8, "status": "estimated", "note": "估算半埋地深度约 0.8m" }
     },
     {
       "object_id": "B3-CABINET-ENV-ORIG",

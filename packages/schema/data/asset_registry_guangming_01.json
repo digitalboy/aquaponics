@@ -2,7 +2,7 @@
   "registry_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T07:30:00.000Z",
+  "calibrated_at_utc": "2026-12-04T08:06:00.000Z",
   "numbering_rules": {
     "building_prefix": "全厂所有标准资产编码强制以大棚编号开头（如 B3- / B2-），单基地内部可省略基地前缀 GM01-",
     "fish_tanks": "同规格圆形鱼池从东向西编号（最东边为 01 号）",
@@ -44,6 +44,7 @@
     { "asset_id": "B3-SUMP-01", "category": "water_treatment", "name_zh": "B3 · 方形回流缸 1号 (北)", "spatial_object_id": "B3-WATER-TREATMENT-01", "component_id": "RETURN-SUMP-01" },
     { "asset_id": "B3-SUMP-02", "category": "water_treatment", "name_zh": "B3 · 方形回流缸 2号 (南)", "spatial_object_id": "B3-WATER-TREATMENT-01", "component_id": "RETURN-SUMP-02" },
     { "asset_id": "B3-COND-TANK-SE", "category": "water_treatment", "name_zh": "B3 · 东南大型阶梯式调理池", "spatial_object_id": "B3-CONDITIONING-TANK-SE" },
+    { "asset_id": "B3-HYDRO-SUMP-01", "category": "water_treatment", "name_zh": "B3 · 西南角菜池回流缸", "spatial_object_id": "B3-HYDRO-SUMP-01" },
 
     { "asset_id": "B3-COLD-ROOM-01", "category": "facility", "name_zh": "B3 · 冷库 (D4~D5 透水砖区西北角)", "spatial_object_id": "B3-NURSERY-COLD-ROOM" },
     { "asset_id": "B3-BLOWER-ROOM-01", "category": "facility", "name_zh": "B3 · 罗茨风机房 (东南水泥台东北角)", "spatial_object_id": "B3-BLOWER-ROOM" },
