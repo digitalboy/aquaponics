@@ -452,8 +452,8 @@
                 return arr;
               })();
           const sec = b.column_grid.column_section_m || [0.12, 0.12];
-          const cw = Math.max(sec[0], 0.28); // 俯视图最小可见尺寸 0.28m
-          const ch = Math.max(sec[1], 0.28);
+          const cw = sec[0]; // 严格按真实截面 12cm×12cm 绘制
+          const ch = sec[1];
           const hasExplicitGrid = Array.isArray(b.column_grid.x_positions_m) && Array.isArray(b.column_grid.z_positions_m);
 
           // 若为显式轴网（如 B3 的 8x4），绘制建筑轴线与轴号圆圈 (1~8, A~D)
