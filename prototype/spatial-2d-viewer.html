@@ -435,7 +435,8 @@
         }
         if (showCols && b.perimeter_columns?.spacing_m?.value_m) {
           const psp = b.perimeter_columns.spacing_m.value_m;
-          const [pShort, pLong] = b.perimeter_columns.section_m || [0.065, 0.12];
+          const [pShort, pLong] = b.perimeter_columns.section_m || [0.06, 0.12];
+          const secSub = b.perimeter_columns.secondary_section_m;
           // 东西向墙（北墙 z0 与南墙 z0+wid）
           for (let px = 0; px <= len + 0.01; px += psp) {
             grp.appendChild(el('rect', {
@@ -446,17 +447,43 @@
               x: x0 + px - pShort / 2, y: z0 + wid - pLong, width: pShort, height: pLong,
               fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
             }));
+            if (secSub && px + psp / 2 < len - 0.01) {
+              const [sw, sh] = secSub;
+              const mx = x0 + px + psp / 2 - sw / 2;
+              grp.appendChild(el('rect', {
+                x: mx, y: z0 + pLong - sh, width: sw, height: sh,
+                fill: '#94a3b8', stroke: '#38bdf8', 'stroke-width': 0.6
+              }));
+              grp.appendChild(el('rect', {
+                x: mx, y: z0 + wid - pLong, width: sw, height: sh,
+                fill: '#94a3b8', stroke: '#38bdf8', 'stroke-width': 0.6
+              }));
+            }
           }
           // 南北向墙（西墙 x0 与东墙 x0+len，不含两端）
-          for (let pz = psp; pz < wid - 0.01; pz += psp) {
-            grp.appendChild(el('rect', {
-              x: x0, y: z0 + pz - pShort / 2, width: pLong, height: pShort,
-              fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
-            }));
-            grp.appendChild(el('rect', {
-              x: x0 + len - pLong, y: z0 + pz - pShort / 2, width: pLong, height: pShort,
-              fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
-            }));
+          for (let pz = 0; pz <= wid + 0.01; pz += psp) {
+            if (pz > 0.01 && pz < wid - 0.01) {
+              grp.appendChild(el('rect', {
+                x: x0, y: z0 + pz - pShort / 2, width: pLong, height: pShort,
+                fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
+              }));
+              grp.appendChild(el('rect', {
+                x: x0 + len - pLong, y: z0 + pz - pShort / 2, width: pLong, height: pShort,
+                fill: '#cbd5e1', stroke: '#38bdf8', 'stroke-width': 0.7
+              }));
+            }
+            if (secSub && pz + psp / 2 < wid - 0.01) {
+              const [sw, sh] = secSub;
+              const mz = z0 + pz + psp / 2 - sh / 2;
+              grp.appendChild(el('rect', {
+                x: x0 + pLong - sw, y: mz, width: sw, height: sh,
+                fill: '#94a3b8', stroke: '#38bdf8', 'stroke-width': 0.6
+              }));
+              grp.appendChild(el('rect', {
+                x: x0 + len - pLong, y: mz, width: sw, height: sh,
+                fill: '#94a3b8', stroke: '#38bdf8', 'stroke-width': 0.6
+              }));
+            }
           }
         }
 

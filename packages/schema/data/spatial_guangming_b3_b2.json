@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T02:08:00.000Z",
+  "calibrated_at_utc": "2026-12-04T02:11:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -31,13 +31,15 @@
         "z_positions_m": [8.025, 16.05, 19.95, 27.975],
         "note": "立柱截面 0.12m × 0.12m 方管；轴网编码约定：东西向8排从西到东为 1~8 轴，南北向4排从北到南为 A~D 轴（如 A1~D8），坐标均为相对 B3 西北角原点的中心线距离"
       },
-      "wall_thickness_m": { "value_m": 0.12, "status": "confirmed", "note": "四周混凝土矮墙及主立柱厚度 0.12m (12cm×6.5cm)" },
+      "wall_thickness_m": { "value_m": 0.12, "status": "confirmed", "note": "四周混凝土矮墙及主立柱厚度 0.12m (12cm×6cm)" },
       "perimeter_columns": {
-        "section_m": [0.065, 0.12],
+        "section_m": [0.06, 0.12],
         "spacing_m": { "value_m": 4.0, "status": "estimated", "note": "南北墙不含两端8根(36/9=4.0m)；东西墙用户实数18根(按4.0m间距含两端应为19根，推测北门处少1根或角柱单计)" },
+        "secondary_section_m": [0.05, 0.05],
+        "secondary_align": "inner",
         "ew_wall_count_incl_corners": 18,
         "ns_wall_count_excl_corners": 8,
-        "note": "外墙主立柱截面 12cm×6.5cm"
+        "note": "外墙主立柱截面 12cm×6cm；主立柱之间（每2m中点）有 5cm×5cm 小立柱，内侧贴齐墙体内缘"
       },
       "openings": [
         {

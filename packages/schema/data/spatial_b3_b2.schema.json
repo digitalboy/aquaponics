@@ -415,6 +415,30 @@
                 ],
                 "additionalProperties": false
               },
+              "secondary_section_m": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "secondary_align": {
+                "type": "string",
+                "enum": [
+                  "inner",
+                  "outer",
+                  "center"
+                ]
+              },
               "ew_wall_count_incl_corners": {
                 "type": "integer",
                 "exclusiveMinimum": 0,

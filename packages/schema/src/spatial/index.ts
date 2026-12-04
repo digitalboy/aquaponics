@@ -74,6 +74,8 @@ export const BuildingEnvelopeSchema = z.object({
     .object({
       section_m: z.tuple([z.number().positive(), z.number().positive()]),
       spacing_m: DimensionValueSchema,
+      secondary_section_m: z.tuple([z.number().positive(), z.number().positive()]).optional(),
+      secondary_align: z.enum(['inner', 'outer', 'center']).optional(),
       ew_wall_count_incl_corners: z.number().int().positive().optional(),
       ns_wall_count_excl_corners: z.number().int().positive().optional(),
       note: z.string().optional(),
