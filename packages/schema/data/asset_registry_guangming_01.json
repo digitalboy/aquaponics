@@ -1,0 +1,61 @@
+{
+  "registry_version": "1.0.0",
+  "site_id": "guangming-01",
+  "site_name": "深圳光明科学城迳口鱼菜共生生产基地 (B3 + B2)",
+  "calibrated_at_utc": "2026-12-04T04:36:00.000Z",
+  "numbering_rules": {
+    "fish_tanks": "同规格圆形鱼池从东向西编号（最东边为 01 号）",
+    "hydro_raceways": "同一片区（NW 西北区 / SW 西南区）水培菜池从北向南编号（最北边为 01 号）",
+    "bio_towers_and_sumps": "南北向排列的水处理塔与回流缸从北向南编号（最北边为 01 号）",
+    "cameras": "沿用 D1 数据库现有 CAM-* 主键，保证历史 R2 切片与告警链路兼容"
+  },
+  "assets": [
+    { "asset_id": "B3-FISH-8M-01", "category": "fish_tank", "name_zh": "B3 · 8米大鱼池 1号 (东)", "spatial_object_id": "B3-FISH-8M-ROUND-GRP", "spatial_index": 0, "feishu_aliases": ["B3-10米小鱼池-1号"] },
+    { "asset_id": "B3-FISH-8M-02", "category": "fish_tank", "name_zh": "B3 · 8米大鱼池 2号 (西)", "spatial_object_id": "B3-FISH-8M-ROUND-GRP", "spatial_index": 1, "feishu_aliases": ["B3-10米小鱼池-2号"] },
+
+    { "asset_id": "B3-FISH-3M-01", "category": "fish_tank", "name_zh": "B3 · 3米小鱼池 1号 (最东/斜置调理箱)", "spatial_object_id": "B3-FISH-3M-01", "spatial_index": 0, "feishu_aliases": ["B3-3米鱼池-1号"] },
+    { "asset_id": "B3-FISH-3M-02", "category": "fish_tank", "name_zh": "B3 · 3米小鱼池 2号", "spatial_object_id": "B3-FISH-3M-02-06", "spatial_index": 4, "feishu_aliases": ["B3-3米鱼池-2号"] },
+    { "asset_id": "B3-FISH-3M-03", "category": "fish_tank", "name_zh": "B3 · 3米小鱼池 3号", "spatial_object_id": "B3-FISH-3M-02-06", "spatial_index": 3, "feishu_aliases": ["B3-3米鱼池-3号"] },
+    { "asset_id": "B3-FISH-3M-04", "category": "fish_tank", "name_zh": "B3 · 3米小鱼池 4号", "spatial_object_id": "B3-FISH-3M-02-06", "spatial_index": 2, "feishu_aliases": ["B3-3米鱼池-4号"] },
+    { "asset_id": "B3-FISH-3M-05", "category": "fish_tank", "name_zh": "B3 · 3米小鱼池 5号", "spatial_object_id": "B3-FISH-3M-02-06", "spatial_index": 1, "feishu_aliases": ["B3-3米鱼池-5号"] },
+    { "asset_id": "B3-FISH-3M-06", "category": "fish_tank", "name_zh": "B3 · 3米小鱼池 6号 (最西/近C6)", "spatial_object_id": "B3-FISH-3M-02-06", "spatial_index": 0, "feishu_aliases": ["B3-3米鱼池-6号"] },
+
+    { "asset_id": "B3-HYDRO-NW-01", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 1号 (最北短池 31.23m)", "spatial_object_id": "B3-HYDRO-NW-01", "spatial_index": 0 },
+    { "asset_id": "B3-HYDRO-NW-02", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 2号", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 0 },
+    { "asset_id": "B3-HYDRO-NW-03", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 3号", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 1 },
+    { "asset_id": "B3-HYDRO-NW-04", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 4号", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 2 },
+    { "asset_id": "B3-HYDRO-NW-05", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 5号", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 3 },
+    { "asset_id": "B3-HYDRO-NW-06", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 6号", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 4 },
+    { "asset_id": "B3-HYDRO-NW-07", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 7号", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 5 },
+    { "asset_id": "B3-HYDRO-NW-08", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 8号", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 6 },
+    { "asset_id": "B3-HYDRO-NW-09", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 9号", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 7 },
+    { "asset_id": "B3-HYDRO-NW-10", "category": "hydro_raceway", "name_zh": "B3 · 西北菜池 10号 (近西路)", "spatial_object_id": "B3-HYDRO-NW-02-10", "spatial_index": 8 },
+
+    { "asset_id": "B3-HYDRO-SW-01", "category": "hydro_raceway", "name_zh": "B3 · 西南菜池 1号 (近西路)", "spatial_object_id": "B3-HYDRO-SW-01-04", "spatial_index": 0 },
+    { "asset_id": "B3-HYDRO-SW-02", "category": "hydro_raceway", "name_zh": "B3 · 西南菜池 2号", "spatial_object_id": "B3-HYDRO-SW-01-04", "spatial_index": 1 },
+    { "asset_id": "B3-HYDRO-SW-03", "category": "hydro_raceway", "name_zh": "B3 · 西南菜池 3号", "spatial_object_id": "B3-HYDRO-SW-01-04", "spatial_index": 2 },
+    { "asset_id": "B3-HYDRO-SW-04", "category": "hydro_raceway", "name_zh": "B3 · 西南菜池 4号", "spatial_object_id": "B3-HYDRO-SW-01-04", "spatial_index": 3 },
+    { "asset_id": "B3-HYDRO-SW-05", "category": "hydro_raceway", "name_zh": "B3 · 西南菜池 5号 (最南短池 23.03m)", "spatial_object_id": "B3-HYDRO-SW-05", "spatial_index": 0 },
+
+    { "asset_id": "B3-BIO-TOWER-01", "category": "water_treatment", "name_zh": "B3 · 生物过滤塔 1号 (最北/最矮)", "spatial_object_id": "B3-WATER-TREATMENT-01", "component_id": "BIO-TOWER-01" },
+    { "asset_id": "B3-BIO-TOWER-02", "category": "water_treatment", "name_zh": "B3 · 生物过滤塔 2号 (中塔)", "spatial_object_id": "B3-WATER-TREATMENT-01", "component_id": "BIO-TOWER-02" },
+    { "asset_id": "B3-BIO-TOWER-03", "category": "water_treatment", "name_zh": "B3 · 生物过滤塔 3号 (最南/最高)", "spatial_object_id": "B3-WATER-TREATMENT-01", "component_id": "BIO-TOWER-03" },
+    { "asset_id": "B3-SUMP-01", "category": "water_treatment", "name_zh": "B3 · 方形回流缸 1号 (北)", "spatial_object_id": "B3-WATER-TREATMENT-01", "component_id": "RETURN-SUMP-01" },
+    { "asset_id": "B3-SUMP-02", "category": "water_treatment", "name_zh": "B3 · 方形回流缸 2号 (南)", "spatial_object_id": "B3-WATER-TREATMENT-01", "component_id": "RETURN-SUMP-02" },
+    { "asset_id": "B3-COND-TANK-SE", "category": "water_treatment", "name_zh": "B3 · 东南大型阶梯式调理池", "spatial_object_id": "B3-CONDITIONING-TANK-SE" },
+
+    { "asset_id": "B3-COLD-ROOM-01", "category": "facility", "name_zh": "B3 · 冷库 (D4~D5 透水砖区西北角)", "spatial_object_id": "B3-NURSERY-COLD-ROOM" },
+    { "asset_id": "B3-BLOWER-ROOM-01", "category": "facility", "name_zh": "B3 · 罗茨风机房 (东南水泥台东北角)", "spatial_object_id": "B3-BLOWER-ROOM" },
+    { "asset_id": "B3-PAD-WAREHOUSE-SE", "category": "facility", "name_zh": "B3 · 东南仓库与风机区水泥台面", "spatial_object_id": "B3-UTIL-WAREHOUSE-BLOWER" },
+
+    { "asset_id": "AP-CTRL", "category": "cabinet", "name_zh": "B3 · 中央 PLC 主控制柜", "spatial_object_id": "B3-CABINET-AP-CTRL" },
+    { "asset_id": "ENV-ORIG", "category": "cabinet", "name_zh": "B3 · 原大棚自带环控柜", "spatial_object_id": "B3-CABINET-ENV-ORIG" },
+
+    { "asset_id": "CAM-GATE-IN-01", "category": "camera", "name_zh": "B3 · 正门内 (A5柱)", "spatial_object_id": "B3-CAM-GATE-IN-01", "d1_cam_id": "CAM-GATE-IN-01" },
+    { "asset_id": "CAM-GATE-OUT-01", "category": "camera", "name_zh": "B3 · 正门厅", "spatial_object_id": "B3-CAM-GATE-OUT-01", "d1_cam_id": "CAM-GATE-OUT-01" },
+    { "asset_id": "CAM-BACK-IN-01", "category": "camera", "name_zh": "B3 · 后门内 (东端缓冲西南角)", "spatial_object_id": "B3-CAM-BACK-IN-01", "d1_cam_id": "CAM-BACK-IN-01" },
+    { "asset_id": "CAM-FISH-PAN-01", "category": "camera", "name_zh": "B3 · 鱼池全景向北 (D7柱)", "spatial_object_id": "B3-CAM-FISH-PAN-01", "d1_cam_id": "CAM-FISH-PAN-01" },
+    { "asset_id": "CAM-SEEDLING-01", "category": "camera", "name_zh": "B3 · 育苗区向西 (D7柱)", "spatial_object_id": "B3-CAM-SEEDLING-01", "d1_cam_id": "CAM-SEEDLING-01" },
+    { "asset_id": "CAM-HYDRO-PAN-01", "category": "camera", "name_zh": "B3 · 蔬菜全景向西 (A5柱)", "spatial_object_id": "B3-CAM-HYDRO-PAN-01", "d1_cam_id": "CAM-HYDRO-PAN-01" }
+  ]
+}

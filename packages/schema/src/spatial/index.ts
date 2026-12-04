@@ -222,3 +222,25 @@ export type SiteSpatialModel = z.infer<typeof SiteSpatialModelSchema>;
 export function exportSpatialJsonSchema(): Record<string, unknown> {
   return z.toJSONSchema(SiteSpatialModelSchema) as Record<string, unknown>;
 }
+
+export const AssetRegistryEntrySchema = z.object({
+  asset_id: z.string(),
+  category: z.enum(['fish_tank', 'hydro_raceway', 'water_treatment', 'facility', 'cabinet', 'camera']),
+  name_zh: z.string(),
+  spatial_object_id: z.string(),
+  spatial_index: z.number().int().nonnegative().optional(),
+  component_id: z.string().optional(),
+  feishu_aliases: z.array(z.string()).optional(),
+  d1_cam_id: z.string().optional(),
+});
+
+export const AssetRegistrySchema = z.object({
+  registry_version: z.string(),
+  site_id: z.string(),
+  site_name: z.string(),
+  calibrated_at_utc: z.string().regex(ISO_UTC_MS_RE),
+  numbering_rules: z.record(z.string(), z.string()),
+  assets: z.array(AssetRegistryEntrySchema),
+});
+
+export type AssetRegistry = z.infer<typeof AssetRegistrySchema>;
