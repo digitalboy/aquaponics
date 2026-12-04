@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-04T02:44:00.000Z",
+  "calibrated_at_utc": "2026-12-04T02:45:00.000Z",
   "coordinate_system": {
     "handedness": "right_handed_y_up",
     "unit": "meter",
@@ -282,11 +282,11 @@
       "kind": "hydro_raceway",
       "name": "B3 西南区 1~4号水培菜池组 (4条)",
       "count": 4,
-      "pose": { "x_m": 18.485, "y_m": 0, "z_m": 23.078, "yaw_deg": 0, "status": "estimated", "note": "西南区共5条菜池，前4条长35.03m（与西北区2~10号齐平），北缘暂按距西路南缘1.2m(Z=20.20m)避开C轴立柱估算" },
+      "pose": { "x_m": 18.485, "y_m": 0, "z_m": 23.078, "yaw_deg": 0, "status": "confirmed", "note": "用户确认冻结：西南区前4条长35.03m（X:0.97~36.00m），北缘距西路南缘1.2m(Z=20.20m)避开C轴立柱" },
       "length_m": { "value_m": 35.03, "status": "confirmed", "note": "X: 0.97m ~ 36.00m，长35.03m，与西北区2~10号一致" },
       "width_m": { "value_m": 1.02, "status": "confirmed", "note": "池宽 1.02m" },
       "height_m": { "value_m": 0.35, "status": "estimated", "note": "估算池壁高约0.35m" },
-      "aisle_gap_m": { "value_m": 0.559, "status": "estimated", "note": "与西北区过道一致约0.559m" }
+      "aisle_gap_m": { "value_m": 0.559, "status": "confirmed", "note": "与西北区过道一致约0.559m" }
     },
     {
       "object_id": "B3-HYDRO-SW-05",
@@ -294,7 +294,7 @@
       "kind": "hydro_raceway",
       "name": "B3 西南区 5号短菜池 (平齐3轴)",
       "count": 1,
-      "pose": { "x_m": 12.485, "y_m": 0, "z_m": 27.026, "yaw_deg": 0, "status": "estimated", "note": "西南区最南侧第5条短池，西端0.97m，东端与第3排立柱(X=24.0m)平齐" },
+      "pose": { "x_m": 12.485, "y_m": 0, "z_m": 27.026, "yaw_deg": 0, "status": "confirmed", "note": "用户确认冻结：西南区最南侧第5条短池，西端0.97m，东端与第3排立柱(X=24.0m)平齐" },
       "length_m": { "value_m": 23.03, "status": "confirmed", "note": "24.00m(3轴) - 0.97m = 23.03m" },
       "width_m": { "value_m": 1.02, "status": "confirmed", "note": "池宽 1.02m" },
       "height_m": { "value_m": 0.35, "status": "estimated", "note": "估算池壁高约0.35m" }
