@@ -783,6 +783,22 @@
               'stroke-width': isSel ? 2.2 : 1.1,
               'stroke-dasharray': sty.dash
             }));
+            if (obj.wall_thickness_m?.value_m) {
+              const bwt = obj.wall_thickness_m.value_m;
+              inner.appendChild(el('rect', {
+                x: -len / 2 + bwt, y: -wid / 2 + bwt, width: len - bwt * 2, height: wid - bwt * 2,
+                fill: 'rgba(15, 23, 42, 0.45)', stroke: '#94a3b8', 'stroke-width': 0.8
+              }));
+              if (obj.door_opening && obj.door_opening.wall === 'south') {
+                const dw = obj.door_opening.width_m.value_m || 0.93;
+                const dEast = obj.door_opening.clearance_from_east_m?.value_m ?? 1.32;
+                const dx = len / 2 - dEast - dw;
+                inner.appendChild(el('rect', {
+                  x: dx, y: wid / 2 - bwt, width: dw, height: bwt,
+                  fill: '#1e293b', stroke: '#f43f5e', 'stroke-width': 1
+                }));
+              }
+            }
             if (showLabels) {
               const txt = obj.kind === 'cold_room'
                 ? `冷库 ${len}×${wid}m`

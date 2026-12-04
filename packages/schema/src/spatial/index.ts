@@ -180,6 +180,15 @@ export const SpatialObjectSchema = z.discriminatedUnion('kind', [
     length_m: DimensionValueSchema,
     width_m: DimensionValueSchema,
     height_m: DimensionValueSchema.optional(),
+    wall_thickness_m: DimensionValueSchema.optional(),
+    door_opening: z
+      .object({
+        wall: WallSideEnum,
+        width_m: DimensionValueSchema,
+        height_m: DimensionValueSchema,
+        clearance_from_east_m: DimensionValueSchema.optional(),
+      })
+      .optional(),
   }),
 ]);
 
