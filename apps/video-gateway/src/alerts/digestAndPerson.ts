@@ -125,7 +125,7 @@ export async function runPeriodicFeishuDigest(
       cardTitle = "👷 国数AI农业 · 白天作业简报 (光明 B3)";
       cardSummary = `过去 1 小时共有 ${activeWorkCams} 路机位记录到现场作业（每路精选最多 2 帧）。`;
     } else {
-      const fallbackCam = cameras.find((c) => c.cam_id === "CAM-FISH-PAN-01") ?? cameras[0];
+      const fallbackCam = cameras.find((c) => c.cam_id === "B3-CAM-FISH-PAN-01") ?? cameras[0];
       const snap = await env.VIDEO_DB.prepare(
         `SELECT r2_key, captured_at, size_bytes
          FROM snapshots

@@ -9,7 +9,7 @@ export type VideoPlayerMode = "live" | "playback" | "snapshot";
 export interface AquaponicsVideoPlayerProps {
   /** Video Gateway 基础地址，如 https://video-gw.guoshu.dev */
   gatewayUrl: string;
-  /** 机位 ID，如 CAM-GATE-IN-01 */
+  /** 机位 ID，如 B3-CAM-GATE-IN-01 */
   camId: string;
   siteId?: string;
   mode?: VideoPlayerMode;

@@ -455,7 +455,7 @@
       "object_id": "B3-CAM-GATE-IN-01",
       "building_id": "B3",
       "kind": "camera_mount",
-      "cam_id": "CAM-GATE-IN-01",
+      "cam_id": "B3-CAM-GATE-IN-01",
       "name": "B3 · 正门内",
       "pose": { "x_m": 39.932, "y_m": 2.5, "z_m": 7.826, "yaw_deg": -161, "status": "confirmed", "note": "安装于 A5 立柱(40.0, 8.025)支架上，距柱边15cm(距柱心21cm)朝向正门(-161°)" },
       "pitch_deg": -15
@@ -464,7 +464,7 @@
       "object_id": "B3-CAM-GATE-OUT-01",
       "building_id": "B3",
       "kind": "camera_mount",
-      "cam_id": "CAM-GATE-OUT-01",
+      "cam_id": "B3-CAM-GATE-OUT-01",
       "name": "B3 · 正门厅",
       "pose": { "x_m": 37.95, "y_m": 3.0, "z_m": -0.5, "yaw_deg": 180, "status": "estimated", "note": "安装于北侧正门外缓冲门厅，朝北(-Z)" },
       "pitch_deg": -15
@@ -473,7 +473,7 @@
       "object_id": "B3-CAM-BACK-IN-01",
       "building_id": "B3",
       "kind": "camera_mount",
-      "cam_id": "CAM-BACK-IN-01",
+      "cam_id": "B3-CAM-BACK-IN-01",
       "name": "B3 · 后门内",
       "pose": { "x_m": 69.55, "y_m": 2.5, "z_m": 23.9, "yaw_deg": 135, "status": "confirmed", "note": "用户确认：安装于东端侧门缓冲区(2.6×4.0m)内部左下角(西南角)，高度2.5m，斜向东北(135°)俯视缓冲门厅" },
       "pitch_deg": -15
@@ -482,7 +482,7 @@
       "object_id": "B3-CAM-FISH-PAN-01",
       "building_id": "B3",
       "kind": "camera_mount",
-      "cam_id": "CAM-FISH-PAN-01",
+      "cam_id": "B3-CAM-FISH-PAN-01",
       "name": "B3 · 鱼池全景（向北）",
       "pose": { "x_m": 56.0, "y_m": 2.5, "z_m": 27.765, "yaw_deg": 180, "status": "confirmed", "note": "用户确认：与SEEDLING-01同在 D7 立柱(56.0, 27.975)支架上，距柱北边15cm(距柱心21cm)向北(-Z)俯视鱼池全景" },
       "pitch_deg": -20
@@ -491,7 +491,7 @@
       "object_id": "B3-CAM-SEEDLING-01",
       "building_id": "B3",
       "kind": "camera_mount",
-      "cam_id": "CAM-SEEDLING-01",
+      "cam_id": "B3-CAM-SEEDLING-01",
       "name": "B3 · 育苗区",
       "pose": { "x_m": 55.79, "y_m": 2.5, "z_m": 27.975, "yaw_deg": -90, "status": "confirmed", "note": "安装于 D7 立柱(56.0, 27.975)支架上，距柱边15cm(距柱心21cm)向西(-90°)" },
       "pitch_deg": -20
@@ -500,7 +500,7 @@
       "object_id": "B3-CAM-HYDRO-PAN-01",
       "building_id": "B3",
       "kind": "camera_mount",
-      "cam_id": "CAM-HYDRO-PAN-01",
+      "cam_id": "B3-CAM-HYDRO-PAN-01",
       "name": "B3 · 蔬菜全景（向西）",
       "pose": { "x_m": 39.79, "y_m": 2.5, "z_m": 8.025, "yaw_deg": -90, "status": "confirmed", "note": "安装于 A5 立柱(40.0, 8.025)支架上，距柱边15cm(距柱心21cm)向西(-90°)" },
       "pitch_deg": -20
