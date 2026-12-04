@@ -804,7 +804,7 @@
                 ? `冷库 ${len}×${wid}m`
                 : (obj.kind === 'utility_zone'
                     ? `${obj.object_id.includes('BLOWER-ROOM') ? '罗茨风机房' : '仓库/风机台'} ${len}×${wid}m`
-                    : '水处理区');
+                    : `${obj.object_id.includes('CONDITIONING') ? '大型调理池' : '水处理区'} ${len}×${wid}m`);
               inner.appendChild(el('text', {
                 x: 0, y: obj.object_id === 'B3-UTIL-WAREHOUSE-BLOWER' ? 2.4 : 0.3,
                 fill: '#f8fafc', 'font-size': 0.78, 'text-anchor': 'middle'
