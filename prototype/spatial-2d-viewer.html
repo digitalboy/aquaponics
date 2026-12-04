@@ -599,16 +599,18 @@
           const inner = el('g', { transform: `translate(${px}, ${pz}) rotate(${yaw})` });
           inner.appendChild(el('rect', {
             x: -len / 2, y: -totalW / 2, width: len, height: totalW,
-            fill: 'rgba(217, 119, 6, 0.22)',
+            fill: 'rgba(217, 119, 6, 0.28)',
             stroke: isSel ? '#fff' : sty.stroke,
-            'stroke-width': isSel ? 2.2 : 1.1,
+            'stroke-width': isSel ? 2.2 : 1.2,
             'stroke-dasharray': sty.dash
           }));
-          inner.appendChild(el('rect', {
-            x: -len / 2, y: -netW / 2, width: len, height: netW,
-            fill: 'rgba(245, 158, 11, 0.16)',
-            stroke: '#d97706', 'stroke-width': 0.7
-          }));
+          if (curb > 0) {
+            inner.appendChild(el('rect', {
+              x: -len / 2, y: -netW / 2, width: len, height: netW,
+              fill: 'rgba(245, 158, 11, 0.14)',
+              stroke: 'none'
+            }));
+          }
           if (showLabels) {
             const label = obj.object_id === 'B3-WALKWAY-MAIN'
               ? `主干道 ${netW}m`
