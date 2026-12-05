@@ -7,7 +7,9 @@ import {
   findAssetById,
   findSpatialById,
   getAssetStatus,
+  getEquipmentsByLocation,
   panelsById,
+  SURFACE_LABELS,
 } from "../lib/ssot";
 import { CabinetDetailView } from "./CabinetDetailView";
 import { LoginGate } from "./LoginGate";
@@ -192,7 +194,52 @@ export function AssetLandingPage({ assetId, auth, onNavigate }: AssetLandingPage
                     {spatialObj.pose.y_m ?? 0} m / {spatialObj.pose.yaw_deg ?? 0}°
                   </dd>
                 </div>
+                {(("surface" in spatialObj && spatialObj.surface) || asset.material) && (
+                  <div>
+                    <dt className="text-muted-foreground">设施材质</dt>
+                    <dd className="mt-0.5 text-sm">
+                      {asset.material ||
+                        ("surface" in spatialObj && spatialObj.surface
+                          ? SURFACE_LABELS[spatialObj.surface] || spatialObj.surface
+                          : "-")}
+                    </dd>
+                  </div>
+                )}
               </dl>
+              {(() => {
+                const eqs = getEquipmentsByLocation(asset.asset_id);
+                return (
+                  <div className="rounded-lg border border-border bg-background/40 p-3 text-xs">
+                    <div className="font-semibold text-foreground">
+                      挂靠动设备与易损配件台账 ({eqs.length})
+                    </div>
+                    {eqs.length === 0 ? (
+                      <p className="mt-1 text-muted-foreground">
+                        暂未录入电机/水泵等动设备数据，后续可在{" "}
+                        <span className="font-mono">packages/schema/data/equipment_ledger_guangming_01.json</span>{" "}
+                        中逐步补充型号、功率与购买时间。
+                      </p>
+                    ) : (
+                      <div className="mt-2 space-y-2">
+                        {eqs.map((eq) => (
+                          <div key={eq.equipment_id} className="rounded border border-border bg-card p-2">
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono font-bold text-sky-400">{eq.equipment_id}</span>
+                              <span className="font-mono">{eq.rated_power_kw} kW</span>
+                            </div>
+                            <div className="mt-0.5">{eq.name_zh} · {eq.brand_model}</div>
+                            {eq.commissioned_at_utc && (
+                              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                投运时间：{eq.commissioned_at_utc.slice(0, 10)}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               {spatialObj.pose.note && (
                 <p className="rounded-lg border border-border bg-background/40 p-3 text-xs leading-relaxed text-muted-foreground">
                   实测备注：{spatialObj.pose.note}

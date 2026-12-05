@@ -2,7 +2,9 @@ import { ExternalLink, Maximize2, Focus } from "lucide-react";
 import { useMemo, useRef, useState, type MouseEvent, type WheelEvent } from "react";
 import {
   findAssetBySpatial,
+  getEquipmentsByLocation,
   siteSpatial,
+  SURFACE_LABELS,
   type SpatialBuilding,
   type SpatialObject,
 } from "../lib/ssot";
@@ -1202,6 +1204,25 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                     <span className="text-muted-foreground">状态</span>
                     <span>{selected.item.pose.status === "confirmed" ? "已实测" : "待确定"}</span>
                   </div>
+                  {("surface" in selected.item && selected.item.surface) || selectedAsset?.material ? (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">材质</span>
+                      <span>
+                        {selectedAsset?.material ||
+                          ("surface" in selected.item && selected.item.surface
+                            ? SURFACE_LABELS[selected.item.surface] || selected.item.surface
+                            : "-")}
+                      </span>
+                    </div>
+                  ) : null}
+                  {selectedAsset && getEquipmentsByLocation(selectedAsset.asset_id).length > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">挂靠动设备</span>
+                      <span className="font-mono text-sky-400">
+                        {getEquipmentsByLocation(selectedAsset.asset_id).length} 台
+                      </span>
+                    </div>
+                  )}
                   {selected.item.pose.note && (
                     <p className="border-t border-border pt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                       {selected.item.pose.note}

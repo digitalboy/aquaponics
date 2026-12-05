@@ -1,0 +1,11 @@
+{
+  "ledger_version": "1.0.0",
+  "site_id": "guangming-01",
+  "updated_at_utc": "2026-12-05T06:24:00.000Z",
+  "todo_notes": [
+    "待逐步补充：B3-BLOWER-ROOM-01 内的 2 台罗茨风机型号、功率与购买/投运日期",
+    "待逐步补充：主循环水泵、鱼池增氧泵、冷库制冷机组与微滤机型号、功率及易损备件清单",
+    "待逐步补充：packages/schema/data/details/ 下各设施内部构造大样图（优先 B3-CONDITIONING-TANK-SE 与 B3-FISH-8M）"
+  ],
+  "equipments": []
+}

@@ -239,6 +239,10 @@ export const AssetRegistryEntrySchema = z.object({
   feishu_aliases: z.array(z.string()).optional(),
   d1_cam_id: z.string().optional(),
   panel_id: z.string().optional(),
+  /** 静态物理材质（如 "PP板"、"透水砖"、"轻质灰砖"），待逐步补充 */
+  material: z.string().optional(),
+  /** 设施内部构造大样图引用路径（如 "details/B3-CONDITIONING-TANK-SE.json"），待逐步补充 */
+  detail_ref: z.string().optional(),
 });
 
 export const AssetRegistrySchema = z.object({
@@ -254,3 +258,34 @@ export type SpatialBuilding = SiteSpatialModel['buildings'][number];
 export type SpatialObject = SiteSpatialModel['objects'][number];
 export type AssetRegistryEntry = z.infer<typeof AssetRegistryEntrySchema>;
 export type AssetRegistry = z.infer<typeof AssetRegistrySchema>;
+
+/**
+ * 动设备与易损配件维保台账契约 (equipment_ledger_*.json)
+ * 专门存放水泵、罗茨风机、冷库压缩机等有服役寿命与备件需求的设备，与空间几何解耦
+ */
+export const EquipmentLedgerEntrySchema = z.object({
+  equipment_id: z.string().min(1), // 如 "B3-BLOWER-01"
+  location_asset_id: z.string().min(1), // 所在设施标准编码，如 "B3-BLOWER-ROOM-01"
+  name_zh: z.string().min(1),
+  category: z.enum(['blower', 'pump', 'chiller', 'aerator', 'microscreen', 'dosing', 'other']),
+  brand_model: z.string().min(1),
+  rated_power_kw: z.number().nonnegative(),
+  purchased_at_utc: z.string().regex(ISO_UTC_MS_RE).optional(),
+  commissioned_at_utc: z.string().regex(ISO_UTC_MS_RE).optional(),
+  date_status: MeasurementStatusEnum.default('estimated'),
+  expected_life_months: z.number().int().positive().optional(),
+  spare_parts: z.array(z.string()).optional().default([]),
+  status: z.enum(['in_service', 'standby', 'maintenance', 'retired']).default('in_service'),
+  note: z.string().optional(),
+});
+
+export const EquipmentLedgerSchema = z.object({
+  ledger_version: z.string(),
+  site_id: z.string(),
+  updated_at_utc: z.string().regex(ISO_UTC_MS_RE),
+  todo_notes: z.array(z.string()).optional().default([]),
+  equipments: z.array(EquipmentLedgerEntrySchema),
+});
+
+export type EquipmentLedgerEntry = z.infer<typeof EquipmentLedgerEntrySchema>;
+export type EquipmentLedger = z.infer<typeof EquipmentLedgerSchema>;

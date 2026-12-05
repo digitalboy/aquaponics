@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PanelAssemblySchema } from '../src/electrical/cabinet';
-import { AssetRegistrySchema, SiteSpatialModelSchema } from '../src/spatial';
+import { AssetRegistrySchema, EquipmentLedgerSchema, SiteSpatialModelSchema } from '../src/spatial';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -41,6 +41,14 @@ function main() {
     }
   }
 
+  // 校验动设备维保台账外键
+  const ledger = EquipmentLedgerSchema.parse(readJson('data/equipment_ledger_guangming_01.json'));
+  for (const eq of ledger.equipments) {
+    if (!seenAssetIds.has(eq.location_asset_id)) {
+      throw new Error(`Missing location_asset_id "${eq.location_asset_id}" for equipment ${eq.equipment_id}`);
+    }
+  }
+
   // 校验控制柜 JSON 契约与 asset_id 映射
   const panelFiles = ['ap-ctrl.json', 'ap-edge-01.json', 'ap-edge-03.json'];
   const parsedPanels = panelFiles.map((f) => PanelAssemblySchema.parse(readJson(`fixtures/panels/${f}`)));
@@ -50,7 +58,7 @@ function main() {
   }
 
   console.log(
-    `[PASS] SSOT cross-check passed: ${registry.assets.length} assets, ${spatial.objects.length} spatial objects, ${parsedPanels.length} panels.`,
+    `[PASS] SSOT cross-check passed: ${registry.assets.length} assets, ${spatial.objects.length} spatial objects, ${parsedPanels.length} panels, ${ledger.equipments.length} equipments.`,
   );
 }
 
