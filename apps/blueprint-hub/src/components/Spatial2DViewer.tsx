@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type MouseEvent, type WheelEvent } from "rea
 import {
   findAssetBySpatial,
   getEquipmentsByLocation,
+  panelsById,
   siteSpatial,
   SURFACE_LABELS,
   type SpatialBuilding,
@@ -1093,6 +1094,13 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                     const w = obj.width_m.value_m || 1.2;
                     const d = obj.depth_m.value_m || 0.6;
                     const cabAsset = findAssetBySpatial(obj.object_id);
+                    const panelId = cabAsset?.panel_id || obj.panel_id;
+                    const targetUrl =
+                      panelId && panelsById[panelId]
+                        ? `/cabinets/${encodeURIComponent(panelId)}`
+                        : cabAsset
+                          ? `/a/${encodeURIComponent(cabAsset.asset_id)}`
+                          : null;
                     return (
                       <g transform={`translate(${px}, ${pz}) rotate(${yaw})`}>
                         <rect
@@ -1104,12 +1112,20 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                           stroke={isSel ? "#ffffff" : "#f472b6"}
                           strokeWidth={1.2}
                           vectorEffect="non-scaling-stroke"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (didPanRef.current) return;
+                            selectAndCenter({ kind: "object", item: obj });
+                            if (targetUrl) {
+                              window.open(targetUrl, "_blank", "noopener,noreferrer");
+                            }
+                          }}
                           onMouseEnter={(e) =>
                             showTip(e, {
                               code: cabAsset?.asset_id || obj.object_id,
-                              name: cabAsset?.name_zh || obj.name,
+                              name: `${cabAsset?.name_zh || obj.name}（点击新开详情页）`,
                               status: objStatus,
-                              panelId: cabAsset?.panel_id || obj.panel_id,
+                              panelId,
                               spatialId: obj.object_id,
                             })
                           }
