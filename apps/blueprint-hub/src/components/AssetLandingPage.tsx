@@ -228,15 +228,37 @@ export function AssetLandingPage({ assetId, auth, onNavigate }: AssetLandingPage
                     ) : (
                       <div className="mt-2 space-y-2">
                         {eqs.map((eq) => (
-                          <div key={eq.equipment_id} className="rounded border border-border bg-card p-2">
-                            <div className="flex items-center justify-between">
+                          <div key={eq.equipment_id} className="rounded border border-border bg-card p-2.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
                               <span className="font-mono font-bold text-sky-400">{eq.equipment_id}</span>
-                              <span className="font-mono">{eq.rated_power_kw} kW</span>
+                              <span className="font-mono text-amber-300">
+                                {eq.rated_power_kw != null ? `${eq.rated_power_kw} kW` : "功率：未知待确认"}
+                              </span>
                             </div>
-                            <div className="mt-0.5">{eq.name_zh} · {eq.brand_model}</div>
-                            {eq.commissioned_at_utc && (
-                              <div className="mt-0.5 text-[11px] text-muted-foreground">
-                                投运时间：{eq.commissioned_at_utc.slice(0, 10)}
+                            <div className="font-medium">
+                              {eq.name_zh} · 型号：{eq.brand_model}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1 text-[11px] text-muted-foreground sm:grid-cols-3">
+                              <span>电压：{eq.voltage_v != null ? `${eq.voltage_v}V` : "未知待确认"}</span>
+                              <span>
+                                风量：{eq.rated_airflow_m3_min != null ? `${eq.rated_airflow_m3_min} m³/min` : "未知待确认"}
+                              </span>
+                              <span>
+                                风压：{eq.rated_pressure_kpa != null ? `${eq.rated_pressure_kpa} kPa` : "未知待确认"}
+                              </span>
+                              <span>
+                                购买：{eq.purchased_at_utc ? eq.purchased_at_utc.slice(0, 10) : "未知待确认"}
+                              </span>
+                              <span>
+                                投运：{eq.commissioned_at_utc ? eq.commissioned_at_utc.slice(0, 10) : "未知待确认"}
+                              </span>
+                              <span>
+                                关注周期：{eq.expected_life_months != null ? `${eq.expected_life_months} 个月` : "未知待确认"}
+                              </span>
+                            </div>
+                            {eq.spare_parts.length > 0 && (
+                              <div className="text-[11px] text-muted-foreground">
+                                备件清单：{eq.spare_parts.join("、")}
                               </div>
                             )}
                           </div>
