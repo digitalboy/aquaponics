@@ -110,54 +110,58 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
         </div>
       </div>
 
-      {/* 非导轨安装区（隔板托盘与柜体内壁贴装） */}
-      {panel.non_rail_zones.length > 0 && (
-        <div className="rounded-xl border border-border bg-card p-4">
-          <h2 className="mb-3 text-sm font-semibold">非导轨层（隔板托盘与柜体内壁贴装区）</h2>
-          <div className="space-y-3">
-            {panel.non_rail_zones.map((zone) => (
-              <div key={zone.zone_id} className="rounded-lg border border-border bg-background/60 p-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium">
-                    <span className="font-mono text-primary">{zone.zone_id}</span> · {zone.location_label}
-                  </span>
-                  <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px]">
-                    {zone.mount_type}
-                  </span>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {zone.items.map((item) => (
-                    <div
-                      key={item.component_ref}
-                      className="rounded-md border border-border bg-card p-2 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-bold text-sky-400">{item.component_ref}</span>
-                        <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px]">
-                          {item.iec_class}
-                        </span>
-                      </div>
-                      <div className="mt-1 font-medium">{item.name}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                        {item.model} · {item.supply_type}
-                      </div>
-                      {item.install_notes && item.install_notes.length > 0 && (
-                        <div className="mt-1 text-[11px] text-muted-foreground">
-                          {item.install_notes[0]}
+      {/* 顶部隔板托盘区（不含与导轨并排的内壁贴装区） */}
+      {(() => {
+        const topZones = panel.non_rail_zones.filter((z) => !z.adjacent_rail_id);
+        if (topZones.length === 0) return null;
+        return (
+          <div className="rounded-xl border border-border bg-card p-4">
+            <h2 className="mb-3 text-sm font-semibold">顶部隔板托盘区（非导轨放置）</h2>
+            <div className="space-y-3">
+              {topZones.map((zone) => (
+                <div key={zone.zone_id} className="rounded-lg border border-border bg-background/60 p-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium">
+                      <span className="font-mono text-primary">{zone.zone_id}</span> · {zone.location_label}
+                    </span>
+                    <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px]">
+                      {zone.mount_type}
+                    </span>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {zone.items.map((item) => (
+                      <div
+                        key={item.component_ref}
+                        className="rounded-md border border-border bg-card p-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-sky-400">{item.component_ref}</span>
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px]">
+                            {item.iec_class}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  ))}
+                        <div className="mt-1 font-medium">{item.name}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          {item.model} · {item.supply_type}
+                        </div>
+                        {item.install_notes && item.install_notes.length > 0 && (
+                          <div className="mt-1 text-[11px] text-muted-foreground">
+                            {item.install_notes[0]}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* DIN 导轨元件布局 */}
+      {/* DIN 导轨元件布局（支持同高度侧壁贴装区左右并排） */}
       <div className="rounded-xl border border-border bg-card p-4">
-        <h2 className="mb-3 text-sm font-semibold">DIN 导轨元件布局（IEC 81346 参照代号）</h2>
+        <h2 className="mb-3 text-sm font-semibold">DIN 导轨元件布局与同层侧壁贴装（IEC 81346 参照代号）</h2>
         <div className="space-y-4">
           {panel.din_rails.map((rail) => {
             const usedMm = rail.items.reduce(
@@ -165,35 +169,86 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
               0,
             );
             const pct = Math.min(100, Math.round((usedMm / rail.usable_width_mm) * 100));
+            const leftSideZones = panel.non_rail_zones.filter(
+              (z) => z.adjacent_rail_id === rail.rail_id && z.wall_side !== "right_east",
+            );
+            const rightSideZones = panel.non_rail_zones.filter(
+              (z) => z.adjacent_rail_id === rail.rail_id && z.wall_side === "right_east",
+            );
+
+            const renderSideZone = (zone: (typeof panel.non_rail_zones)[number]) => (
+              <div
+                key={zone.zone_id}
+                className="flex flex-col justify-between rounded-lg border-2 border-dashed border-sky-500/50 bg-sky-500/5 p-3 lg:w-64 shrink-0"
+              >
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono font-bold text-sky-400">{zone.zone_id}</span>
+                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
+                      内壁贴装 · 非导轨
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {zone.items.map((item) => (
+                      <div
+                        key={item.component_ref}
+                        className="rounded-md border border-border bg-card p-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-sky-400">{item.component_ref}</span>
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px]">
+                            {item.supply_type}
+                          </span>
+                        </div>
+                        <div className="mt-1 font-medium">{item.name}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          {item.model}
+                        </div>
+                        {item.install_notes && item.install_notes.length > 0 && (
+                          <div className="mt-1 text-[11px] text-muted-foreground">
+                            {item.install_notes[0]}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+
             return (
-              <div key={rail.rail_id} className="rounded-lg border border-border bg-background/60 p-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium">
-                    <span className="font-mono text-primary">{rail.rail_id}</span> · {rail.location_label}
-                  </span>
-                  <span className="font-mono text-muted-foreground">
-                    占用 {usedMm} / {rail.usable_width_mm} mm ({pct}%)
-                  </span>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {rail.items.map((item) => (
-                    <div
-                      key={item.component_ref}
-                      className="rounded-md border border-border bg-card p-2 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-bold text-sky-400">{item.component_ref}</span>
-                        <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px]">
-                          {item.iec_class}
-                        </span>
+              <div key={rail.rail_id} className="flex flex-col gap-3 lg:flex-row lg:items-stretch">
+                {leftSideZones.map(renderSideZone)}
+                <div className="flex-1 rounded-lg border border-border bg-background/60 p-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium">
+                      <span className="font-mono text-primary">{rail.rail_id}</span> · {rail.location_label}
+                    </span>
+                    <span className="font-mono text-muted-foreground">
+                      占用 {usedMm} / {rail.usable_width_mm} mm ({pct}%)
+                    </span>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {rail.items.map((item) => (
+                      <div
+                        key={item.component_ref}
+                        className="rounded-md border border-border bg-card p-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-sky-400">{item.component_ref}</span>
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px]">
+                            {item.iec_class}
+                          </span>
+                        </div>
+                        <div className="mt-1 font-medium">{item.name}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          {item.model} · {item.width_mm}mm
+                        </div>
                       </div>
-                      <div className="mt-1 font-medium">{item.name}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                        {item.model} · {item.width_mm}mm
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
+                {rightSideZones.map(renderSideZone)}
               </div>
             );
           })}
