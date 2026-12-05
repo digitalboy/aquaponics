@@ -1,4 +1,5 @@
 import { ArrowLeft, BatteryCharging, Cable, Cpu, Network, Plug, Printer, ShieldAlert, ToggleRight, Zap } from "lucide-react";
+import { useState, type CSSProperties } from "react";
 import { findAssetById, panelsById, type PanelAssembly } from "../lib/ssot";
 
 type CabinetComponentItem = PanelAssembly["din_rails"][number]["items"][number];
@@ -58,26 +59,69 @@ function getComponentTheme(item: CabinetComponentItem) {
   };
 }
 
-function ComponentCard({ item, showWidth = false }: { item: CabinetComponentItem; showWidth?: boolean }) {
+function ComponentCard({
+  item,
+  showWidth = false,
+  compact = false,
+  style,
+}: {
+  item: CabinetComponentItem;
+  showWidth?: boolean;
+  compact?: boolean;
+  style?: CSSProperties;
+}) {
+  const [hovered, setHovered] = useState(false);
   const { cardClass, badgeClass, codeClass, label, Icon } = getComponentTheme(item);
   return (
-    <div className={`rounded-md border p-2.5 text-xs ${cardClass}`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className={`flex items-center gap-1.5 font-mono font-bold ${codeClass}`}>
+    <div
+      style={style}
+      className={`relative min-w-0 rounded-md border p-2 text-xs transition ${cardClass}`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <div className="flex items-center justify-between gap-1.5">
+        <span className={`flex min-w-0 items-center gap-1 truncate font-mono font-bold ${codeClass}`}>
           <Icon className="h-3.5 w-3.5 shrink-0" />
-          {item.component_ref}
+          <span className="truncate">{item.component_ref}</span>
         </span>
-        <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${badgeClass}`}>
-          {label}
+        <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${badgeClass}`}>
+          {compact ? item.iec_class : label}
         </span>
       </div>
-      <div className="mt-1 font-medium text-foreground">{item.name}</div>
-      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+      <div className={`mt-1 font-medium text-foreground ${compact ? "truncate" : ""}`}>
+        {item.name}
+      </div>
+      <div className={`mt-0.5 font-mono text-[11px] text-muted-foreground ${compact ? "truncate" : ""}`}>
         {item.model} · {showWidth ? `${item.width_mm}mm` : item.supply_type}
       </div>
-      {item.install_notes && item.install_notes.length > 0 && (
+      {!compact && item.install_notes && item.install_notes.length > 0 && (
         <div className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
           {item.install_notes[0]}
+        </div>
+      )}
+
+      {hovered && (
+        <div className="pointer-events-none absolute bottom-full left-0 z-50 mb-1.5 w-72 rounded-lg border border-border bg-popover p-3 text-xs text-popover-foreground shadow-xl">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`font-mono font-bold ${codeClass}`}>{item.component_ref}</span>
+            <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${badgeClass}`}>
+              {label}
+            </span>
+          </div>
+          <div className="mt-1 font-semibold text-foreground">{item.name}</div>
+          <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+            型号：{item.model}
+          </div>
+          <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+            宽度：{item.width_mm} mm · 供电：{item.supply_type}
+          </div>
+          {item.install_notes && item.install_notes.length > 0 && (
+            <ul className="mt-1.5 flex flex-col gap-0.5 border-t border-border pt-1.5 text-[11px] text-muted-foreground">
+              {item.install_notes.map((note, idx) => (
+                <li key={idx}>• {note}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </div>
@@ -306,9 +350,15 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
                       占用 {usedMm} / {rail.usable_width_mm} mm ({pct}%)
                     </span>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="flex flex-nowrap gap-1.5">
                     {rail.items.map((item) => (
-                      <ComponentCard key={item.component_ref} item={item} showWidth />
+                      <ComponentCard
+                        key={item.component_ref}
+                        item={item}
+                        showWidth
+                        compact
+                        style={{ flex: `${Math.max(item.width_mm, 48)} 1 0%` }}
+                      />
                     ))}
                   </div>
                 </div>
