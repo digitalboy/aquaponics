@@ -16,6 +16,15 @@ import { handleInternalFacesRoutes } from "./routes/faces";
 import { handlePublicRoutes } from "./routes/public";
 import { type Env, jsonResponse, nowIsoUtc } from "./types";
 
+function buildOAuthRedirectUrl(target: string, paramKey: string, paramValue: string): string {
+  const u = new URL(target);
+  u.searchParams.set(paramKey, paramValue);
+  if (u.hostname === "video.guoshu.dev" && !u.hash) {
+    u.hash = "#admin";
+  }
+  return u.toString();
+}
+
 async function isAuthorizedInternal(request: Request, env: Env, url?: URL): Promise<boolean> {
   const auth = request.headers.get("Authorization") ?? "";
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
@@ -96,7 +105,7 @@ export default {
 
         if (errParam || !code || !statePayload || statePayload.name !== "oauth_state") {
           return Response.redirect(
-            `${frontendOrigin}/?auth_error=${encodeURIComponent(errParam || "飞书授权已取消或状态已过期")}#admin`,
+            buildOAuthRedirectUrl(frontendOrigin, "auth_error", errParam || "飞书授权已取消或状态已过期"),
             302,
           );
         }
@@ -121,7 +130,11 @@ export default {
         };
         if (!tokenRes.ok || !tokenJson.access_token) {
           return Response.redirect(
-            `${frontendOrigin}/?auth_error=${encodeURIComponent(tokenJson.error_description || tokenJson.msg || "换取飞书用户令牌失败")}#admin`,
+            buildOAuthRedirectUrl(
+              frontendOrigin,
+              "auth_error",
+              tokenJson.error_description || tokenJson.msg || "换取飞书用户令牌失败",
+            ),
             302,
           );
         }
@@ -137,7 +150,7 @@ export default {
         const user = userJson.data;
         if (!userRes.ok || userJson.code !== 0 || !user?.open_id) {
           return Response.redirect(
-            `${frontendOrigin}/?auth_error=${encodeURIComponent(userJson.msg || "获取飞书用户信息失败")}#admin`,
+            buildOAuthRedirectUrl(frontendOrigin, "auth_error", userJson.msg || "获取飞书用户信息失败"),
             302,
           );
         }
@@ -148,7 +161,7 @@ export default {
           .filter(Boolean);
         if (allowList.length > 0 && !allowList.includes(user.open_id)) {
           return Response.redirect(
-            `${frontendOrigin}/?auth_error=${encodeURIComponent(`账号「${user.name ?? user.open_id}」无后台管理权限`)}#admin`,
+            buildOAuthRedirectUrl(frontendOrigin, "auth_error", `账号「${user.name ?? user.open_id}」无后台管理权限`),
             302,
           );
         }
@@ -159,7 +172,7 @@ export default {
           avatar_url: user.avatar_url,
         });
         return Response.redirect(
-          `${frontendOrigin}/?feishu_token=${encodeURIComponent(adminToken)}#admin`,
+          buildOAuthRedirectUrl(frontendOrigin, "feishu_token", adminToken),
           302,
         );
       }

@@ -6,6 +6,7 @@ export const VIDEO_GATEWAY_URL =
 
 export interface AuthState {
   token: string;
+  userName: string;
   isAuthenticated: boolean;
   checking: boolean;
   loginError: string;
@@ -43,27 +44,34 @@ export function useAuth(): AuthState {
   });
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userName, setUserName] = useState("");
   const [checking, setChecking] = useState(Boolean(token));
 
   useEffect(() => {
     if (!token) {
       setIsAuthenticated(false);
+      setUserName("");
       setChecking(false);
       return;
     }
     let cancelled = false;
     setChecking(true);
-    fetch(`${VIDEO_GATEWAY_URL}/api/internal/cameras`, {
+    fetch(`${VIDEO_GATEWAY_URL}/api/internal/admin/me`, {
       headers: { Authorization: `Bearer ${token}` },
     })
-      .then((res) => {
+      .then(async (res) => {
         if (cancelled) return;
         if (res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { user?: { name?: string } };
+          setUserName(data.user?.name || "已登录");
           setIsAuthenticated(true);
           setLoginError("");
-        } else {
+        } else if (res.status === 401) {
           localStorage.removeItem(TOKEN_STORAGE_KEY);
           setToken("");
+          setUserName("");
+          setIsAuthenticated(false);
+        } else {
           setIsAuthenticated(false);
         }
       })
@@ -113,11 +121,13 @@ export function useAuth(): AuthState {
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken("");
+    setUserName("");
     setIsAuthenticated(false);
   }, []);
 
   return {
     token,
+    userName,
     isAuthenticated,
     checking,
     loginError,

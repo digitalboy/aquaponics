@@ -94,7 +94,7 @@ export function App() {
                 title="退出登录"
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                <span>已登录</span>
+                <span>{auth.userName || "已登录"}</span>
                 <LogOut className="h-3 w-3" />
               </button>
             )}
