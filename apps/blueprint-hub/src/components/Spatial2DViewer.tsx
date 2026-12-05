@@ -1118,9 +1118,76 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
             </div>
           ) : (
             <div className="text-muted-foreground">
-              悬停图纸任意元素即可查看标准编码；点击任意设施可在此查看详情并跳转至资产页或控制柜接线图。
+              悬停图纸任意元素即可查看标准编码；点击任意设施或下方列表可在此查看详情并跳转。
             </div>
           )}
+
+          {/* 全部设施速选（显示 ID + 俗语名称 + 是否已确定尺寸） */}
+          <div className="mt-4 border-t border-border pt-3">
+            <div className="mb-2 text-xs font-semibold text-sky-400">
+              全部设施速选 ({siteSpatial.buildings.length + siteSpatial.objects.length})
+            </div>
+            <div className="space-y-1.5">
+              {siteSpatial.buildings.map((b) => {
+                const isConfirmed = b.length_x_m.status === "confirmed" && b.width_z_m.status === "confirmed";
+                return (
+                  <button
+                    key={b.building_id}
+                    type="button"
+                    onClick={() => setSelected({ kind: "building", item: b })}
+                    className={`w-full rounded-md border px-2.5 py-1.5 text-left transition ${
+                      selectedId === b.building_id
+                        ? "border-sky-400 bg-sky-500/15"
+                        : "border-border bg-background/50 hover:border-slate-500"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-bold text-sky-300">🏢 {b.building_id}</span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
+                          isConfirmed
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        {isConfirmed ? "已实测" : "待确定"}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{b.name}</div>
+                  </button>
+                );
+              })}
+              {siteSpatial.objects.map((o) => {
+                const isConfirmed = o.pose.status === "confirmed";
+                return (
+                  <button
+                    key={o.object_id}
+                    type="button"
+                    onClick={() => setSelected({ kind: "object", item: o })}
+                    className={`w-full rounded-md border px-2.5 py-1.5 text-left transition ${
+                      selectedId === o.object_id
+                        ? "border-sky-400 bg-sky-500/15"
+                        : "border-border bg-background/50 hover:border-slate-500"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-[11px] font-bold text-sky-300">{o.object_id}</span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
+                          isConfirmed
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        {isConfirmed ? "已实测" : "待确定"}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{o.name}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </aside>
     </div>
