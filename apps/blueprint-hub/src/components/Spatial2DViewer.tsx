@@ -371,6 +371,119 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                       pointerEvents="none"
                     />
                   )}
+                  {showCols && b.perimeter_columns?.spacing_m?.value_m && (() => {
+                    const psp = b.perimeter_columns.spacing_m.value_m;
+                    const [pShort, pLong] = b.perimeter_columns.section_m || [0.06, 0.12];
+                    const secSub = b.perimeter_columns.secondary_section_m;
+                    const xsCols: number[] = [];
+                    for (let px = 0; px <= len + 0.01; px += psp) xsCols.push(px);
+                    const zsCols: number[] = [];
+                    for (let pz = 0; pz <= wid + 0.01; pz += psp) zsCols.push(pz);
+                    return (
+                      <g pointerEvents="none">
+                        {xsCols.map((px) => (
+                          <g key={`pcx-${px}`}>
+                            <rect
+                              x={x0 + px - pShort / 2}
+                              y={z0}
+                              width={pShort}
+                              height={pLong}
+                              fill="#cbd5e1"
+                              stroke="#38bdf8"
+                              strokeWidth={0.7}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                            <rect
+                              x={x0 + px - pShort / 2}
+                              y={z0 + wid - pLong}
+                              width={pShort}
+                              height={pLong}
+                              fill="#cbd5e1"
+                              stroke="#38bdf8"
+                              strokeWidth={0.7}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                            {secSub && px + psp / 2 < len - 0.01 && (
+                              <>
+                                <rect
+                                  x={x0 + px + psp / 2 - secSub[0] / 2}
+                                  y={z0 + pLong - secSub[1]}
+                                  width={secSub[0]}
+                                  height={secSub[1]}
+                                  fill="#94a3b8"
+                                  stroke="#38bdf8"
+                                  strokeWidth={0.6}
+                                  vectorEffect="non-scaling-stroke"
+                                />
+                                <rect
+                                  x={x0 + px + psp / 2 - secSub[0] / 2}
+                                  y={z0 + wid - pLong}
+                                  width={secSub[0]}
+                                  height={secSub[1]}
+                                  fill="#94a3b8"
+                                  stroke="#38bdf8"
+                                  strokeWidth={0.6}
+                                  vectorEffect="non-scaling-stroke"
+                                />
+                              </>
+                            )}
+                          </g>
+                        ))}
+                        {zsCols.map((pz) => (
+                          <g key={`pcz-${pz}`}>
+                            {pz > 0.01 && pz < wid - 0.01 && (
+                              <>
+                                <rect
+                                  x={x0}
+                                  y={z0 + pz - pShort / 2}
+                                  width={pLong}
+                                  height={pShort}
+                                  fill="#cbd5e1"
+                                  stroke="#38bdf8"
+                                  strokeWidth={0.7}
+                                  vectorEffect="non-scaling-stroke"
+                                />
+                                <rect
+                                  x={x0 + len - pLong}
+                                  y={z0 + pz - pShort / 2}
+                                  width={pLong}
+                                  height={pShort}
+                                  fill="#cbd5e1"
+                                  stroke="#38bdf8"
+                                  strokeWidth={0.7}
+                                  vectorEffect="non-scaling-stroke"
+                                />
+                              </>
+                            )}
+                            {secSub && pz + psp / 2 < wid - 0.01 && (
+                              <>
+                                <rect
+                                  x={x0 + pLong - secSub[0]}
+                                  y={z0 + pz + psp / 2 - secSub[1] / 2}
+                                  width={secSub[0]}
+                                  height={secSub[1]}
+                                  fill="#94a3b8"
+                                  stroke="#38bdf8"
+                                  strokeWidth={0.6}
+                                  vectorEffect="non-scaling-stroke"
+                                />
+                                <rect
+                                  x={x0 + len - pLong}
+                                  y={z0 + pz + psp / 2 - secSub[1] / 2}
+                                  width={secSub[0]}
+                                  height={secSub[1]}
+                                  fill="#94a3b8"
+                                  stroke="#38bdf8"
+                                  strokeWidth={0.6}
+                                  vectorEffect="non-scaling-stroke"
+                                />
+                              </>
+                            )}
+                          </g>
+                        ))}
+                      </g>
+                    );
+                  })()}
                   {showLabels && (
                     <text
                       x={x0 + len / 2}
