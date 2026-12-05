@@ -33,7 +33,7 @@
     "dry_contact_isolation_only": true,
     "notes": [
       "纯弱电与控制逻辑中枢，严禁接入 380V 重载电机动力回路",
-      "外置 1kVA 在线双变换式 UPS (山特 C1K) 稳压输入",
+      "一期由市电 220VAC 直供；第二期预留外置 1kVA 在线双变换式 UPS (山特 C1K) 稳压续航接入",
       "一期聚焦纯数据采集，16 路继电器外部干触点悬空就绪"
     ]
   },
@@ -50,7 +50,7 @@
       "diameter_mm": 28.3,
       "quantity": 2,
       "position": "bottom_plate",
-      "purpose": "UPS 220VAC 进线与 RS-485 总线/PE 接地线"
+      "purpose": "220VAC 进线 (二期可切外置 UPS) 与 RS-485 总线/PE 接地线"
     }
   ],
   "non_rail_zones": [
