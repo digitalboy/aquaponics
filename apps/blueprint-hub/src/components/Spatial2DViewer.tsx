@@ -938,6 +938,54 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                     );
                   })()}
 
+                  {obj.kind === "water_well" && (() => {
+                    const d = obj.diameter_m.value_m || 0.25;
+                    const r = d / 2;
+                    const wellAsset = findAssetBySpatial(obj.object_id);
+                    return (
+                      <g>
+                        <circle
+                          cx={px}
+                          cy={pz}
+                          r={0.45}
+                          fill="transparent"
+                          onMouseEnter={(e) =>
+                            showTip(e, {
+                              code: wellAsset?.asset_id || obj.object_id,
+                              name: wellAsset?.name_zh || obj.name,
+                              status: objStatus,
+                              spatialId: obj.object_id,
+                            })
+                          }
+                          onMouseLeave={() => setHoverInfo(null)}
+                        />
+                        <circle
+                          cx={px}
+                          cy={pz}
+                          r={Math.max(0.25, r)}
+                          fill="rgba(56, 189, 248, 0.35)"
+                          stroke={isSel ? "#ffffff" : sty.stroke}
+                          strokeWidth={isSel ? 2.4 : sty.width}
+                          strokeDasharray={sty.dash}
+                          vectorEffect="non-scaling-stroke"
+                          pointerEvents="none"
+                        />
+                        {showLabels && (
+                          <text
+                            x={px - 0.6}
+                            y={pz + 0.25}
+                            fill="#7dd3fc"
+                            fontSize={fontSizeFor(0.72)}
+                            textAnchor="end"
+                            pointerEvents="none"
+                          >
+                            {`取水井 Ø${d}m${sty.tag}`}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })()}
+
                   {obj.kind === "camera_mount" && (() => {
                     const rad = (yaw * Math.PI) / 180;
                     const dirX = Math.sin(rad);

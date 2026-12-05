@@ -85,6 +85,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   fish_tank: "养殖鱼池",
   hydro_raceway: "水培菜池",
   water_treatment: "水处理与调理设施",
+  water_source: "水源设施",
   facility: "厂房功能区",
   cabinet: "电气控制柜",
   camera: "视频监控机位",
