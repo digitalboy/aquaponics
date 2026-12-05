@@ -108,7 +108,7 @@ docs/
 ### 2. 需求分析与实施规划 (Requirements & Plans)
 * 查阅 [01_用户故事与需求矩阵.md](./02_requirements_and_plans/01_requirements/01_用户故事与需求矩阵.md) 了解养殖长、种植长、工程电工、销售经理、采购主管、终端消费者及集团高管的核心诉求与 KPI。
 * 参考 [02_全体系调研提纲.md](./02_requirements_and_plans/01_requirements/02_全体系调研提纲.md) 执行基地一线硬件资产与数据断层的实地踏勘。
-* 研读 [2026-11_早期分期实施计划书_4.10万底稿.md](./99_archive/2026-11_早期分期实施计划书_4.10万底稿.md) 了解早期三期规划路线（已归档，现行设备选型与实际金额请以总台账 SSOT 为准）。
+* 研读 [03_第一期工程实施里程碑与分期路线图.md](./02_requirements_and_plans/01_requirements/03_第一期工程实施里程碑与分期路线图.md) 了解现行三期演进边界与一期 M1~M4 交付里程碑（具体采购金额以总台账 SSOT 为准）。
 * 查阅 [00_第一期总工程预算与采购总台账.md](./02_requirements_and_plans/02_procurement_and_boms/00_第一期总工程预算与采购总台账.md) 获取精准 SKU 订货号、各原子 BOM（含 [BOM_13_正门PoE电磁门禁与人脸联动硬件采购清单.md](./02_requirements_and_plans/02_procurement_and_boms/boms/BOM_13_正门PoE电磁门禁与人脸联动硬件采购清单.md)）及通电验收 Checklist。
 * 查阅 [01_现场弱电线缆选型与布线施工规范.md](./02_requirements_and_plans/03_engineering_specs/01_现场弱电线缆选型与布线施工规范.md) 掌握弱电智能化架构、固定IP字典、485站号字典、UPS断电保命与线缆快拆施工工艺标准。
 * 查阅 [02_全厂强电动力配电与电气工程规划规范.md](./02_requirements_and_plans/03_engineering_specs/02_全厂强电动力配电与电气工程规划规范.md) 掌握 380V/220V 负荷计算、分级动力箱回路、电缆截面载流量、ATS 应急自投及防雷接地规范。
@@ -172,7 +172,7 @@ docs/
 > [!IMPORTANT]
 > 凡是向系统贡献代码或进行二次设计的开发者，必须遵循以下核心约束：
 > 1. **时钟必须对齐**：所有现场的 PLC、边缘网关与传感器时钟，必须通过 NTP 每小时强制同步，时差超过 $100\,\text{ms}$ 将触发系统熔断并拒收数据（详见 [03_接口与数据契约规范.md](./03_system_architecture/03_接口与数据契约规范.md)）。
-> 2. **网关宽表聚合**：全厂 120+ 监测点位必须由边缘网关按 5 秒 JSON 宽表打包上报，严禁单点高频写库，将 Cloudflare D1 数据库开支死锁在 0 元/月（详见 [2026-11_早期分期实施计划书_4.10万底稿.md](./99_archive/2026-11_早期分期实施计划书_4.10万底稿.md)）。
+> 2. **网关宽表聚合**：全厂监测点位必须由倍控 `N100` 边缘网关按 5 秒 JSON 宽表打包上报，严禁单点高频写库，将 Cloudflare D1 数据库开支死锁在 0 元/月（详见 [03_第一期工程实施里程碑与分期路线图.md](./02_requirements_and_plans/01_requirements/03_第一期工程实施里程碑与分期路线图.md)）。
 > 3. **人身与生物安全**：现场部署的 AMR 无人车必须配置超声波防撞与物理碰条；PLC 梯形图的“应急曝气与投喂熔断”硬件逻辑高于一切上层软件与云端 AI 指令（详见 [01_aquaculture/README.md](./04_subsystems/01_aquaculture/README.md) 与 [04_robotics_and_dispatch/README.md](./04_subsystems/04_robotics_and_dispatch/README.md)）。
 
 > 4. **文档高频演进与关联同步纪律 (Living Docs & SSOT)**：本库随现场工程与代码迭代持续高频更新，任何改动必须同步闭环：
