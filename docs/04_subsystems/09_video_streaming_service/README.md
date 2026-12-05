@@ -18,7 +18,7 @@
 ```mermaid
 flowchart LR
     subgraph Field ["现场感知与本地黑匣子 (主柜内局域网)"]
-        CAM["10路 海康 300万 PoE 枪机<br>(192.168.1.101~112)"]
+        CAM["10路 海康 DS-2CD1245-LA 400万 PoE 枪机<br>(192.168.1.101~112)"]
         SW["深桑科 GPS424 V3<br>24口全千兆 PoE+ 交换机 (D档)"]
         NVR["海康 DS-7816N-Q2 NVR<br>Uplink G1 · 192.168.1.100<br>(2×4TB本地存 H.265 主码流 20~30天)"]
         IPC["倍控 N100 工控机 (Ubuntu)<br>Port 13 · 192.168.1.50<br>MediaMTX + FFmpeg + video-agent<br>(tmpfs 内存盘切片/抓拍 · 0写SSD)"]
