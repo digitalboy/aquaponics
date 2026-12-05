@@ -244,4 +244,7 @@ export const AssetRegistrySchema = z.object({
   assets: z.array(AssetRegistryEntrySchema),
 });
 
+export type SpatialBuilding = SiteSpatialModel['buildings'][number];
+export type SpatialObject = SiteSpatialModel['objects'][number];
+export type AssetRegistryEntry = z.infer<typeof AssetRegistryEntrySchema>;
 export type AssetRegistry = z.infer<typeof AssetRegistrySchema>;

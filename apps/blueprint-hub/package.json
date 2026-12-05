@@ -1,0 +1,35 @@
+{
+  "name": "@aquaponics/blueprint-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "数字化农业工厂 · 工程图纸、资产二维码与运维门户 (React + Tailwind CSS v4 + shadcn/ui)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "deploy": "pnpm build && cf deploy",
+    "preview": "vite preview",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aquaponics/schema": "workspace:*",
+    "@aquaponics/ui": "workspace:*",
+    "lucide-react": "^1.76.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@aquaponics/tsconfig": "workspace:*",
+    "@cloudflare/vite-plugin": "2.0.0-rc.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "cf": "1.0.0-rc.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

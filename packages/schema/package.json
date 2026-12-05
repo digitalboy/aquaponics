@@ -40,7 +40,8 @@
     }
   },
   "scripts": {
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "verify:ssot": "npx tsx scripts/verify-ssot.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

@@ -1,6 +1,8 @@
 {
   "schema_version": "3.0.0",
   "panel_id": "AP-CTRL",
+  "asset_id": "B3-AP-CTRL",
+  "site_id": "guangming-01",
   "name": "中央 PLC 智能主控制柜",
   "function_aspect": "=CENTRAL_CTRL",
   "physical_location": "右侧 72m 主大棚与中控室交界处立柱旁",

@@ -1,0 +1,1128 @@
+import { ExternalLink, Maximize2, Focus } from "lucide-react";
+import { useMemo, useRef, useState, type MouseEvent, type WheelEvent } from "react";
+import {
+  findAssetBySpatial,
+  siteSpatial,
+  type SpatialBuilding,
+  type SpatialObject,
+} from "../lib/ssot";
+
+interface HoverInfo {
+  code: string;
+  name?: string;
+  status?: "confirmed" | "estimated";
+  aliases?: string[];
+  panelId?: string;
+  d1CamId?: string;
+  spatialId?: string;
+  x: number;
+  y: number;
+}
+
+interface Spatial2DViewerProps {
+  initialAssetId?: string | null;
+  onNavigate: (path: string) => void;
+}
+
+function statusStyle(status: string, baseColor?: string) {
+  if (status === "confirmed") {
+    return { stroke: baseColor || "#22c55e", dash: undefined, width: 1.1, tag: "" };
+  }
+  return { stroke: "#f59e0b", dash: "5 3", width: 2.0, tag: " (待确定)" };
+}
+
+export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerProps) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [viewBox, setViewBox] = useState({ x: -6, y: -6, w: 84, h: 48 });
+  const [isPanning, setIsPanning] = useState(false);
+  const panStartRef = useRef({ x: 0, y: 0, vx: 0, vy: 0 });
+  const [mouseCoords, setMouseCoords] = useState({ x: 0, z: 0 });
+
+  const [showGrid, setShowGrid] = useState(true);
+  const [showCols, setShowCols] = useState(true);
+  const [showLabels, setShowLabels] = useState(true);
+  const [showCams, setShowCams] = useState(true);
+  const [estOnly, setEstOnly] = useState(false);
+
+  const [selected, setSelected] = useState<
+    | { kind: "building"; item: SpatialBuilding }
+    | { kind: "object"; item: SpatialObject }
+    | null
+  >(() => {
+    if (!initialAssetId) return null;
+    const obj = siteSpatial.objects.find((o) => o.object_id === initialAssetId);
+    return obj ? { kind: "object", item: obj } : null;
+  });
+
+  const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
+
+  const selectedId = selected
+    ? selected.kind === "building"
+      ? selected.item.building_id
+      : selected.item.object_id
+    : null;
+
+  const pxPerMeter = useMemo(() => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect?.width || !viewBox.w) return 14;
+    return rect.width / viewBox.w;
+  }, [viewBox.w]);
+
+  const fontSizeFor = (baseFs: number, isTitle = false) => {
+    const minPx = isTitle ? 12 : 9.5;
+    const maxPx = isTitle ? 18 : 14;
+    const clamped = Math.max(minPx, Math.min(maxPx, baseFs * pxPerMeter));
+    return Number((clamped / pxPerMeter).toFixed(4));
+  };
+
+  const focusB3 = () => {
+    const b3 = siteSpatial.buildings.find((b) => b.building_id === "B3");
+    if (!b3) return;
+    const w = b3.length_x_m.value_m || 72;
+    const h = b3.width_z_m.value_m || 36;
+    const pad = 6;
+    setViewBox({ x: b3.origin_m.x_m - pad, y: b3.origin_m.z_m - pad, w: w + pad * 2, h: h + pad * 2 });
+  };
+
+  const fitAll = () => {
+    let minX = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const b of siteSpatial.buildings) {
+      const x0 = b.origin_m.x_m;
+      const z0 = b.origin_m.z_m;
+      minX = Math.min(minX, x0);
+      minZ = Math.min(minZ, z0);
+      maxX = Math.max(maxX, x0 + (b.length_x_m.value_m || 40));
+      maxZ = Math.max(maxZ, z0 + (b.width_z_m.value_m || 36));
+    }
+    const pad = 6;
+    setViewBox({ x: minX - pad, y: minZ - pad, w: maxX - minX + pad * 2, h: maxZ - minZ + pad * 2 });
+  };
+
+  const handleWheel = (e: WheelEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const factor = e.deltaY > 0 ? 1.12 : 0.89;
+    const mx = viewBox.x + ((e.clientX - rect.left) / rect.width) * viewBox.w;
+    const mz = viewBox.y + ((e.clientY - rect.top) / rect.height) * viewBox.h;
+    const nw = viewBox.w * factor;
+    const nh = viewBox.h * factor;
+    setViewBox({
+      w: nw,
+      h: nh,
+      x: mx - ((e.clientX - rect.left) / rect.width) * nw,
+      y: mz - ((e.clientY - rect.top) / rect.height) * nh,
+    });
+  };
+
+  const handleMouseDown = (e: MouseEvent<SVGSVGElement>) => {
+    setIsPanning(true);
+    panStartRef.current = { x: e.clientX, y: e.clientY, vx: viewBox.x, vy: viewBox.y };
+  };
+
+  const handleMouseMove = (e: MouseEvent<SVGSVGElement>) => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (rect) {
+      const mx = viewBox.x + ((e.clientX - rect.left) / rect.width) * viewBox.w;
+      const mz = viewBox.y + ((e.clientY - rect.top) / rect.height) * viewBox.h;
+      setMouseCoords({ x: mx, z: mz });
+      if (isPanning) {
+        const dx = ((e.clientX - panStartRef.current.x) / rect.width) * viewBox.w;
+        const dy = ((e.clientY - panStartRef.current.y) / rect.height) * viewBox.h;
+        setViewBox((prev) => ({
+          ...prev,
+          x: panStartRef.current.vx - dx,
+          y: panStartRef.current.vy - dy,
+        }));
+      }
+    }
+    if (hoverInfo) {
+      setHoverInfo((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null));
+    }
+  };
+
+  const showTip = (e: MouseEvent, info: Omit<HoverInfo, "x" | "y">) => {
+    setHoverInfo({ ...info, x: e.clientX, y: e.clientY });
+  };
+
+  const selectedAsset = useMemo(() => {
+    if (!selected || selected.kind !== "object") return null;
+    return findAssetBySpatial(selected.item.object_id);
+  }, [selected]);
+
+  return (
+    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden rounded-xl border border-border bg-card lg:flex-row">
+      {/* 左侧画布区 */}
+      <div className="relative flex-1 overflow-hidden bg-[#0b1120]">
+        {/* 顶部浮动工具栏 */}
+        <div className="pointer-events-none absolute left-3 right-3 top-3 z-10 flex flex-wrap items-center justify-between gap-2">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 text-xs backdrop-blur">
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-4 rounded-xs border-2 border-emerald-500 bg-emerald-500/20" />
+              已实测
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-4 rounded-xs border-2 border-dashed border-amber-500 bg-amber-500/20" />
+              待确定
+            </span>
+          </div>
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={focusB3}
+              className="flex items-center gap-1 rounded-md border border-sky-500/50 bg-sky-500/20 px-2.5 py-1 text-xs font-medium text-sky-200 hover:bg-sky-500/30"
+            >
+              <Focus className="h-3.5 w-3.5" />
+              聚焦 B3
+            </button>
+            <button
+              type="button"
+              onClick={fitAll}
+              className="flex items-center gap-1 rounded-md border border-slate-600 bg-slate-800/90 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              全厂 (B2+B3)
+            </button>
+          </div>
+        </div>
+
+        <svg
+          ref={svgRef}
+          viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
+          className={`h-full w-full select-none ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
+          onWheel={handleWheel}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={() => setIsPanning(false)}
+          onMouseLeave={() => {
+            setIsPanning(false);
+            setHoverInfo(null);
+          }}
+          onClick={() => setSelected(null)}
+        >
+          <defs>
+            {siteSpatial.objects
+              .filter((o): o is Extract<SpatialObject, { kind: "camera_mount" }> => o.kind === "camera_mount")
+              .map((cam) => {
+                const px = cam.pose.x_m ?? 0;
+                const pz = cam.pose.z_m ?? 0;
+                return (
+                  <radialGradient
+                    key={cam.cam_id}
+                    id={`cam-grad-${cam.cam_id}`}
+                    gradientUnits="userSpaceOnUse"
+                    cx={px}
+                    cy={pz}
+                    r={9.0}
+                  >
+                    <stop offset="0%" stopColor="#facc15" stopOpacity="0.50" />
+                    <stop offset="55%" stopColor="#facc15" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#facc15" stopOpacity="0.0" />
+                  </radialGradient>
+                );
+              })}
+          </defs>
+
+          {/* 1. 网格 */}
+          {showGrid && (
+            <g>
+              {Array.from({ length: 141 }, (_, i) => i - 10).map((x) => {
+                const isMajor = x % 5 === 0;
+                return (
+                  <g key={`gx-${x}`}>
+                    <line
+                      x1={x}
+                      y1={-10}
+                      x2={x}
+                      y2={60}
+                      stroke={isMajor ? "#334155" : "#1e293b"}
+                      strokeWidth={isMajor ? 0.7 : 0.35}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    {isMajor && x >= 0 && x <= 125 && (
+                      <text
+                        x={x}
+                        y={-1.4}
+                        fill="#64748b"
+                        fontSize={fontSizeFor(0.9)}
+                        textAnchor="middle"
+                        pointerEvents="none"
+                      >
+                        {x}m
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              {Array.from({ length: 71 }, (_, i) => i - 10).map((z) => {
+                const isMajor = z % 5 === 0;
+                return (
+                  <g key={`gz-${z}`}>
+                    <line
+                      x1={-10}
+                      y1={z}
+                      x2={130}
+                      y2={z}
+                      stroke={isMajor ? "#334155" : "#1e293b"}
+                      strokeWidth={isMajor ? 0.7 : 0.35}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    {isMajor && z >= 0 && z <= 55 && (
+                      <text
+                        x={-1.2}
+                        y={z + 0.3}
+                        fill="#64748b"
+                        fontSize={fontSizeFor(0.9)}
+                        textAnchor="end"
+                        pointerEvents="none"
+                      >
+                        {z}m
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {/* 2. 大棚与墙体、立柱、开口 */}
+          <g>
+            {siteSpatial.buildings.map((b) => {
+              const x0 = b.origin_m.x_m;
+              const z0 = b.origin_m.z_m;
+              const len = b.length_x_m.value_m || 40;
+              const wid = b.width_z_m.value_m || 36;
+              const st =
+                b.length_x_m.status === "confirmed" && b.width_z_m.status === "confirmed"
+                  ? "confirmed"
+                  : "estimated";
+              const sty = statusStyle(st, b.building_id === "B3" ? "#38bdf8" : "#64748b");
+              const wt = b.wall_thickness_m?.value_m ?? 0;
+
+              const xs = b.column_grid?.x_positions_m ?? [];
+              const zs = b.column_grid?.z_positions_m ?? [];
+              const [cw, ch] = b.column_grid?.column_section_m ?? [0.12, 0.12];
+
+              return (
+                <g
+                  key={b.building_id}
+                  className="cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelected({ kind: "building", item: b });
+                  }}
+                >
+                  <rect
+                    x={x0}
+                    y={z0}
+                    width={len}
+                    height={wid}
+                    fill={b.building_id === "B3" ? "rgba(30, 41, 59, 0.5)" : "rgba(30, 41, 59, 0.25)"}
+                    stroke={selectedId === b.building_id ? "#ffffff" : sty.stroke}
+                    strokeWidth={selectedId === b.building_id ? 2.5 : 1.8}
+                    strokeDasharray={sty.dash}
+                    vectorEffect="non-scaling-stroke"
+                    onMouseEnter={(e) => showTip(e, { code: b.building_id, name: b.name, status: st })}
+                    onMouseLeave={() => setHoverInfo(null)}
+                  />
+                  {wt > 0 && (
+                    <rect
+                      x={x0 + wt}
+                      y={z0 + wt}
+                      width={len - wt * 2}
+                      height={wid - wt * 2}
+                      fill="none"
+                      stroke="#64748b"
+                      strokeWidth={0.9}
+                      vectorEffect="non-scaling-stroke"
+                      pointerEvents="none"
+                    />
+                  )}
+                  {showLabels && (
+                    <text
+                      x={x0 + len / 2}
+                      y={z0 - 2.6}
+                      fill={b.building_id === "B3" ? "#38bdf8" : "#94a3b8"}
+                      fontSize={fontSizeFor(1.4, true)}
+                      fontWeight={700}
+                      textAnchor="middle"
+                      pointerEvents="none"
+                    >
+                      {`${b.building_id} (${len}m × ${wid}m${b.width_z_m.status !== "confirmed" ? " 待确定" : ""})`}
+                    </text>
+                  )}
+
+                  {/* 内部立柱 */}
+                  {showCols &&
+                    zs.map((cz, zi) => {
+                      const rowChar = String.fromCharCode(65 + zi);
+                      return xs.map((cx, xi) => {
+                        const code = `${rowChar}${xi + 1}`;
+                        return (
+                          <g key={`${b.building_id}-${code}`}>
+                            <rect
+                              x={cx - cw / 2}
+                              y={cz - ch / 2}
+                              width={cw}
+                              height={ch}
+                              fill="#f1f5f9"
+                              stroke="#38bdf8"
+                              strokeWidth={0.9}
+                              vectorEffect="non-scaling-stroke"
+                              onMouseEnter={(e) =>
+                                showTip(e, {
+                                  code: `${b.building_id}-COL-${code}`,
+                                  name: `${b.building_id} 内部立柱 ${code} (${cx}m, ${cz}m)`,
+                                  status: "confirmed",
+                                })
+                              }
+                              onMouseLeave={() => setHoverInfo(null)}
+                            />
+                            {showLabels && (
+                              <text
+                                x={cx + 0.3}
+                                y={cz - 0.3}
+                                fill="#7dd3fc"
+                                fontSize={fontSizeFor(0.72)}
+                                pointerEvents="none"
+                              >
+                                {code}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      });
+                    })}
+
+                  {/* 开口：门/湿帘/风机 */}
+                  {(b.openings ?? []).map((op) => {
+                    const off = op.offset_along_wall_m.value_m ?? 0;
+                    const ow = op.width_m.value_m ?? 2;
+                    const th = op.thickness_m?.value_m ?? 0.35;
+                    let ox = x0;
+                    let oz = z0;
+                    let rx = ow;
+                    let rz = th;
+                    if (op.wall === "north") {
+                      ox = x0 + off;
+                      oz = z0 - th / 2;
+                    } else if (op.wall === "south") {
+                      ox = x0 + off;
+                      oz = op.thickness_m ? z0 + wid - wt - th : z0 + wid - th / 2;
+                    } else if (op.wall === "east") {
+                      ox = x0 + len - th / 2;
+                      oz = z0 + off;
+                      rx = th;
+                      rz = ow;
+                    } else if (op.wall === "west") {
+                      ox = x0 - th / 2;
+                      oz = z0 + off;
+                      rx = th;
+                      rz = ow;
+                    }
+                    const opStatus: "confirmed" | "estimated" =
+                      op.offset_along_wall_m.status === "confirmed" && op.width_m.status === "confirmed"
+                        ? "confirmed"
+                        : "estimated";
+                    const opBase =
+                      op.kind === "wet_pad" ? "#92400e" : op.kind === "exhaust_fan_bank" ? "#6366f1" : "#22d3ee";
+                    const opSty = statusStyle(opStatus, opBase);
+
+                    return (
+                      <g key={op.opening_id}>
+                        {op.kind === "door" && op.wall === "north" ? (
+                          <>
+                            <rect
+                              x={ox}
+                              y={z0}
+                              width={ow}
+                              height={2.0}
+                              fill="rgba(34, 211, 238, 0.16)"
+                              stroke={opSty.stroke}
+                              strokeWidth={opSty.width}
+                              strokeDasharray={opSty.dash}
+                              vectorEffect="non-scaling-stroke"
+                              onMouseEnter={(e) =>
+                                showTip(e, { code: op.opening_id, name: op.name, status: opStatus })
+                              }
+                              onMouseLeave={() => setHoverInfo(null)}
+                            />
+                            <rect
+                              x={ox + (ow - 1.0) / 2}
+                              y={z0 - 0.12}
+                              width={1.0}
+                              height={0.24}
+                              fill="#0891b2"
+                              stroke="#e0f2fe"
+                              strokeWidth={0.9}
+                              vectorEffect="non-scaling-stroke"
+                              pointerEvents="none"
+                            />
+                            <rect
+                              x={ox + (ow - 1.0) / 2}
+                              y={z0 + 2.0 - 0.12}
+                              width={1.0}
+                              height={0.24}
+                              fill="#0891b2"
+                              stroke="#e0f2fe"
+                              strokeWidth={0.9}
+                              vectorEffect="non-scaling-stroke"
+                              pointerEvents="none"
+                            />
+                          </>
+                        ) : op.kind === "door" && op.wall === "east" ? (
+                          <>
+                            <rect
+                              x={x0 + len - 2.6}
+                              y={oz}
+                              width={2.6}
+                              height={ow}
+                              fill="rgba(34, 211, 238, 0.16)"
+                              stroke={opSty.stroke}
+                              strokeWidth={opSty.width}
+                              strokeDasharray={opSty.dash}
+                              vectorEffect="non-scaling-stroke"
+                              onMouseEnter={(e) =>
+                                showTip(e, { code: op.opening_id, name: op.name, status: opStatus })
+                              }
+                              onMouseLeave={() => setHoverInfo(null)}
+                            />
+                            <rect
+                              x={x0 + len - 0.12}
+                              y={oz + (ow - 1.5) / 2}
+                              width={0.24}
+                              height={1.5}
+                              fill="#0891b2"
+                              stroke="#e0f2fe"
+                              strokeWidth={0.9}
+                              vectorEffect="non-scaling-stroke"
+                              pointerEvents="none"
+                            />
+                            <rect
+                              x={x0 + len - 2.6 - 0.12}
+                              y={oz + (ow - 1.5) / 2}
+                              width={0.24}
+                              height={1.5}
+                              fill="#0891b2"
+                              stroke="#e0f2fe"
+                              strokeWidth={0.9}
+                              vectorEffect="non-scaling-stroke"
+                              pointerEvents="none"
+                            />
+                          </>
+                        ) : (
+                          <rect
+                            x={ox}
+                            y={oz}
+                            width={rx}
+                            height={rz}
+                            fill={opBase}
+                            stroke={opStatus === "confirmed" ? "#e0f2fe" : opSty.stroke}
+                            strokeWidth={opSty.width}
+                            strokeDasharray={opSty.dash}
+                            vectorEffect="non-scaling-stroke"
+                            onMouseEnter={(e) =>
+                              showTip(e, { code: op.opening_id, name: op.name, status: opStatus })
+                            }
+                            onMouseLeave={() => setHoverInfo(null)}
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* 3. 内部设施层 */}
+          <g>
+            {siteSpatial.objects.map((obj) => {
+              if (obj.kind === "camera_mount" && !showCams) return null;
+              const px = obj.pose.x_m;
+              const pz = obj.pose.z_m;
+              if (px === null || pz === null || px === undefined || pz === undefined) return null;
+
+              const isEst = obj.pose.status !== "confirmed";
+              const opacity = estOnly && !isEst ? 0.2 : 1.0;
+              const sty = statusStyle(obj.pose.status);
+              const isSel = selectedId === obj.object_id;
+              const yaw = obj.pose.yaw_deg || 0;
+              const objStatus: "confirmed" | "estimated" = obj.pose.status === "confirmed" ? "confirmed" : "estimated";
+
+              return (
+                <g
+                  key={obj.object_id}
+                  className="cursor-pointer"
+                  opacity={opacity}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelected({ kind: "object", item: obj });
+                  }}
+                >
+                  {obj.kind === "walkway" && (() => {
+                    const len = obj.length_m.value_m || 10;
+                    const netW = obj.width_m.value_m || 2;
+                    const asset = findAssetBySpatial(obj.object_id);
+                    const label =
+                      obj.object_id === "B3-WALKWAY-MAIN"
+                        ? `主干道 ${netW}m`
+                        : obj.object_id.includes("PAVING")
+                          ? `透水砖区 ${len}×${netW.toFixed(2)}m`
+                          : obj.object_id.includes("WEST")
+                            ? `西路 ${netW}m`
+                            : `东路 ${netW}m`;
+                    return (
+                      <g transform={`translate(${px}, ${pz}) rotate(${yaw})`}>
+                        <rect
+                          x={-len / 2}
+                          y={-netW / 2}
+                          width={len}
+                          height={netW}
+                          fill="rgba(217, 119, 6, 0.32)"
+                          stroke={isSel ? "#ffffff" : sty.stroke}
+                          strokeWidth={isSel ? 2.4 : sty.width}
+                          strokeDasharray={sty.dash}
+                          vectorEffect="non-scaling-stroke"
+                          onMouseEnter={(e) =>
+                            showTip(e, {
+                              code: asset?.asset_id || obj.object_id,
+                              name: asset?.name_zh || obj.name,
+                              status: objStatus,
+                              spatialId: obj.object_id,
+                            })
+                          }
+                          onMouseLeave={() => setHoverInfo(null)}
+                        />
+                        {showLabels && (
+                          <text
+                            x={obj.object_id === "B3-WALKWAY-MAIN" ? 6 : 0}
+                            y={0.3}
+                            fill="#fed7aa"
+                            fontSize={fontSizeFor(0.8)}
+                            textAnchor="middle"
+                            pointerEvents="none"
+                          >
+                            {label}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })()}
+
+                  {obj.kind === "hydro_raceway" && (() => {
+                    const cnt = obj.count || 1;
+                    const len = obj.length_m.value_m || 30;
+                    const wid = obj.width_m.value_m || 1.3;
+                    const gap = obj.aisle_gap_m?.value_m || 0.6;
+                    const totalSpan = cnt * wid + (cnt - 1) * gap;
+                    return (
+                      <g transform={`translate(${px}, ${pz}) rotate(${yaw})`}>
+                        {Array.from({ length: cnt }, (_, i) => {
+                          const ry = -totalSpan / 2 + i * (wid + gap);
+                          const asset = findAssetBySpatial(obj.object_id, { spatialIndex: i });
+                          return (
+                            <rect
+                              key={i}
+                              x={-len / 2}
+                              y={ry}
+                              width={len}
+                              height={wid}
+                              fill="rgba(14, 165, 233, 0.3)"
+                              stroke={isSel ? "#ffffff" : sty.stroke}
+                              strokeWidth={isSel ? 2.4 : sty.width}
+                              strokeDasharray={sty.dash}
+                              vectorEffect="non-scaling-stroke"
+                              onMouseEnter={(e) =>
+                                showTip(e, {
+                                  code: asset?.asset_id || obj.object_id,
+                                  name: asset?.name_zh || obj.name,
+                                  status: objStatus,
+                                  aliases: asset?.feishu_aliases,
+                                  spatialId: obj.object_id,
+                                })
+                              }
+                              onMouseLeave={() => setHoverInfo(null)}
+                            />
+                          );
+                        })}
+                        {showLabels && (
+                          <text
+                            x={0}
+                            y={0.3}
+                            fill="#bae6fd"
+                            fontSize={fontSizeFor(0.9)}
+                            fontWeight={600}
+                            textAnchor="middle"
+                            pointerEvents="none"
+                          >
+                            {`菜池×${cnt} (${len}×${wid}m${sty.tag})`}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })()}
+
+                  {obj.kind === "fish_tank_round" && (() => {
+                    const cnt = obj.count || 1;
+                    const d = obj.diameter_m.value_m || 3;
+                    const r = d / 2;
+                    const sp = obj.tank_spacing_m?.value_m ?? 0.6;
+                    const step = d + sp;
+                    const totalW = (cnt - 1) * step;
+                    const fb = obj.paired_filter_box;
+                    return (
+                      <g transform={`translate(${px}, ${pz}) rotate(${yaw})`}>
+                        {Array.from({ length: cnt }, (_, i) => {
+                          const cx = -totalW / 2 + i * step;
+                          const asset = findAssetBySpatial(obj.object_id, { spatialIndex: i });
+                          const fw = fb?.width_m.value_m || 1;
+                          const fl = fb?.length_m.value_m || 1;
+                          const fdx = fb?.offset_x_m ?? 0;
+                          const fdz = fb?.offset_z_m ?? r + 0.15 + fw / 2;
+                          const fyaw = fb?.yaw_deg ?? 0;
+                          return (
+                            <g key={i}>
+                              <circle
+                                cx={cx}
+                                cy={0}
+                                r={r}
+                                fill="rgba(16, 185, 129, 0.25)"
+                                stroke={isSel ? "#ffffff" : sty.stroke}
+                                strokeWidth={isSel ? 2.4 : sty.width}
+                                strokeDasharray={sty.dash}
+                                vectorEffect="non-scaling-stroke"
+                                onMouseEnter={(e) =>
+                                  showTip(e, {
+                                    code: asset?.asset_id || obj.object_id,
+                                    name: asset?.name_zh || obj.name,
+                                    status: objStatus,
+                                    aliases: asset?.feishu_aliases,
+                                    spatialId: obj.object_id,
+                                  })
+                                }
+                                onMouseLeave={() => setHoverInfo(null)}
+                              />
+                              {fb && (
+                                <rect
+                                  x={-fl / 2}
+                                  y={-fw / 2}
+                                  width={fl}
+                                  height={fw}
+                                  transform={`translate(${cx + fdx}, ${fdz}) rotate(${fyaw})`}
+                                  fill="#64748b"
+                                  stroke="#cbd5e1"
+                                  strokeWidth={0.8}
+                                  vectorEffect="non-scaling-stroke"
+                                  pointerEvents="none"
+                                />
+                              )}
+                            </g>
+                          );
+                        })}
+                        {showLabels && (
+                          <text
+                            x={0}
+                            y={0.3}
+                            fill="#a7f3d0"
+                            fontSize={fontSizeFor(0.85)}
+                            fontWeight={600}
+                            textAnchor="middle"
+                            pointerEvents="none"
+                          >
+                            {`${d}m鱼池×${cnt}${sty.tag}`}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })()}
+
+                  {(obj.kind === "cold_room" || obj.kind === "water_treatment" || obj.kind === "utility_zone") &&
+                    (obj.kind === "water_treatment" && obj.components?.length ? (
+                      <g>
+                        {obj.components.map((c) => {
+                          const cSty = statusStyle(c.status);
+                          const cAsset = findAssetBySpatial(obj.object_id, { componentId: c.id });
+                          const cStatus: "confirmed" | "estimated" =
+                            c.status === "confirmed" ? "confirmed" : "estimated";
+                          if (c.shape === "cylinder") {
+                            return (
+                              <circle
+                                key={c.id}
+                                cx={c.x_m}
+                                cy={c.z_m}
+                                r={(c.diameter_m || 1.2) / 2}
+                                fill="rgba(20, 184, 166, 0.35)"
+                                stroke={isSel ? "#ffffff" : cSty.stroke}
+                                strokeWidth={isSel ? 2.4 : cSty.width}
+                                strokeDasharray={cSty.dash}
+                                vectorEffect="non-scaling-stroke"
+                                onMouseEnter={(e) =>
+                                  showTip(e, {
+                                    code: cAsset?.asset_id || c.id,
+                                    name: cAsset?.name_zh || c.note || c.id,
+                                    status: cStatus,
+                                    spatialId: obj.object_id,
+                                  })
+                                }
+                                onMouseLeave={() => setHoverInfo(null)}
+                              />
+                            );
+                          }
+                          const bl = c.length_m || 1.0;
+                          const bw = c.width_m || 1.0;
+                          return (
+                            <rect
+                              key={c.id}
+                              x={c.x_m - bl / 2}
+                              y={c.z_m - bw / 2}
+                              width={bl}
+                              height={bw}
+                              fill="rgba(45, 212, 191, 0.25)"
+                              stroke={isSel ? "#ffffff" : cSty.stroke}
+                              strokeWidth={isSel ? 2.4 : cSty.width}
+                              strokeDasharray={cSty.dash}
+                              vectorEffect="non-scaling-stroke"
+                              onMouseEnter={(e) =>
+                                showTip(e, {
+                                  code: cAsset?.asset_id || c.id,
+                                  name: cAsset?.name_zh || c.note || c.id,
+                                  status: cStatus,
+                                  spatialId: obj.object_id,
+                                })
+                              }
+                              onMouseLeave={() => setHoverInfo(null)}
+                            />
+                          );
+                        })}
+                        {showLabels && (
+                          <text
+                            x={px}
+                            y={pz - 1.4}
+                            fill="#99f6e4"
+                            fontSize={fontSizeFor(0.78)}
+                            textAnchor="middle"
+                            pointerEvents="none"
+                          >
+                            生物塔×3 + 回流缸×2
+                          </text>
+                        )}
+                      </g>
+                    ) : (
+                      (() => {
+                        const len = obj.length_m.value_m || 5;
+                        const wid = obj.width_m.value_m || 4;
+                        const fill =
+                          obj.kind === "cold_room"
+                            ? "rgba(168, 85, 247, 0.28)"
+                            : obj.kind === "utility_zone"
+                              ? "rgba(148, 163, 184, 0.26)"
+                              : "rgba(20, 184, 166, 0.28)";
+                        const zAsset = findAssetBySpatial(obj.object_id);
+                        const txt =
+                          obj.kind === "cold_room"
+                            ? `冷库 ${len}×${wid}m`
+                            : obj.kind === "utility_zone"
+                              ? `${obj.object_id.includes("BLOWER-ROOM") ? "罗茨风机房" : "仓库/风机台"} ${len}×${wid}m`
+                              : `${obj.object_id.includes("CONDITIONING") ? "大型调理池" : obj.object_id.includes("HYDRO-SUMP") ? "菜池回流缸" : "水处理区"} ${len}×${wid}m`;
+                        return (
+                          <g transform={`translate(${px}, ${pz}) rotate(${yaw})`}>
+                            <rect
+                              x={-len / 2}
+                              y={-wid / 2}
+                              width={len}
+                              height={wid}
+                              fill={fill}
+                              stroke={isSel ? "#ffffff" : sty.stroke}
+                              strokeWidth={isSel ? 2.4 : sty.width}
+                              strokeDasharray={sty.dash}
+                              vectorEffect="non-scaling-stroke"
+                              onMouseEnter={(e) =>
+                                showTip(e, {
+                                  code: zAsset?.asset_id || obj.object_id,
+                                  name: zAsset?.name_zh || obj.name,
+                                  status: objStatus,
+                                  spatialId: obj.object_id,
+                                })
+                              }
+                              onMouseLeave={() => setHoverInfo(null)}
+                            />
+                            {showLabels && (
+                              <text
+                                x={0}
+                                y={obj.object_id === "B3-UTIL-WAREHOUSE-BLOWER" ? 2.4 : 0.3}
+                                fill="#f8fafc"
+                                fontSize={fontSizeFor(0.78)}
+                                textAnchor="middle"
+                                pointerEvents="none"
+                              >
+                                {`${txt}${sty.tag}`}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      })()
+                    ))}
+
+                  {obj.kind === "cabinet" && (() => {
+                    const w = obj.width_m.value_m || 1.2;
+                    const d = obj.depth_m.value_m || 0.6;
+                    const cabAsset = findAssetBySpatial(obj.object_id);
+                    return (
+                      <g transform={`translate(${px}, ${pz}) rotate(${yaw})`}>
+                        <rect
+                          x={-w / 2}
+                          y={-d / 2}
+                          width={w}
+                          height={d}
+                          fill="#ec4899"
+                          stroke={isSel ? "#ffffff" : "#f472b6"}
+                          strokeWidth={1.2}
+                          vectorEffect="non-scaling-stroke"
+                          onMouseEnter={(e) =>
+                            showTip(e, {
+                              code: cabAsset?.asset_id || obj.object_id,
+                              name: cabAsset?.name_zh || obj.name,
+                              status: objStatus,
+                              panelId: cabAsset?.panel_id || obj.panel_id,
+                              spatialId: obj.object_id,
+                            })
+                          }
+                          onMouseLeave={() => setHoverInfo(null)}
+                        />
+                        {showLabels && (
+                          <text
+                            x={-1.0}
+                            y={0.25}
+                            fill="#fbcfe8"
+                            fontSize={fontSizeFor(0.72)}
+                            textAnchor="end"
+                            pointerEvents="none"
+                          >
+                            {obj.panel_id || "控制柜"}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })()}
+
+                  {obj.kind === "camera_mount" && (() => {
+                    const rad = (yaw * Math.PI) / 180;
+                    const dirX = Math.sin(rad);
+                    const dirZ = Math.cos(rad);
+                    const fovLen = 9.0;
+                    const fovDeg = obj.fov_deg || 70;
+                    const halfAngle = (fovDeg * Math.PI) / 360;
+                    const a1 = rad - halfAngle;
+                    const a2 = rad + halfAngle;
+                    const p1x = px + fovLen * Math.sin(a1);
+                    const p1z = pz + fovLen * Math.cos(a1);
+                    const p2x = px + fovLen * Math.sin(a2);
+                    const p2z = pz + fovLen * Math.cos(a2);
+                    const largeArc = fovDeg > 180 ? 1 : 0;
+                    const camAsset = findAssetBySpatial(obj.object_id);
+                    return (
+                      <g>
+                        <path
+                          d={`M ${px} ${pz} L ${p1x} ${p1z} A ${fovLen} ${fovLen} 0 ${largeArc} 0 ${p2x} ${p2z} Z`}
+                          fill={`url(#cam-grad-${obj.cam_id})`}
+                          pointerEvents="none"
+                        />
+                        <line
+                          x1={px}
+                          y1={pz}
+                          x2={p1x}
+                          y2={p1z}
+                          stroke="rgba(250, 204, 21, 0.35)"
+                          strokeWidth={0.8}
+                          vectorEffect="non-scaling-stroke"
+                          pointerEvents="none"
+                        />
+                        <line
+                          x1={px}
+                          y1={pz}
+                          x2={p2x}
+                          y2={p2z}
+                          stroke="rgba(250, 204, 21, 0.35)"
+                          strokeWidth={0.8}
+                          vectorEffect="non-scaling-stroke"
+                          pointerEvents="none"
+                        />
+                        <circle
+                          cx={px}
+                          cy={pz}
+                          r={0.35}
+                          fill="transparent"
+                          onMouseEnter={(e) =>
+                            showTip(e, {
+                              code: camAsset?.asset_id || obj.cam_id,
+                              name: camAsset?.name_zh || obj.name,
+                              status: objStatus,
+                              d1CamId: camAsset?.d1_cam_id || obj.cam_id,
+                            })
+                          }
+                          onMouseLeave={() => setHoverInfo(null)}
+                        />
+                        <circle
+                          cx={px}
+                          cy={pz}
+                          r={0.08}
+                          fill="rgba(250, 204, 21, 0.15)"
+                          stroke={isSel ? "#ffffff" : "#facc15"}
+                          strokeWidth={1.4}
+                          vectorEffect="non-scaling-stroke"
+                          pointerEvents="none"
+                        />
+                        {showLabels && (
+                          <text
+                            x={px + dirX * 1.2}
+                            y={pz + dirZ * 1.2}
+                            fill="#ffffff"
+                            fontSize={fontSizeFor(0.62)}
+                            textAnchor="middle"
+                            pointerEvents="none"
+                          >
+                            {obj.cam_id.replace(/^B\d+-CAM-/, "")}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })()}
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+
+        {/* 左下角实时坐标 */}
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 font-mono text-[11px] text-slate-300">
+          X: {mouseCoords.x.toFixed(2)}m, Z: {mouseCoords.z.toFixed(2)}m
+        </div>
+
+        {/* 悬停浮窗 */}
+        {hoverInfo && (
+          <div
+            className="pointer-events-none fixed z-50 min-w-[200px] max-w-[320px] rounded-lg border border-sky-500/60 bg-slate-950/95 px-3 py-2 text-xs shadow-xl"
+            style={{
+              left: Math.min(window.innerWidth - 330, hoverInfo.x + 14),
+              top: Math.min(window.innerHeight - 90, hoverInfo.y + 14),
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[13px] font-bold text-sky-400">{hoverInfo.code}</span>
+              {hoverInfo.status && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    hoverInfo.status === "confirmed"
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : "bg-amber-500/20 text-amber-300"
+                  }`}
+                >
+                  {hoverInfo.status === "confirmed" ? "已实测" : "待确定"}
+                </span>
+              )}
+            </div>
+            {hoverInfo.name && <div className="mt-0.5 text-slate-200">{hoverInfo.name}</div>}
+            {hoverInfo.aliases && hoverInfo.aliases.length > 0 && (
+              <div className="mt-1 text-[11px] text-slate-400">
+                飞书别名: {hoverInfo.aliases.join(", ")}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 右侧图层与详情面板 */}
+      <aside className="flex w-full shrink-0 flex-col border-t border-border bg-card lg:w-80 lg:border-l lg:border-t-0">
+        <div className="border-b border-border p-3">
+          <div className="mb-2 text-xs font-semibold text-sky-400">图层控制</div>
+          <div className="grid grid-cols-2 gap-1.5 text-xs">
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
+              1m/5m 网格
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showCols} onChange={(e) => setShowCols(e.target.checked)} />
+              立柱网点阵
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} />
+              尺寸与标注
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={showCams} onChange={(e) => setShowCams(e.target.checked)} />
+              摄像头视场
+            </label>
+            <label className="col-span-2 flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={estOnly} onChange={(e) => setEstOnly(e.target.checked)} />
+              仅高亮待确定项
+            </label>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 text-xs">
+          {selected ? (
+            <div className="space-y-3">
+              <div>
+                <div className="font-mono text-sm font-bold text-primary">
+                  {selectedAsset?.asset_id ||
+                    (selected.kind === "building" ? selected.item.building_id : selected.item.object_id)}
+                </div>
+                <div className="mt-0.5 text-sm font-medium">{selected.item.name}</div>
+              </div>
+
+              {selected.kind === "object" && (
+                <div className="space-y-1.5 rounded-lg border border-border bg-background/60 p-2.5">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">坐标 (X, Z)</span>
+                    <span className="font-mono">
+                      {selected.item.pose.x_m}m, {selected.item.pose.z_m}m
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">状态</span>
+                    <span>{selected.item.pose.status === "confirmed" ? "已实测" : "待确定"}</span>
+                  </div>
+                  {selected.item.pose.note && (
+                    <p className="border-t border-border pt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                      {selected.item.pose.note}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {selectedAsset && (
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(`/a/${selectedAsset.asset_id}`)}
+                    className="flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    打开资产详情与二维码 ({selectedAsset.asset_id})
+                  </button>
+                  {selectedAsset.panel_id && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/cabinets/${selectedAsset.panel_id}`)}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-2 text-xs font-medium text-secondary-foreground hover:bg-secondary/80"
+                    >
+                      查看控制柜内部接线图 ({selectedAsset.panel_id})
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="text-muted-foreground">
+              悬停图纸任意元素即可查看标准编码；点击任意设施可在此查看详情并跳转至资产页或控制柜接线图。
+            </div>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

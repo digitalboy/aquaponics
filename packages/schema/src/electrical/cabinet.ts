@@ -117,6 +117,8 @@ export const PanelAssemblySchema = z
   .object({
     schema_version: z.literal('3.0.0'),
     panel_id: z.string().min(1), // 如 "AP-CTRL", "AP-EDGE-01"
+    asset_id: z.string().optional(), // 对应全局 SSOT 标准资产编码，如 "B3-AP-CTRL"
+    site_id: z.string().optional(),  // 如 "guangming-01"
     name: z.string().min(1),
     function_aspect: z.string().min(1), // 如 "=CENTRAL_CTRL", "=WATER_QUALITY"
     physical_location: z.string().min(1),
