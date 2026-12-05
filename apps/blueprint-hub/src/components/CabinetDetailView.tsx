@@ -1,5 +1,88 @@
-import { ArrowLeft, Cable, Cpu, Printer, ShieldAlert } from "lucide-react";
+import { ArrowLeft, BatteryCharging, Cable, Cpu, Network, Plug, Printer, ShieldAlert, ToggleRight, Zap } from "lucide-react";
 import { findAssetById, panelsById, type PanelAssembly } from "../lib/ssot";
+
+type CabinetComponentItem = PanelAssembly["din_rails"][number]["items"][number];
+
+function getComponentTheme(item: CabinetComponentItem) {
+  if (item.iec_class === "F" || item.iec_class === "Q") {
+    return {
+      cardClass: "border-amber-500/45 bg-amber-500/10",
+      badgeClass: "bg-amber-500/20 text-amber-300",
+      codeClass: "text-amber-300",
+      label: `${item.iec_class} · 保护/开关`,
+      Icon: Zap,
+    };
+  }
+  if (item.iec_class === "K") {
+    return {
+      cardClass: "border-purple-500/45 bg-purple-500/10",
+      badgeClass: "bg-purple-500/20 text-purple-300",
+      codeClass: "text-purple-300",
+      label: "K · 继电器",
+      Icon: ToggleRight,
+    };
+  }
+  if (item.iec_class === "X") {
+    return {
+      cardClass: "border-teal-500/40 bg-teal-500/10",
+      badgeClass: "bg-teal-500/20 text-teal-300",
+      codeClass: "text-teal-300",
+      label: "X · 端子/插座",
+      Icon: Plug,
+    };
+  }
+  if (item.function_aspect === "=POWER") {
+    return {
+      cardClass: "border-emerald-500/45 bg-emerald-500/10",
+      badgeClass: "bg-emerald-500/20 text-emerald-300",
+      codeClass: "text-emerald-300",
+      label: "A · 电源",
+      Icon: BatteryCharging,
+    };
+  }
+  if (item.function_aspect?.includes("NET") || item.function_aspect?.includes("WAN") || item.function_aspect?.includes("4G")) {
+    return {
+      cardClass: "border-cyan-500/45 bg-cyan-500/10",
+      badgeClass: "bg-cyan-500/20 text-cyan-300",
+      codeClass: "text-cyan-300",
+      label: "A · 网络/通信",
+      Icon: Network,
+    };
+  }
+  return {
+    cardClass: "border-sky-500/45 bg-sky-500/10",
+    badgeClass: "bg-sky-500/20 text-sky-300",
+    codeClass: "text-sky-300",
+    label: `${item.iec_class} · 控制/主机`,
+    Icon: Cpu,
+  };
+}
+
+function ComponentCard({ item, showWidth = false }: { item: CabinetComponentItem; showWidth?: boolean }) {
+  const { cardClass, badgeClass, codeClass, label, Icon } = getComponentTheme(item);
+  return (
+    <div className={`rounded-md border p-2.5 text-xs ${cardClass}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className={`flex items-center gap-1.5 font-mono font-bold ${codeClass}`}>
+          <Icon className="h-3.5 w-3.5 shrink-0" />
+          {item.component_ref}
+        </span>
+        <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${badgeClass}`}>
+          {label}
+        </span>
+      </div>
+      <div className="mt-1 font-medium text-foreground">{item.name}</div>
+      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+        {item.model} · {showWidth ? `${item.width_mm}mm` : item.supply_type}
+      </div>
+      {item.install_notes && item.install_notes.length > 0 && (
+        <div className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+          {item.install_notes[0]}
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface CabinetDetailViewProps {
   panelId: string;
@@ -130,26 +213,7 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {zone.items.map((item) => (
-                      <div
-                        key={item.component_ref}
-                        className="rounded-md border border-border bg-card p-2 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-sky-400">{item.component_ref}</span>
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px]">
-                            {item.iec_class}
-                          </span>
-                        </div>
-                        <div className="mt-1 font-medium">{item.name}</div>
-                        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                          {item.model} · {item.supply_type}
-                        </div>
-                        {item.install_notes && item.install_notes.length > 0 && (
-                          <div className="mt-1 text-[11px] text-muted-foreground">
-                            {item.install_notes[0]}
-                          </div>
-                        )}
-                      </div>
+                      <ComponentCard key={item.component_ref} item={item} />
                     ))}
                   </div>
                 </div>
@@ -161,7 +225,17 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
 
       {/* DIN 导轨元件布局（支持同高度侧壁贴装区左右并排） */}
       <div className="rounded-xl border border-border bg-card p-4">
-        <h2 className="mb-3 text-sm font-semibold">DIN 导轨元件布局与同层侧壁贴装（IEC 81346 参照代号）</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">DIN 导轨元件布局与同层侧壁贴装（IEC 81346 参照代号）</h2>
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-300">F 保护/开关</span>
+            <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-purple-300">K 继电器</span>
+            <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-sky-300">A 控制/主机</span>
+            <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-cyan-300">A 网络/通信</span>
+            <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300">A 电源</span>
+            <span className="rounded bg-teal-500/20 px-1.5 py-0.5 text-teal-300">X 端子/插座</span>
+          </div>
+        </div>
         <div className="space-y-4">
           {panel.din_rails.map((rail) => {
             const usedMm = rail.items.reduce(
@@ -191,26 +265,7 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
                   </div>
                   <div className="space-y-2">
                     {zone.items.map((item) => (
-                      <div
-                        key={item.component_ref}
-                        className="rounded-md border border-border bg-card p-2 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-sky-400">{item.component_ref}</span>
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px]">
-                            {item.supply_type}
-                          </span>
-                        </div>
-                        <div className="mt-1 font-medium">{item.name}</div>
-                        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                          {item.model}
-                        </div>
-                        {item.install_notes && item.install_notes.length > 0 && (
-                          <div className="mt-1 text-[11px] text-muted-foreground">
-                            {item.install_notes[0]}
-                          </div>
-                        )}
-                      </div>
+                      <ComponentCard key={item.component_ref} item={item} />
                     ))}
                   </div>
                 </div>
@@ -231,26 +286,7 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {rail.items.map((item) => (
-                      <div
-                        key={item.component_ref}
-                        className="rounded-md border border-border bg-card p-2 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-sky-400">{item.component_ref}</span>
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px]">
-                            {item.iec_class}
-                          </span>
-                        </div>
-                        <div className="mt-1 font-medium">{item.name}</div>
-                        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                          {item.model} · {item.width_mm}mm
-                        </div>
-                        {item.install_notes && item.install_notes.length > 0 && (
-                          <div className="mt-1 text-[11px] text-muted-foreground">
-                            {item.install_notes[0]}
-                          </div>
-                        )}
-                      </div>
+                      <ComponentCard key={item.component_ref} item={item} showWidth />
                     ))}
                   </div>
                 </div>
