@@ -169,11 +169,12 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
               0,
             );
             const pct = Math.min(100, Math.round((usedMm / rail.usable_width_mm) * 100));
+            const isRightSide = (s?: string) => s === "right" || s === "right_west" || s === "right_east";
             const leftSideZones = panel.non_rail_zones.filter(
-              (z) => z.adjacent_rail_id === rail.rail_id && z.wall_side !== "right_east",
+              (z) => z.adjacent_rail_id === rail.rail_id && !isRightSide(z.wall_side),
             );
             const rightSideZones = panel.non_rail_zones.filter(
-              (z) => z.adjacent_rail_id === rail.rail_id && z.wall_side === "right_east",
+              (z) => z.adjacent_rail_id === rail.rail_id && isRightSide(z.wall_side),
             );
 
             const renderSideZone = (zone: (typeof panel.non_rail_zones)[number]) => (
@@ -185,7 +186,7 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
                   <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-mono font-bold text-sky-400">{zone.zone_id}</span>
                     <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
-                      内壁贴装 · 非导轨
+                      {isRightSide(zone.wall_side) ? "右侧(西)内壁 · 非导轨" : "左侧内壁 · 非导轨"}
                     </span>
                   </div>
                   <div className="space-y-2">

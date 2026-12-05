@@ -108,8 +108,8 @@
       "zone_id": "WALL-WEST-LOWER",
       "mount_type": "plate_screw",
       "adjacent_rail_id": "R4",
-      "wall_side": "left_west",
-      "location_label": "最下层西侧内壁贴装区 (与 R4 导轨同高，未挂导轨)",
+      "wall_side": "right_west",
+      "location_label": "最下层右侧(西侧)内壁贴装区 (正对柜门右手边，与 R4 导轨同高)",
       "area_dimensions_mm": { "width": 160, "height": 220, "depth": 50 },
       "items": [
         {
@@ -135,7 +135,7 @@
   "din_rails": [
     {
       "rail_id": "R-TOP",
-      "location_label": "最上层隔板与顶板之间西侧短导轨 (3 位五孔插座)",
+      "location_label": "最上层隔板与顶板之间右侧(西侧)短导轨 (3 位五孔插座)",
       "usable_width_mm": 200,
       "items": [
         {

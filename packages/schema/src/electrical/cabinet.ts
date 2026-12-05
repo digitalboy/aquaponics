@@ -82,7 +82,7 @@ export const NonRailZoneSchema = z.object({
   location_label: z.string().min(1),
   /** 若与某根 DIN 导轨同一水平高度并排（如控制柜内壁侧装），指定关联的 rail_id */
   adjacent_rail_id: z.string().optional(),
-  wall_side: z.enum(['left_west', 'right_east']).optional(),
+  wall_side: z.enum(['left', 'right', 'left_west', 'right_east', 'left_east', 'right_west']).optional(),
   area_dimensions_mm: DimensionsMmSchema.optional(),
   items: z.array(MountedComponentSchema),
 });
