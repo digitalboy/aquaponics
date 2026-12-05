@@ -229,6 +229,7 @@ flowchart LR
 
 ## 🔗 相关设计与规范链接
 
+* **工程硬件智能采购澄清与边缘询价规范**：👉 [01_智能采购需求澄清与边缘淘宝询价系统规范.md](./01_智能采购需求澄清与边缘淘宝询价系统规范.md)
 * **品牌溯源、客户运营与舆情感知子系统**：👉 [06_brand_traceability_crm/README.md](../06_brand_traceability_crm/README.md)
 * **品质控制与出厂 e-COA 查验**：👉 [07_quality_assurance_lab/README.md](../07_quality_assurance_lab/README.md)
 * **水产养殖与 AI 估重模型**：👉 [01_aquaculture/README.md](../01_aquaculture/README.md)
