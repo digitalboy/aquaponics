@@ -34,8 +34,8 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="no-print border-b border-border bg-card/80 px-4 py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+      <header className="no-print border-b border-border bg-card/80 px-4 py-2.5 backdrop-blur">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => navigate("/")}
@@ -102,7 +102,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-5">
+      <main className={`w-full ${isPlan2D ? "px-2 py-2" : "px-4 py-4"}`}>
         {isAssetRoute ? (
           <AssetLandingPage assetId={assetId} auth={auth} onNavigate={navigate} />
         ) : !auth.isAuthenticated ? (

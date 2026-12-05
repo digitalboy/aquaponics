@@ -154,7 +154,7 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
   }, [selected]);
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden rounded-xl border border-border bg-card lg:flex-row">
+    <div className="flex h-[calc(100vh-4.75rem)] min-h-[540px] flex-col overflow-hidden rounded-xl border border-border bg-card lg:flex-row">
       {/* 左侧画布区 */}
       <div className="relative flex-1 overflow-hidden bg-[#0b1120]">
         {/* 顶部浮动工具栏 */}
@@ -1036,7 +1036,7 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
       </div>
 
       {/* 右侧图层与详情面板 */}
-      <aside className="flex w-full shrink-0 flex-col border-t border-border bg-card lg:w-80 lg:border-l lg:border-t-0">
+      <aside className="flex w-full shrink-0 flex-col border-t border-border bg-card lg:w-72 lg:border-l lg:border-t-0">
         <div className="border-b border-border p-3">
           <div className="mb-2 text-xs font-semibold text-sky-400">图层控制</div>
           <div className="grid grid-cols-2 gap-1.5 text-xs">
