@@ -71,8 +71,7 @@ docs/
     │
     ├── 07_quality_assurance_lab/                      # 🔬 07. 品质控制与实验室子系统
     │   ├── README.md                                  # IQC/IPQC/OQC三道防线、仪器台账与 e-COA 防伪存证
-    │   ├── 01_全球主要国家与地区农业食品安全标准比对规范.md # 🌍 欧盟EU/日本肯定列表/中国GB/美国FDA/德瑞私标全景对比与工厂内控SOP
-    │   └── 2026-09_早期驻厂检验室投资测算底稿.md # 📜 早期规划底稿（现行采购金额以 02_procurement_and_boms SSOT 为准）
+    │   └── 01_全球主要国家与地区农业食品安全标准比对规范.md # 🌍 欧盟EU/日本肯定列表/中国GB/美国FDA/德瑞私标全景对比与工厂内控SOP
     │
 │   ├── 08_agronomy_knowledge_rnd/                     # 🧑‍🔬 08. 农艺机理与学术知识支持子系统
 │   │   ├── README.md                                  # Crop Ontology本体、FvCB光合模型、12座试验舱配方R&D与GraphRAG
@@ -119,8 +118,9 @@ docs/
 * 查阅 [06_温室立柱微气候边缘控制箱与立体气象感知工程规范.md](./02_requirements_and_plans/03_engineering_specs/06_温室立柱微气候边缘控制箱与立体气象感知工程规范.md) 掌握大棚 8 米立柱微气候感知箱、3层温湿度逆温层解析、冠层红外 CO2 监测与环流风机动力解耦规范。
 * 查阅 [07_温室大棚移动视觉巡检与蔬菜生长溯源系统设计方案_无人机与悬挂轨道.md](./02_requirements_and_plans/03_engineering_specs/07_温室大棚移动视觉巡检与蔬菜生长溯源系统设计方案_无人机与悬挂轨道.md) 掌握水培长跑道垂直自上向下正射成像技术、室内非GPS定位导航、防下洗气流伤苗掀板试验、无人机回巢充电与棚顶悬挂轨道滑车双路线对比及 ExG 生长溯源流水线。
 * 查阅 [08_中央PLC智能主控制柜盘内接线表与导线选型施工手册.md](./02_requirements_and_plans/03_engineering_specs/08_中央PLC智能主控制柜盘内接线表与导线选型施工手册.md) 掌握中央控制柜内部 BVR 导线规格分色、VE/TE 管状冷压端头压接、From-To 点对点接线字典与一期纯感知模式下的无源悬空实操规范。
-* 查阅 [09_全厂视频监控PoE网络布线与交换机端口线号施工规范.md](./02_requirements_and_plans/03_engineering_specs/09_全厂视频监控PoE网络布线与交换机端口线号施工规范.md) 掌握主柜 24 口全千兆 PoE+ 交换机（`GPS424 V3`）物理端口固化映射、三段式线号体系 (`NET-CAM01-P01`)、两端对称覆膜防水打标、Cat5e STP 制作与大棚高空防倒灌 U 型滴水弯工艺 (SSOT)。
-* 查阅 [10_正门PoE电磁门禁控制接线与云边联动技术规范.md](./02_requirements_and_plans/03_engineering_specs/10_正门PoE电磁门禁控制接线与云边联动技术规范.md) 掌握正门 25m PoE 供电分离、NC 物理出门按钮兜底与人脸联动架构。
+* 查阅 [09_全厂视频监控PoE网络布线与交换机端口线号施工规范.md](./02_requirements_and_plans/03_engineering_specs/09_全厂视频监控PoE网络布线与交换机端口线号施工规范.md) 掌握主柜 24 口全千兆 PoE+ 交换机（`GPS424 V3`）物理端口固化映射、三段式线号体系 (`NET-CAM01-P24`)、两端对称覆膜防水打标、Cat5e STP 制作与大棚高空防倒灌 U 型滴水弯工艺 (SSOT)。
+* 查阅 [10_正门PoE电磁门禁控制接线与云边联动技术规范.md](./02_requirements_and_plans/03_engineering_specs/10_正门PoE电磁门禁控制接线与云边联动技术规范.md) 掌握正门 25m PoE (`Port 18`) 供电分离、NC 物理出门按钮兜底与人脸联动架构。
+* 查阅 [11_边缘控制箱盘内接线表与传感器傻瓜化接线施工手册.md](./02_requirements_and_plans/03_engineering_specs/11_边缘控制箱盘内接线表与传感器傻瓜化接线施工手册.md) 掌握 3 台边缘控制箱（`AP-EDGE-01/02/03`）BVR 线色线径、底板 10 孔分工、`PS2403BG`+`ZLAN6808-3`（`485-4G` 口）点对点接线表与单端屏蔽防地环路工艺。
 * **【全厂 SOP 总入口】** 查阅 [04_operations_and_sops/README.md](./02_requirements_and_plans/04_operations_and_sops/README.md) 统览一线实操、边缘运维与各车间工位标准。
 * **【一线实操红宝书】** 查阅 [01_初级农艺师现场作业技能清单与实操SOP.md](./02_requirements_and_plans/04_operations_and_sops/01_初级农艺师现场作业技能清单与实操SOP.md) 掌握面向初中文化一线员工的大白话实操规范（打扫卫生/影子板防丢/海绵育苗定植/慢撒喂鱼看浮头及20项通关考核打勾清单）。
 * **【边缘工控机远程运维】** 查阅 [02_倍控N100工控机远程SSH与Cloudflare隧道运维SOP.md](./02_requirements_and_plans/04_operations_and_sops/02_倍控N100工控机远程SSH与Cloudflare隧道运维SOP.md) 掌握 `ssh n100` / `ssh n100-lan` 双通道接入、隧道保活与排障避坑备注。
@@ -137,6 +137,7 @@ docs/
 * **【水动力即代码 (HWaC)】** 查阅 [09_水动力拓扑与水循环数据契约规范_Hydraulic_Topology_Schema.md](./03_system_architecture/09_水动力拓扑与水循环数据契约规范_Hydraulic_Topology_Schema.md) 掌握多源补水脱毒预处理、17池RAS水循环模型、Zod流量守恒断言、车间独立实例库与 P&ID 自动渲染机制。
 * **【实物资产与 5S 定置中台】** 查阅 [10_全厂实物资产台账与5S定置管理数据契约规范_Asset_and_5S_Ledger_Schema.md](./03_system_architecture/10_全厂实物资产台账与5S定置管理数据契约规范_Asset_and_5S_Ledger_Schema.md) 掌握五层实物资产分治、5S影子板形迹管理、三色生物安全防线、飞书多维表格五大分表 Schema 字典与自动化预警工作流。
 * **【设施拓扑与多作物排产】** 查阅 [11_设施物理拓扑与多作物排产数据契约规范_Facility_and_Agronomy_Schema.md](./03_system_architecture/11_设施物理拓扑与多作物排产数据契约规范_Facility_and_Agronomy_Schema.md) 掌握大棚物理拓扑、多作物主数据与动态排产调度契约。
+* **【飞书通知中台契约】** 查阅 [12_全厂飞书通知中台与交互卡片数据契约规范_Feishu_Notification_Contract.md](./03_system_architecture/12_全厂飞书通知中台与交互卡片数据契约规范_Feishu_Notification_Contract.md) 掌握全厂飞书交互卡片、告警分级与通知路由契约。
 
 ### 4. 九大自治子系统详细设计 (Subsystems Detailed Design)
 * **🐟 01. 水产养殖子系统**：[04_subsystems/01_aquaculture/README.md](./04_subsystems/01_aquaculture/README.md)（荧光 DO 监测、PLC 0.1s 硬件保命、AI 抢食投喂）

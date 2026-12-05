@@ -46,22 +46,22 @@ graph TD
 
 | 分卷编号 | 文档链接与标题 | 原书对应页码 | 核心内容概览 |
 | :---: | :--- | :---: | :--- |
-| **00** | [**00_front_matter.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/00_front_matter.md)<br>前言、缩写词与全书总目录 | 原书 i–xx 页<br>(PDF 1–22) | 编写背景、准备说明、前言摘要、致谢、专用缩写词与物理符号对照字典、全书总目录。 |
-| **01** | [**01_ch01_introduction.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/01_ch01_introduction.md)<br>第 1 章 鱼菜共生导论 | 原书 1–10 页<br>(PDF 23–32) | 水资源危机背景、鱼菜共生历史渊源、四大应用光谱（自给自足/半商业/教育/高科技）及优劣势分析。 |
-| **02** | [**02_ch02_understanding_aquaponics.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/02_ch02_understanding_aquaponics.md)<br>第 2 章 认知鱼菜共生与氮循环 | 原书 11–20 页<br>(PDF 33–42) | 鱼菜共生基本定义、氮素生物地球化学循环全解析、异养矿化作用、黄金投饵比率（Feed Rate Ratio）计算模型。 |
-| **03** | [**03_ch03_water_quality.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/03_ch03_water_quality.md)<br>第 3 章 水质管理五大参数与调控实操 | 原书 21–34 页<br>(PDF 43–56) | 溶氧（DO）、酸碱度（pH）、水温、总氮（TAN/亚硝/硝酸）、碱度（KH）动态博弈、水质测试盒使用与调水急救。 |
-| **04** | [**04_ch04_system_design.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/04_ch04_system_design.md)<br>第 4 章 系统组件设计与选型对比 | 原书 35–74 页<br>(PDF 57–96) | 鱼缸、过滤装置（旋流器/生物桶）、水泵气泵选型、介质床（潮汐虹吸）、NFT（水培管）与 DWC（深水浮筏）全维度工程对比。 |
-| **05** | [**05_ch05_bacteria.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/05_ch05_bacteria.md)<br>第 5 章 细菌群落、生化过滤与无鱼养水 | 原书 75–82 页<br>(PDF 97–104) | 氨氧化菌（AOB）与亚硝酸盐氧化菌（NOB）生态生理学、无鱼加氨开缸（Fishless Cycling）实操曲线与硝化崩溃排障。 |
-| **06** | [**06_ch06_plants.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/06_ch06_plants.md)<br>第 6 章 植物生理、缺素诊断与病虫害综合防治 | 原书 83–102 页<br>(PDF 105–124) | 宏量微量矿质元素吸收、缺铁/钾/钙/镁表型特征与安全补肥法、病虫害综合绿色治理（IPPM）与安全生物农药。 |
-| **07** | [**07_ch07_fish.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/07_ch07_fish.md)<br>第 7 章 鱼类解剖生理、饲料管理与适养鱼种 | 原书 103–122 页<br>(PDF 125–144) | 鱼类解剖结构、饵料系数（FCR）计算、罗非鱼/鲤鱼/鲶鱼/虹鳟/加州鲈六大鱼种养殖特性、鱼病诊断与粗盐药浴。 |
-| **08** | [**08_ch08_management.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/08_ch08_management.md)<br>第 8 章 系统日常运维日历与排障矩阵 | 原书 123–140 页<br>(PDF 145–162) | 每日/每周/每月标准化运维检查清单、阶梯式采收与放苗模型、全场景故障排查矩阵、鱼菜共生十大管理戒律。 |
-| **09** | [**09_ch09_additional_topics.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/09_ch09_additional_topics.md)<br>第 9 章 增效主题、毛细床与全球示范案例 | 原书 141–156 页<br>(PDF 163–178) | 自制堆肥茶与蚯蚓水、浮萍/黑水虻替代饲料、毛细芯吸床（Wicking Bed）种植根茎瓜果、全球干旱/寒带应用范例。 |
-| **10** | [**10_glossary_references.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/10_glossary_references.md)<br>延伸阅读书目与英汉双语术语词典 | 原书 157–166 页<br>(PDF 179–188) | 权威学术参考文献索引、70+ 个水产养殖、水培化学、环境微生物学核心术语中英双语权威诠释。 |
-| **11** | [**11_appendix_1_vegetables.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/11_appendix_1_vegetables.md)<br>附录 1：12 种常见蔬菜农艺生产指南 | 原书 169–182 页<br>(PDF 189–204) | 涵盖生菜、罗勒、番茄、黄瓜、茄子、辣椒、草莓、豆类等 12 种常见作物生长温区、pH要求、定植密度与种植秘诀。 |
-| **12** | [**12_appendix_2_3_pest_disease.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/12_appendix_2_3_pest_disease.md)<br>附录 2 & 3：动植物病虫害综合防治手册 | 原书 183–190 页<br>(PDF 205–212) | 植物伴生种植互利矩阵、自制植物杀虫浸出液（印楝/辣椒/大蒜/烟丝/小苏打/钾皂）、鱼类常见寄生虫与水霉病治疗。 |
-| **13** | [**13_appendix_4_7_engineering_economics.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/13_appendix_4_7_engineering_economics.md)<br>附录 4~7：填料计算/自制饲料/财务分析 | 原书 191–208 页<br>(PDF 213–230) | 氨氮转化与生化填料体积精确计算法、自制廉价混合饲料配方表、系统建厂自检清单、19 个月商业回本全财务模型。 |
-| **14** | [**14_appendix_8_construction.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/14_appendix_8_construction.md)<br>附录 8：小型系统手把手工程搭建指南 | 原书 209–248 页<br>(PDF 231–270) | 详尽的标准 IBC 吨桶切割尺寸、下料配件总表、工具清单、钟罩虹吸组装、介质床/NFT/DWC 步进式施工图解与排障。 |
-| **15** | [**15_quick_reference.md**](file:///c:/DavidCode/aquaponics/docs/06_fao_manual_589/15_quick_reference.md)<br>全书速查参考折页与现场操作备忘卡 | 原书 249–266 页<br>(PDF 271–288) | 农场墙报速查卡、水质急救控制阈值、缺素图解、阶梯式采收排期表、投饵计算尺、十大成功戒律、SOP 日常巡检表模板。 |
+| **00** | [**00_front_matter.md**](./00_front_matter.md)<br>前言、缩写词与全书总目录 | 原书 i–xx 页<br>(PDF 1–22) | 编写背景、准备说明、前言摘要、致谢、专用缩写词与物理符号对照字典、全书总目录。 |
+| **01** | [**01_ch01_introduction.md**](./01_ch01_introduction.md)<br>第 1 章 鱼菜共生导论 | 原书 1–10 页<br>(PDF 23–32) | 水资源危机背景、鱼菜共生历史渊源、四大应用光谱（自给自足/半商业/教育/高科技）及优劣势分析。 |
+| **02** | [**02_ch02_understanding_aquaponics.md**](./02_ch02_understanding_aquaponics.md)<br>第 2 章 认知鱼菜共生与氮循环 | 原书 11–20 页<br>(PDF 33–42) | 鱼菜共生基本定义、氮素生物地球化学循环全解析、异养矿化作用、黄金投饵比率（Feed Rate Ratio）计算模型。 |
+| **03** | [**03_ch03_water_quality.md**](./03_ch03_water_quality.md)<br>第 3 章 水质管理五大参数与调控实操 | 原书 21–34 页<br>(PDF 43–56) | 溶氧（DO）、酸碱度（pH）、水温、总氮（TAN/亚硝/硝酸）、碱度（KH）动态博弈、水质测试盒使用与调水急救。 |
+| **04** | [**04_ch04_system_design.md**](./04_ch04_system_design.md)<br>第 4 章 系统组件设计与选型对比 | 原书 35–74 页<br>(PDF 57–96) | 鱼缸、过滤装置（旋流器/生物桶）、水泵气泵选型、介质床（潮汐虹吸）、NFT（水培管）与 DWC（深水浮筏）全维度工程对比。 |
+| **05** | [**05_ch05_bacteria.md**](./05_ch05_bacteria.md)<br>第 5 章 细菌群落、生化过滤与无鱼养水 | 原书 75–82 页<br>(PDF 97–104) | 氨氧化菌（AOB）与亚硝酸盐氧化菌（NOB）生态生理学、无鱼加氨开缸（Fishless Cycling）实操曲线与硝化崩溃排障。 |
+| **06** | [**06_ch06_plants.md**](./06_ch06_plants.md)<br>第 6 章 植物生理、缺素诊断与病虫害综合防治 | 原书 83–102 页<br>(PDF 105–124) | 宏量微量矿质元素吸收、缺铁/钾/钙/镁表型特征与安全补肥法、病虫害综合绿色治理（IPPM）与安全生物农药。 |
+| **07** | [**07_ch07_fish.md**](./07_ch07_fish.md)<br>第 7 章 鱼类解剖生理、饲料管理与适养鱼种 | 原书 103–122 页<br>(PDF 125–144) | 鱼类解剖结构、饵料系数（FCR）计算、罗非鱼/鲤鱼/鲶鱼/虹鳟/加州鲈六大鱼种养殖特性、鱼病诊断与粗盐药浴。 |
+| **08** | [**08_ch08_management.md**](./08_ch08_management.md)<br>第 8 章 系统日常运维日历与排障矩阵 | 原书 123–140 页<br>(PDF 145–162) | 每日/每周/每月标准化运维检查清单、阶梯式采收与放苗模型、全场景故障排查矩阵、鱼菜共生十大管理戒律。 |
+| **09** | [**09_ch09_additional_topics.md**](./09_ch09_additional_topics.md)<br>第 9 章 增效主题、毛细床与全球示范案例 | 原书 141–156 页<br>(PDF 163–178) | 自制堆肥茶与蚯蚓水、浮萍/黑水虻替代饲料、毛细芯吸床（Wicking Bed）种植根茎瓜果、全球干旱/寒带应用范例。 |
+| **10** | [**10_glossary_references.md**](./10_glossary_references.md)<br>延伸阅读书目与英汉双语术语词典 | 原书 157–166 页<br>(PDF 179–188) | 权威学术参考文献索引、70+ 个水产养殖、水培化学、环境微生物学核心术语中英双语权威诠释。 |
+| **11** | [**11_appendix_1_vegetables.md**](./11_appendix_1_vegetables.md)<br>附录 1：12 种常见蔬菜农艺生产指南 | 原书 169–182 页<br>(PDF 189–204) | 涵盖生菜、罗勒、番茄、黄瓜、茄子、辣椒、草莓、豆类等 12 种常见作物生长温区、pH要求、定植密度与种植秘诀。 |
+| **12** | [**12_appendix_2_3_pest_disease.md**](./12_appendix_2_3_pest_disease.md)<br>附录 2 & 3：动植物病虫害综合防治手册 | 原书 183–190 页<br>(PDF 205–212) | 植物伴生种植互利矩阵、自制植物杀虫浸出液（印楝/辣椒/大蒜/烟丝/小苏打/钾皂）、鱼类常见寄生虫与水霉病治疗。 |
+| **13** | [**13_appendix_4_7_engineering_economics.md**](./13_appendix_4_7_engineering_economics.md)<br>附录 4~7：填料计算/自制饲料/财务分析 | 原书 191–208 页<br>(PDF 213–230) | 氨氮转化与生化填料体积精确计算法、自制廉价混合饲料配方表、系统建厂自检清单、19 个月商业回本全财务模型。 |
+| **14** | [**14_appendix_8_construction.md**](./14_appendix_8_construction.md)<br>附录 8：小型系统手把手工程搭建指南 | 原书 209–248 页<br>(PDF 231–270) | 详尽的标准 IBC 吨桶切割尺寸、下料配件总表、工具清单、钟罩虹吸组装、介质床/NFT/DWC 步进式施工图解与排障。 |
+| **15** | [**15_quick_reference.md**](./15_quick_reference.md)<br>全书速查参考折页与现场操作备忘卡 | 原书 249–266 页<br>(PDF 271–288) | 农场墙报速查卡、水质急救控制阈值、缺素图解、阶梯式采收排期表、投饵计算尺、十大成功戒律、SOP 日常巡检表模板。 |
 
 ---
 

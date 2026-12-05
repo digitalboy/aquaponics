@@ -57,7 +57,7 @@ Host ssh.guoshu.dev n100
 
 ### 3.1 基础主机与隧道资产信息
 * **宿主机系统**：Ubuntu 22.04.5 LTS（系统自带 Python `3.10.12`，保持不动）
-* **边缘局域网 IP**：`192.168.1.50`（PoE 交换机 Port 13）
+* **边缘局域网 IP**：`192.168.1.50`（PoE 交换机 `Port 02`）
 * **SSH 运维账号**：`abc`
 * **N100 `cloudflared` 路径**：`/home/abc/.local/bin/cloudflared`（`2026.11.1`）
 * **Cloudflare Tunnel 名称**：`guangming-n100`
