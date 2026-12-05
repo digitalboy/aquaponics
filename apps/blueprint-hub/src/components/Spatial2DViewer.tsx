@@ -879,6 +879,45 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                               }
                               onMouseLeave={() => setHoverInfo(null)}
                             />
+                            {obj.kind === "utility_zone" && obj.wall_thickness_m?.value_m && (() => {
+                              const bwt = obj.wall_thickness_m.value_m;
+                              const wtSty = statusStyle(obj.wall_thickness_m.status);
+                              const door = obj.door_opening;
+                              return (
+                                <>
+                                  <rect
+                                    x={-len / 2 + bwt}
+                                    y={-wid / 2 + bwt}
+                                    width={len - bwt * 2}
+                                    height={wid - bwt * 2}
+                                    fill="rgba(15, 23, 42, 0.45)"
+                                    stroke={obj.wall_thickness_m.status === "confirmed" ? "#94a3b8" : wtSty.stroke}
+                                    strokeWidth={obj.wall_thickness_m.status === "confirmed" ? 0.9 : wtSty.width}
+                                    strokeDasharray={wtSty.dash}
+                                    vectorEffect="non-scaling-stroke"
+                                    pointerEvents="none"
+                                  />
+                                  {door && door.wall === "south" && (() => {
+                                    const dw = door.width_m.value_m || 0.93;
+                                    const dEast = door.clearance_from_east_m?.value_m ?? 1.32;
+                                    const dx = len / 2 - dEast - dw;
+                                    return (
+                                      <rect
+                                        x={dx}
+                                        y={wid / 2 - bwt}
+                                        width={dw}
+                                        height={bwt}
+                                        fill="#0891b2"
+                                        stroke="#22d3ee"
+                                        strokeWidth={1.1}
+                                        vectorEffect="non-scaling-stroke"
+                                        pointerEvents="none"
+                                      />
+                                    );
+                                  })()}
+                                </>
+                              );
+                            })()}
                             {showLabels && (
                               <text
                                 x={0}
