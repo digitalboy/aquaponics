@@ -45,6 +45,8 @@ export const WallOpeningSchema = z.object({
   height_m: DimensionValueSchema,
   thickness_m: DimensionValueSchema.optional(), // 墙体开口/附属构件厚度（如湿帘 0.16m）
   sill_height_m: DimensionValueSchema.optional(),
+  mount_side: z.enum(['center', 'inner', 'outer']).optional(),
+  slide_open_direction: z.enum(['north', 'south', 'east', 'west']).optional(),
 });
 
 export const ColumnGridSchema = z.object({

@@ -448,9 +448,9 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                       rx = th;
                       rz = ow;
                     } else if (op.wall === "west") {
-                      ox = x0 - th / 2;
+                      ox = op.mount_side === "inner" ? x0 + wt + 0.04 : x0 - th / 2;
                       oz = z0 + off;
-                      rx = th;
+                      rx = op.mount_side === "inner" ? 0.18 : th;
                       rz = ow;
                     }
                     const opStatus: "confirmed" | "estimated" =
@@ -542,6 +542,45 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                               vectorEffect="non-scaling-stroke"
                               pointerEvents="none"
                             />
+                          </>
+                        ) : op.kind === "door" && op.wall === "west" && op.slide_open_direction === "south" ? (
+                          <>
+                            <line
+                              x1={ox + rx / 2}
+                              y1={oz + rz}
+                              x2={ox + rx / 2}
+                              y2={oz + rz + ow}
+                              stroke="#22d3ee"
+                              strokeWidth={1.1}
+                              strokeDasharray="4 3"
+                              vectorEffect="non-scaling-stroke"
+                              pointerEvents="none"
+                            />
+                            <rect
+                              x={ox}
+                              y={oz}
+                              width={rx}
+                              height={rz}
+                              fill="#0891b2"
+                              stroke="#e0f2fe"
+                              strokeWidth={1.1}
+                              vectorEffect="non-scaling-stroke"
+                              onMouseEnter={(e) =>
+                                showTip(e, { code: op.opening_id, name: op.name, status: opStatus })
+                              }
+                              onMouseLeave={() => setHoverInfo(null)}
+                            />
+                            {showLabels && (
+                              <text
+                                x={ox + rx + 0.35}
+                                y={oz + rz + 1.2}
+                                fill="#67e8f9"
+                                fontSize={fontSizeFor(0.65)}
+                                pointerEvents="none"
+                              >
+                                ↓ 向南滑开
+                              </text>
+                            )}
                           </>
                         ) : (
                           <rect
