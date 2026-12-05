@@ -135,7 +135,7 @@
   "din_rails": [
     {
       "rail_id": "R-TOP",
-      "location_label": "顶部右上侧短导轨 (排风扇旁 3 位插座)",
+      "location_label": "最上层隔板与顶板之间西侧短导轨 (3 位五孔插座)",
       "usable_width_mm": 200,
       "items": [
         {
@@ -149,7 +149,7 @@
           "clearance_mm": 10,
           "supply_type": "220VAC",
           "install_notes": [
-            "专供下层隔板交换机、上层隔板 NVR 及 1 路备用",
+            "位于最上层隔板与机柜顶板之间西侧，3 只插座分别插接：NVR 录像机 (-A2)、PoE+ 交换机 (-A1)、倍控 N100 工控机 (-A3)",
             "底部红/蓝跳线需用扎带贴壁收束并远离风扇护网"
           ]
         }
