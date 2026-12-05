@@ -2,7 +2,7 @@
   "registry_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-05T06:06:00.000Z",
+  "calibrated_at_utc": "2026-12-05T06:35:00.000Z",
   "numbering_rules": {
     "building_prefix": "全厂所有标准资产编码强制以大棚编号开头（如 B3- / B2-），单基地内部可省略基地前缀 GM01-",
     "fish_tanks": "同规格圆形鱼池从东向西编号（最东边为 01 号）",
@@ -49,6 +49,8 @@
 
     { "asset_id": "B3-COLD-ROOM-01", "category": "facility", "name_zh": "B3 · 冷库 (D4~D5 透水砖区西北角)", "spatial_object_id": "B3-NURSERY-COLD-ROOM" },
     { "asset_id": "B3-BLOWER-ROOM-01", "category": "facility", "name_zh": "B3 · 罗茨风机房 (东南水泥台东北角)", "spatial_object_id": "B3-BLOWER-ROOM" },
+    { "asset_id": "B3-BLOWER-01", "category": "equipment", "name_zh": "B3 · 1号罗茨鼓风机", "spatial_object_id": "B3-BLOWER-01" },
+    { "asset_id": "B3-BLOWER-02", "category": "equipment", "name_zh": "B3 · 2号罗茨鼓风机", "spatial_object_id": "B3-BLOWER-02" },
     { "asset_id": "B3-PAD-WAREHOUSE-SE", "category": "facility", "name_zh": "B3 · 东南仓库与风机区水泥台面", "spatial_object_id": "B3-UTIL-WAREHOUSE-BLOWER" },
 
     { "asset_id": "B3-AP-CTRL", "category": "cabinet", "name_zh": "B3 · 中央 PLC 主控制柜", "spatial_object_id": "B3-CABINET-AP-CTRL", "panel_id": "AP-CTRL", "drawing_status": "documented" },

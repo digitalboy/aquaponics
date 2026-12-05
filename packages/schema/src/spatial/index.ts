@@ -186,6 +186,13 @@ export const SpatialObjectSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     ...BaseSpatialObject,
+    kind: z.literal('equipment_unit'),
+    length_m: DimensionValueSchema,
+    width_m: DimensionValueSchema,
+    height_m: DimensionValueSchema.optional(),
+  }),
+  z.object({
+    ...BaseSpatialObject,
     kind: z.literal('utility_zone'),
     length_m: DimensionValueSchema,
     width_m: DimensionValueSchema,
@@ -231,7 +238,7 @@ export function exportSpatialJsonSchema(): Record<string, unknown> {
 
 export const AssetRegistryEntrySchema = z.object({
   asset_id: z.string(),
-  category: z.enum(['fish_tank', 'hydro_raceway', 'water_treatment', 'water_source', 'facility', 'cabinet', 'camera']),
+  category: z.enum(['fish_tank', 'hydro_raceway', 'water_treatment', 'water_source', 'equipment', 'facility', 'cabinet', 'camera']),
   name_zh: z.string(),
   spatial_object_id: z.string(),
   spatial_index: z.number().int().nonnegative().optional(),

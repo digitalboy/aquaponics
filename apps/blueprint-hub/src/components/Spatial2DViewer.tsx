@@ -1027,6 +1027,48 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                     );
                   })()}
 
+                  {obj.kind === "equipment_unit" && (() => {
+                    const len = obj.length_m.value_m || 0.45;
+                    const wid = obj.width_m.value_m || 1.6;
+                    const eqAsset = findAssetBySpatial(obj.object_id);
+                    return (
+                      <g transform={`translate(${px}, ${pz}) rotate(${yaw})`}>
+                        <rect
+                          x={-len / 2}
+                          y={-wid / 2}
+                          width={len}
+                          height={wid}
+                          fill="rgba(249, 115, 22, 0.25)"
+                          stroke={isSel ? "#ffffff" : sty.stroke}
+                          strokeWidth={isSel ? 2.4 : sty.width}
+                          strokeDasharray={sty.dash}
+                          vectorEffect="non-scaling-stroke"
+                          onMouseEnter={(e) =>
+                            showTip(e, {
+                              code: eqAsset?.asset_id || obj.object_id,
+                              name: eqAsset?.name_zh || obj.name,
+                              status: objStatus,
+                              spatialId: obj.object_id,
+                            })
+                          }
+                          onMouseLeave={() => setHoverInfo(null)}
+                        />
+                        {showLabels && (
+                          <text
+                            x={0}
+                            y={0}
+                            fill="#fed7aa"
+                            fontSize={fontSizeFor(0.55)}
+                            textAnchor="middle"
+                            pointerEvents="none"
+                          >
+                            {obj.object_id.replace(/^B\d+-/, "")}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })()}
+
                   {obj.kind === "camera_mount" && (() => {
                     const rad = (yaw * Math.PI) / 180;
                     const dirX = Math.sin(rad);
