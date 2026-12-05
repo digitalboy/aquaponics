@@ -103,6 +103,31 @@
           ]
         }
       ]
+    },
+    {
+      "zone_id": "WALL-WEST-LOWER",
+      "mount_type": "plate_screw",
+      "location_label": "最下层西侧内壁贴装区 (与 R4 导轨同高，未挂导轨)",
+      "area_dimensions_mm": { "width": 160, "height": 220, "depth": 50 },
+      "items": [
+        {
+          "component_ref": "-A9",
+          "iec_class": "A",
+          "function_aspect": "=WAN_ONT",
+          "name": "中国电信 10G PON 光猫 (FTTR 主设备)",
+          "model": "中兴 ZTE ZXHN G7616TV6a (XG-PON ONU, 12V⎓1.5A, 2026/09)",
+          "mount_type": "plate_screw",
+          "width_mm": 140,
+          "clearance_mm": 15,
+          "supply_type": "12VDC",
+          "rated_power_w": 18,
+          "heat_dissipation_w": 12,
+          "install_notes": [
+            "非导轨安装：直接贴附于控制柜最下方西侧内壁（与 R4 导轨同高）",
+            "千兆 LAN 口接上层 PoE 交换机 Port 03 (线号 W-P03)，12V 电源适配器插接 R4 导轨五孔插座"
+          ]
+        }
+      ]
     }
   ],
   "din_rails": [
