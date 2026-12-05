@@ -36,6 +36,7 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
   const [viewBox, setViewBox] = useState({ x: -6, y: -6, w: 84, h: 48 });
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef({ x: 0, y: 0, vx: 0, vy: 0 });
+  const didPanRef = useRef(false);
   const [mouseCoords, setMouseCoords] = useState({ x: 0, z: 0 });
 
   const [showGrid, setShowGrid] = useState(true);
@@ -53,6 +54,28 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
     const obj = siteSpatial.objects.find((o) => o.object_id === initialAssetId);
     return obj ? { kind: "object", item: obj } : null;
   });
+
+  const selectAndCenter = (
+    next: { kind: "building"; item: SpatialBuilding } | { kind: "object"; item: SpatialObject },
+  ) => {
+    setSelected(next);
+    if (next.kind === "building") {
+      const b = next.item;
+      const len = b.length_x_m.value_m || 40;
+      const wid = b.width_z_m.value_m || 36;
+      const pad = 6;
+      setViewBox({ x: b.origin_m.x_m - pad, y: b.origin_m.z_m - pad, w: len + pad * 2, h: wid + pad * 2 });
+      return;
+    }
+    const cx = next.item.pose.x_m;
+    const cz = next.item.pose.z_m;
+    if (cx === null || cz === null || cx === undefined || cz === undefined) return;
+    setViewBox((prev) => ({
+      ...prev,
+      x: cx - prev.w / 2,
+      y: cz - prev.h / 2,
+    }));
+  };
 
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
 
@@ -120,6 +143,7 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
 
   const handleMouseDown = (e: MouseEvent<SVGSVGElement>) => {
     setIsPanning(true);
+    didPanRef.current = false;
     panStartRef.current = { x: e.clientX, y: e.clientY, vx: viewBox.x, vy: viewBox.y };
   };
 
@@ -130,6 +154,9 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
       const mz = viewBox.y + ((e.clientY - rect.top) / rect.height) * viewBox.h;
       setMouseCoords({ x: mx, z: mz });
       if (isPanning) {
+        if (Math.hypot(e.clientX - panStartRef.current.x, e.clientY - panStartRef.current.y) > 4) {
+          didPanRef.current = true;
+        }
         const dx = ((e.clientX - panStartRef.current.x) / rect.width) * viewBox.w;
         const dy = ((e.clientY - panStartRef.current.y) / rect.height) * viewBox.h;
         setViewBox((prev) => ({
@@ -312,7 +339,8 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                   className="cursor-pointer"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setSelected({ kind: "building", item: b });
+                    if (didPanRef.current) return;
+                    selectAndCenter({ kind: "building", item: b });
                   }}
                 >
                   <rect
@@ -560,7 +588,8 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                   opacity={opacity}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setSelected({ kind: "object", item: obj });
+                    if (didPanRef.current) return;
+                    selectAndCenter({ kind: "object", item: obj });
                   }}
                 >
                   {obj.kind === "walkway" && (() => {
@@ -1134,7 +1163,7 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                   <button
                     key={b.building_id}
                     type="button"
-                    onClick={() => setSelected({ kind: "building", item: b })}
+                    onClick={() => selectAndCenter({ kind: "building", item: b })}
                     className={`w-full rounded-md border px-2.5 py-1.5 text-left transition ${
                       selectedId === b.building_id
                         ? "border-sky-400 bg-sky-500/15"
@@ -1163,7 +1192,7 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                   <button
                     key={o.object_id}
                     type="button"
-                    onClick={() => setSelected({ kind: "object", item: o })}
+                    onClick={() => selectAndCenter({ kind: "object", item: o })}
                     className={`w-full rounded-md border px-2.5 py-1.5 text-left transition ${
                       selectedId === o.object_id
                         ? "border-sky-400 bg-sky-500/15"
