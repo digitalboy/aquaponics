@@ -193,29 +193,49 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
         </div>
       </div>
 
-      {/* 顶部隔板托盘区（不含与导轨并排的内壁贴装区） */}
+      {/* 顶部隔板托盘区（不含与导轨并排的内壁贴装区；R-TOP 短导轨停靠在 TRAY-UPPER 右侧） */}
       {(() => {
         const topZones = panel.non_rail_zones.filter((z) => !z.adjacent_rail_id);
+        const rTopRail = panel.din_rails.find((r) => r.rail_id === "R-TOP");
         if (topZones.length === 0) return null;
         return (
           <div className="rounded-xl border border-border bg-card p-4">
-            <h2 className="mb-3 text-sm font-semibold">顶部隔板托盘区（非导轨放置）</h2>
+            <h2 className="mb-3 text-sm font-semibold">顶部隔板托盘区（含同层右侧短导轨）</h2>
             <div className="space-y-3">
               {topZones.map((zone) => (
-                <div key={zone.zone_id} className="rounded-lg border border-border bg-background/60 p-3">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-medium">
-                      <span className="font-mono text-primary">{zone.zone_id}</span> · {zone.location_label}
-                    </span>
-                    <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px]">
-                      {zone.mount_type}
-                    </span>
+                <div key={zone.zone_id} className="flex flex-col gap-3 lg:flex-row lg:items-stretch">
+                  <div className="flex-1 rounded-lg border border-border bg-background/60 p-3">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-medium">
+                        <span className="font-mono text-primary">{zone.zone_id}</span> · {zone.location_label}
+                      </span>
+                      <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px]">
+                        {zone.mount_type}
+                      </span>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {zone.items.map((item) => (
+                        <ComponentCard key={item.component_ref} item={item} />
+                      ))}
+                    </div>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {zone.items.map((item) => (
-                      <ComponentCard key={item.component_ref} item={item} />
-                    ))}
-                  </div>
+                  {zone.zone_id === "TRAY-UPPER" && rTopRail && (
+                    <div className="flex shrink-0 flex-col justify-between rounded-lg border-2 border-dashed border-teal-500/45 bg-teal-500/5 p-3 lg:w-80">
+                      <div>
+                        <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-mono font-bold text-teal-300">{rTopRail.rail_id}</span>
+                          <span className="rounded bg-teal-500/15 px-1.5 py-0.5 text-[10px] text-teal-300">
+                            右侧(西)短导轨 · {rTopRail.usable_width_mm}mm
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {rTopRail.items.map((item) => (
+                            <ComponentCard key={item.component_ref} item={item} showWidth />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -237,7 +257,9 @@ export function CabinetDetailView({ panelId, onNavigate, embedded = false }: Cab
           </div>
         </div>
         <div className="space-y-4">
-          {panel.din_rails.map((rail) => {
+          {panel.din_rails
+            .filter((rail) => rail.rail_id !== "R-TOP")
+            .map((rail) => {
             const usedMm = rail.items.reduce(
               (sum, it) => sum + it.width_mm + (it.clearance_mm ?? 0),
               0,
