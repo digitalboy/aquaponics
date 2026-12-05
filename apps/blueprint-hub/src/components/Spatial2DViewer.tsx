@@ -1223,6 +1223,11 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                       </span>
                     </div>
                   )}
+                  {selectedAsset && selectedAsset.drawing_status === "missing_legacy" && (
+                    <div className="border-t border-border pt-1.5 text-[11px] text-amber-300">
+                      ⚠️ 原有遗留设备 · 暂无内部接线图纸：{selectedAsset.note}
+                    </div>
+                  )}
                   {selected.item.pose.note && (
                     <p className="border-t border-border pt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                       {selected.item.pose.note}

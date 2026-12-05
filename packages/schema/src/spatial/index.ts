@@ -243,6 +243,12 @@ export const AssetRegistryEntrySchema = z.object({
   material: z.string().optional(),
   /** 设施内部构造大样图引用路径（如 "details/B3-CONDITIONING-TANK-SE.json"），待逐步补充 */
   detail_ref: z.string().optional(),
+  /** 是否为大棚原有/利旧设备 */
+  legacy_origin: z.boolean().optional(),
+  /** 图纸完备状态：documented=已有详图, missing_legacy=原有设备暂无图纸, pending=待补图 */
+  drawing_status: z.enum(['documented', 'missing_legacy', 'pending']).optional(),
+  /** 运维与补图备注 */
+  note: z.string().optional(),
 });
 
 export const AssetRegistrySchema = z.object({

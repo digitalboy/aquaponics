@@ -88,6 +88,12 @@ export function AssetLandingPage({ assetId, auth, onNavigate }: AssetLandingPage
             </div>
             <h1 className="text-lg font-semibold">{asset.name_zh}</h1>
             <p className="text-xs text-muted-foreground">{assetRegistry.site_name}</p>
+            {asset.drawing_status === "missing_legacy" && (
+              <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <strong>⚠️ 原有遗留设备 · 暂无内部接线图纸：</strong>
+                {asset.note || "该设备为大棚原有资产，目前尚无内部接线拓扑图纸，后续需现场开箱测绘补齐。"}
+              </div>
+            )}
             {asset.feishu_aliases && asset.feishu_aliases.length > 0 && (
               <p className="text-xs text-muted-foreground">
                 现场简称 / 飞书别名：{asset.feishu_aliases.join("、")}

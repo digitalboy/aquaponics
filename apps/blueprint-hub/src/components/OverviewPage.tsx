@@ -156,6 +156,11 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                     >
                       {st === "confirmed" ? "已实测" : "待确定"}
                     </span>
+                    {a.drawing_status === "missing_legacy" && (
+                      <span className="shrink-0 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-300">
+                        原有·缺图纸
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1 truncate text-xs text-foreground">{a.name_zh}</div>
                   {a.feishu_aliases?.length ? (
