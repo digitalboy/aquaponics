@@ -3,7 +3,9 @@
 本文件面向所有在此仓库工作的 AI 编程助手与自动化代理。修改代码或文档时，必须严格遵守以下纪律：
 
 ## 1. 文档高频演进与关联同步纪律 (Living Docs & SSOT)
-* **代码与文档同步**：修改数据库迁移/表结构（如 Cloudflare D1）、API 路由、边缘服务配置（如 `apps/video-agent`、`apps/video-gateway`）或前端核心组件后，必须检查并同步更新 `docs/` 下对应的设计规范与运维 SOP。
+* **代码、数据契约与文档双向同步（长期铁律）**：
+  * **代码/数据 → 文档**：修改数据库迁移/表结构（如 Cloudflare D1）、API 路由、边缘服务配置（如 `apps/video-agent`、`apps/video-gateway`）、`packages/schema/` 或前端核心组件后，必须检查并同步更新 `docs/` 下对应的设计规范与运维 SOP。
+  * **文档/选型 → 代码/JSON/线上**：一旦在 `BOM_*.md`、`03_engineering_specs/` 或 `docs/adr/` 中变更了设备选型、箱体尺寸、端口映射或空间坐标，**必须立即同步更新** `packages/schema/data/*.json`、`packages/schema/fixtures/panels/*.json` 及 `apps/blueprint-hub` 等前端展示，并重新部署上线；严禁出现“文档已更新但代码/JSON 仍停留在旧版本”的脱节情况。
 * **采购审批与文档强制即时同步（铁律）**：每次通过 `lark-approval` 提交或撤回采购申请、或变更硬件选型/实核单价后，**必须立即主动同步更新**对应的 `BOM_*.md`、总台账 `00_第一期总工程预算与采购总台账.md` 与 `03_engineering_specs/` 规范并运行 `pnpm docs:check`，**绝不等待用户再次提醒或确认**。
 * **采购金额 SSOT 红线**：商业价格与预算**仅允许**在 `docs/02_requirements_and_plans/02_procurement_and_boms/` 维护。严禁在 `03_engineering_specs/`、`README.md` 或其他子系统文档中硬编码具体金额。
 * **时间戳归一化**：所有活跃文档头部与数据协议必须使用严格 **ISO 8601 UTC 毫秒格式**（如 `2026-11-20T14:08:00.000Z`），每次实质性修订文档时同步更新其头部校准时间。
