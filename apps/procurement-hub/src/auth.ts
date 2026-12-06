@@ -11,6 +11,7 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
     return {
       openId: hubUser.open_id,
       name: hubUser.name,
+      departmentNames: hubUser.department_names,
     };
   }
 

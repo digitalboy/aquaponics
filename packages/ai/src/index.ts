@@ -1,11 +1,25 @@
 export {
+  AI_MODEL_PROFILES,
   type AiGatewayConfig,
+  type AiModelProfile,
   DEFAULT_DECISION_FALLBACK_MODEL,
   DEFAULT_DECISION_MODEL,
   DEFAULT_INTERACTION_MODEL,
   buildAiGatewayBaseUrl,
   createGeminiClient,
+  resolveInteractionModel,
 } from "./gateway";
+
+export {
+  type AiTokenUsage,
+  type AiUsageContext,
+  type D1DatabaseLike,
+  emptyTokenUsage,
+  estimateGeminiCostUsd,
+  extractUsageFromGenerateContent,
+  extractUsageFromInteraction,
+  recordAiUsage,
+} from "./usage";
 
 export {
   type DecisionAnswerItem,

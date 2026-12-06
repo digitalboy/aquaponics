@@ -195,12 +195,14 @@ async function processUserMessageTurn(
     transcriptText,
     currentCategoryHint: session.category,
     currentDraftSpec: session.draftSpec,
+    actor: user,
+    sessionId: session.id,
   });
 
   // 读取全厂共享 assets 台账用于比对是否已有同类资产
   const existingAssets = await loadExistingAssets(env);
 
-  // 2) Interactions API (gemini-3.6-flash) 多轮澄清与规格书更新
+  // 2) Interactions API (gemini-3.5-flash-lite) 多轮澄清与规格书更新
   const turn = await generateClarificationTurn(env, {
     userMessage,
     previousInteractionId: session.lastInteractionId,
@@ -208,6 +210,8 @@ async function processUserMessageTurn(
     decision,
     currentDraftSpec: session.draftSpec,
     existingAssets,
+    actor: user,
+    sessionId: session.id,
   });
 
   const assetEvents = await applyDiscoveredAssets(
@@ -513,6 +517,38 @@ export default {
           queueId,
           session: mapSessionRow(updatedRow!),
           message: "采购规格书已确认并进入待询价队列（二期 N100 边缘节点将从此队列消费）。",
+        });
+      }
+
+      if (url.pathname === "/api/ai/usage" && request.method === "GET") {
+        const limitRaw = Number(url.searchParams.get("limit") ?? "50");
+        const limit = Number.isFinite(limitRaw) ? Math.min(200, Math.max(1, Math.round(limitRaw))) : 50;
+        const [logsRes, summaryRes] = await Promise.all([
+          env.PROCUREMENT_DB.prepare(
+            `SELECT id, service, scenario, engine, model, actor_type, actor_open_id, actor_name, actor_department,
+                    session_id, input_tokens, output_tokens, thought_tokens, cached_tokens, total_tokens,
+                    estimated_cost_usd, latency_ms, status, created_at
+             FROM ai_usage_logs
+             ORDER BY id DESC
+             LIMIT ?`,
+          )
+            .bind(limit)
+            .all(),
+          env.PROCUREMENT_DB.prepare(
+            `SELECT model,
+                    COUNT(*) AS calls,
+                    COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                    COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                    ROUND(COALESCE(SUM(estimated_cost_usd), 0), 6) AS estimated_cost_usd
+             FROM ai_usage_logs
+             GROUP BY model
+             ORDER BY total_tokens DESC`,
+          ).all(),
+        ]);
+        return jsonResponse({
+          logs: logsRes.results ?? [],
+          summaryByModel: summaryRes.results ?? [],
         });
       }
 

@@ -24,6 +24,7 @@ export interface Env {
 export interface AuthUser {
   openId: string;
   name: string;
+  departmentNames?: string[];
 }
 
 export interface DecisionEvaluation {

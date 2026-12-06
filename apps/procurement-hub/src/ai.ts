@@ -1,7 +1,16 @@
-import { type AiGatewayConfig, createGeminiClient, runDecision, runInteraction } from "@aquaponics/ai";
+import {
+  type AiGatewayConfig,
+  type AiUsageContext,
+  createGeminiClient,
+  extractUsageFromGenerateContent,
+  recordAiUsage,
+  runDecision,
+  runInteraction,
+} from "@aquaponics/ai";
 import { getEngineeringContext } from "./ssot-context";
 import {
   type AssetCategoryCode,
+  type AuthUser,
   type ClarificationTurnResult,
   type DecisionEvaluation,
   type DiscoveredAssetAction,
@@ -72,6 +81,8 @@ export async function evaluateProcurementRequirement(
     transcriptText: string;
     currentCategoryHint: ProcurementCategory;
     currentDraftSpec: DraftProcurementSpec | null;
+    actor?: AuthUser;
+    sessionId?: string;
   },
 ): Promise<DecisionEvaluation> {
   const ctx = getEngineeringContext(params.currentCategoryHint);
@@ -86,9 +97,21 @@ export async function evaluateProcurementRequirement(
     params.transcriptText,
   ].join("\n");
 
+  const usageContext: AiUsageContext = {
+    db: env.PROCUREMENT_DB,
+    service: "procurement-hub",
+    scenario: "procurement_decision",
+    actorType: params.actor ? "user" : "system",
+    actorOpenId: params.actor?.openId ?? null,
+    actorName: params.actor?.name ?? "system:procurement-hub",
+    actorDepartment: params.actor?.departmentNames?.join(",") || null,
+    sessionId: params.sessionId ?? null,
+  };
+
   const res = await runDecision({
     config: await getGatewayConfig(env),
     input: inputBlock,
+    usageContext,
     questions: {
       category: {
         type: "choice",
@@ -210,6 +233,8 @@ export async function generateClarificationTurn(
     decision: DecisionEvaluation;
     currentDraftSpec: DraftProcurementSpec | null;
     existingAssets: ExistingAssetSummary[];
+    actor?: AuthUser;
+    sessionId?: string;
   },
 ): Promise<ClarificationTurnResult> {
   const ssot = getEngineeringContext(params.decision.category);
@@ -305,13 +330,26 @@ export async function generateClarificationTurn(
   ].join("\n");
 
   const gatewayConfig = await getGatewayConfig(env);
+  const actorDept = params.actor?.departmentNames?.join(",") || null;
 
+  // 采购澄清默认使用最经济高效的 lightweight 档位 (gemini-3.5-flash-lite)
   const interactionRes = await runInteraction({
     config: gatewayConfig,
+    profile: "lightweight",
     input: turnInput,
     systemInstruction,
     previousInteractionId: params.previousInteractionId,
     fallbackHistory: params.history.map((m) => ({ role: m.role, content: m.content })),
+    usageContext: {
+      db: env.PROCUREMENT_DB,
+      service: "procurement-hub",
+      scenario: "procurement_clarify",
+      actorType: params.actor ? "user" : "system",
+      actorOpenId: params.actor?.openId ?? null,
+      actorName: params.actor?.name ?? "system:procurement-hub",
+      actorDepartment: actorDept,
+      sessionId: params.sessionId ?? null,
+    },
     // 【经验教训注释】2026-12-06 实测发现：若 responseFormat 中未将 discoveredAssets 列入 required
     // 且未声明 items.properties，gemini-3.6-flash 会在 replyMarkdown 中口头回复“已记入资产清单”，
     // 但 JSON 中省略 discoveredAssets 字段导致 D1 未实际落库。因此必须显式声明完整 Schema 并列入 required。
@@ -442,11 +480,31 @@ export async function generateClarificationTurn(
         `已有台账：${JSON.stringify(params.existingAssets)}`,
         '返回 JSON 数组：[{"action":"create_if_absent"|"update_quantity","matchAssetId":string|null,"name":string,"category":"power_ctrl"|"lab_instrument"|"hand_tool"|"consumable"|"office_facility","quantity":number,"note":string}]',
       ].join("\n");
+      const extractStartedMs = Date.now();
       const extractResp = await ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
         contents: extractPrompt,
         config: { responseMimeType: "application/json", temperature: 0.1 },
       });
+      await recordAiUsage(
+        {
+          db: env.PROCUREMENT_DB,
+          service: "procurement-hub",
+          scenario: "asset_extract",
+          actorType: params.actor ? "user" : "system",
+          actorOpenId: params.actor?.openId ?? null,
+          actorName: params.actor?.name ?? "system:procurement-hub",
+          actorDepartment: actorDept,
+          sessionId: params.sessionId ?? null,
+        },
+        {
+          engine: "generate_content",
+          model: "gemini-3.5-flash-lite",
+          usage: extractUsageFromGenerateContent(extractResp),
+          latencyMs: Date.now() - extractStartedMs,
+          status: "ok",
+        },
+      );
       const extracted = JSON.parse(stripJsonFence(extractResp.text ?? "[]")) as Array<
         Partial<DiscoveredAssetAction>
       >;

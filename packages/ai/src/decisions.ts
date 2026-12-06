@@ -5,6 +5,13 @@ import {
   buildAiGatewayBaseUrl,
   createGeminiClient,
 } from "./gateway";
+import {
+  type AiTokenUsage,
+  type AiUsageContext,
+  emptyTokenUsage,
+  extractUsageFromGenerateContent,
+  recordAiUsage,
+} from "./usage";
 
 export type DecisionQuestionSpec =
   | {
@@ -34,12 +41,14 @@ export interface RunDecisionParams {
   questions: Record<string, DecisionQuestionSpec>;
   model?: string;
   fallbackModel?: string;
+  usageContext?: AiUsageContext;
 }
 
 export interface RunDecisionResult {
   engine: "decisions" | "fallback";
   modelUsed: string;
   answers: Record<string, DecisionAnswerItem>;
+  usage: AiTokenUsage;
   fallbackReason?: string;
 }
 
@@ -57,7 +66,7 @@ function stripJsonFence(text: string): string {
 
 /**
  * 调用 Google AI Studio Decisions API (gemini-decision-1) 进行 0-output-token 概率判别；
- * 若网关或端点暂不可用，自动降级为 gemini-3.5-flash-lite 紧凑 JSON 判别。
+ * 若网关或端点暂不可用，自动降级为 gemini-3.5-flash-lite 紧凑 JSON 判别，并统一写入 ai_usage_logs。
  */
 export async function runDecision(params: RunDecisionParams): Promise<RunDecisionResult> {
   const model = params.model ?? DEFAULT_DECISION_MODEL;
@@ -67,6 +76,7 @@ export async function runDecision(params: RunDecisionParams): Promise<RunDecisio
     throw new Error("GOOGLE_AI_STUDIO_API_KEY is not configured");
   }
 
+  const startedAtMs = Date.now();
   let fallbackReason: string | undefined;
 
   // 1) 优先调用 Cloudflare AI Gateway 转发的 /v1beta/decisions
@@ -94,6 +104,7 @@ export async function runDecision(params: RunDecisionParams): Promise<RunDecisio
           string,
           { answer?: unknown; confidence?: number; expected_value?: number }
         >;
+        usageMetadata?: unknown;
       };
       const rawMap = data.decisions ?? data.answers;
       if (rawMap && Object.keys(rawMap).length > 0) {
@@ -126,10 +137,19 @@ export async function runDecision(params: RunDecisionParams): Promise<RunDecisio
           }
         }
         if (Object.keys(answers).length > 0) {
+          const usage = extractUsageFromGenerateContent(data);
+          await recordAiUsage(params.usageContext, {
+            engine: "decisions",
+            model,
+            usage,
+            latencyMs: Date.now() - startedAtMs,
+            status: "ok",
+          });
           return {
             engine: "decisions",
             modelUsed: model,
             answers,
+            usage,
           };
         }
       }
@@ -165,51 +185,73 @@ export async function runDecision(params: RunDecisionParams): Promise<RunDecisio
     params.input,
   ].join("\n");
 
-  const resp = await ai.models.generateContent({
-    model: fallbackModel,
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      temperature: 0.1,
-    },
-  });
+  try {
+    const resp = await ai.models.generateContent({
+      model: fallbackModel,
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        temperature: 0.1,
+      },
+    });
 
-  const parsed = JSON.parse(stripJsonFence(resp.text ?? "{}")) as Record<
-    string,
-    { answer?: unknown; confidence?: number } | unknown
-  >;
+    const parsed = JSON.parse(stripJsonFence(resp.text ?? "{}")) as Record<
+      string,
+      { answer?: unknown; confidence?: number } | unknown
+    >;
 
-  const answers: Record<string, DecisionAnswerItem> = {};
-  for (const [key, spec] of Object.entries(params.questions)) {
-    const rawEntry = parsed[key];
-    const obj =
-      rawEntry && typeof rawEntry === "object" && "answer" in rawEntry
-        ? (rawEntry as { answer?: unknown; confidence?: number })
-        : { answer: rawEntry, confidence: 0.75 };
-    const confidence = Number.isFinite(Number(obj.confidence))
-      ? Math.round(Math.min(1, Math.max(0, Number(obj.confidence))) * 1000) / 1000
-      : 0.75;
-    if (spec.type === "noul") {
-      answers[key] = { answer: parseNoul(obj.answer), confidence };
-    } else if (spec.type === "score") {
-      const num = Number(obj.answer ?? spec.scale[0] ?? 1);
-      answers[key] = {
-        answer: Number.isFinite(num) ? Math.round(num * 100) / 100 : (spec.scale[0] ?? 1),
-        confidence,
-      };
-    } else {
-      const str = String(obj.answer ?? "");
-      answers[key] = {
-        answer: spec.options.includes(str) ? str : (spec.options[0] ?? ""),
-        confidence,
-      };
+    const answers: Record<string, DecisionAnswerItem> = {};
+    for (const [key, spec] of Object.entries(params.questions)) {
+      const rawEntry = parsed[key];
+      const obj =
+        rawEntry && typeof rawEntry === "object" && "answer" in rawEntry
+          ? (rawEntry as { answer?: unknown; confidence?: number })
+          : { answer: rawEntry, confidence: 0.75 };
+      const confidence = Number.isFinite(Number(obj.confidence))
+        ? Math.round(Math.min(1, Math.max(0, Number(obj.confidence))) * 1000) / 1000
+        : 0.75;
+      if (spec.type === "noul") {
+        answers[key] = { answer: parseNoul(obj.answer), confidence };
+      } else if (spec.type === "score") {
+        const num = Number(obj.answer ?? spec.scale[0] ?? 1);
+        answers[key] = {
+          answer: Number.isFinite(num) ? Math.round(num * 100) / 100 : (spec.scale[0] ?? 1),
+          confidence,
+        };
+      } else {
+        const str = String(obj.answer ?? "");
+        answers[key] = {
+          answer: spec.options.includes(str) ? str : (spec.options[0] ?? ""),
+          confidence,
+        };
+      }
     }
-  }
 
-  return {
-    engine: "fallback",
-    modelUsed: fallbackModel,
-    answers,
-    fallbackReason,
-  };
+    const usage = extractUsageFromGenerateContent(resp);
+    await recordAiUsage(params.usageContext, {
+      engine: "fallback",
+      model: fallbackModel,
+      usage,
+      latencyMs: Date.now() - startedAtMs,
+      status: "ok",
+    });
+
+    return {
+      engine: "fallback",
+      modelUsed: fallbackModel,
+      answers,
+      usage,
+      fallbackReason,
+    };
+  } catch (err) {
+    await recordAiUsage(params.usageContext, {
+      engine: "fallback",
+      model: fallbackModel,
+      usage: emptyTokenUsage(),
+      latencyMs: Date.now() - startedAtMs,
+      status: "error",
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  }
 }

@@ -6,9 +6,33 @@ export interface AiGatewayConfig {
   apiKey: string;
 }
 
-export const DEFAULT_DECISION_MODEL = "gemini-decision-1";
-export const DEFAULT_DECISION_FALLBACK_MODEL = "gemini-3.5-flash-lite";
-export const DEFAULT_INTERACTION_MODEL = "gemini-3.6-flash";
+export const AI_MODEL_PROFILES = {
+  /** 最经济、高吞吐档位：采购澄清、结构化提取、轻量分类 */
+  lightweight: "gemini-3.5-flash-lite",
+  /** 均衡档位：复杂多模态、Agent 任务 */
+  balanced: "gemini-3.6-flash",
+  /** 深度推理档位：复杂工程诊断与方案推演 */
+  reasoning: "gemini-3.1-pro-preview",
+  /** 0-output-token 概率判别模型 */
+  decision: "gemini-decision-1",
+  /** Decisions 不可用时的极低成本兜底模型 */
+  decisionFallback: "gemini-3.5-flash-lite",
+} as const;
+
+export type AiModelProfile = "lightweight" | "balanced" | "reasoning";
+
+export const DEFAULT_DECISION_MODEL = AI_MODEL_PROFILES.decision;
+export const DEFAULT_DECISION_FALLBACK_MODEL = AI_MODEL_PROFILES.decisionFallback;
+export const DEFAULT_INTERACTION_MODEL = AI_MODEL_PROFILES.balanced;
+
+export function resolveInteractionModel(
+  explicitModel?: string,
+  profile?: AiModelProfile,
+): string {
+  if (explicitModel?.trim()) return explicitModel.trim();
+  if (profile) return AI_MODEL_PROFILES[profile];
+  return DEFAULT_INTERACTION_MODEL;
+}
 
 /**
  * 构造 Cloudflare AI Gateway 转发 Google AI Studio 的统一 Base URL。
