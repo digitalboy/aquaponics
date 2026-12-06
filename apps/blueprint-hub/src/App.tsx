@@ -1,10 +1,11 @@
-import { Compass, Cpu, LogOut, Map, ShieldCheck } from "lucide-react";
+import { Compass, Cpu, LogOut, Map, Network, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AssetLandingPage } from "./components/AssetLandingPage";
 import { CabinetDetailView } from "./components/CabinetDetailView";
 import { LoginGate } from "./components/LoginGate";
 import { OverviewPage } from "./components/OverviewPage";
 import { Spatial2DViewer } from "./components/Spatial2DViewer";
+import { TopologyView } from "./components/TopologyView";
 import { useAuth } from "./lib/auth";
 
 export function App() {
@@ -31,6 +32,7 @@ export function App() {
   const isCabinetRoute = pathname.startsWith("/cabinets/");
   const panelId = isCabinetRoute ? decodeURIComponent(pathname.slice(10)) : "";
   const isPlan2D = pathname === "/plan-2d";
+  const isTopology = pathname === "/topology";
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -77,6 +79,16 @@ export function App() {
             </button>
             <button
               type="button"
+              onClick={() => navigate("/topology")}
+              className={`flex items-center gap-1 rounded-lg px-3 py-1.5 font-medium ${
+                isTopology ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Network className="h-3.5 w-3.5" />
+              电气与弱电拓扑
+            </button>
+            <button
+              type="button"
               onClick={() => navigate("/cabinets/AP-CTRL")}
               className={`flex items-center gap-1 rounded-lg px-3 py-1.5 font-medium ${
                 isCabinetRoute ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
@@ -120,6 +132,8 @@ export function App() {
             initialAssetId={searchParams.get("asset")}
             onNavigate={navigate}
           />
+        ) : isTopology ? (
+          <TopologyView onNavigate={navigate} />
         ) : isCabinetRoute ? (
           <CabinetDetailView panelId={panelId} onNavigate={navigate} />
         ) : (

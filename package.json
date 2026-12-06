@@ -5,9 +5,7 @@
   "description": "数字化农业工厂大型全栈工程 Monorepo (8大子系统与工业CAD生态)",
   "type": "module",
   "scripts": {
-    "dev:elecpal": "pnpm --filter @aquaponics/elecpal dev",
     "build": "turbo run build",
-    "build:elecpal": "pnpm --filter @aquaponics/elecpal build",
     "check": "turbo run check",
     "docs:check": "python tools/audit_docs.py",
     "db:migrate:list": "cf d1 migrations list e16dddc5-ad63-4dd6-8f79-82af5bac37ff --dir migrations",

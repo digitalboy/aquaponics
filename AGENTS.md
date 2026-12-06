@@ -11,7 +11,7 @@
 * **命名规范**：`docs/` 下新建活跃 Markdown 文件**禁止**在文件名中使用半角括号 `(` `)` 或空格；**禁止**向 `docs/` 提交手工导出的 `.pdf` 文件。
 
 ## 2. Cloudflare CLI 工具纪律
-* **优先使用 `cf` CLI**：对已迁移至 `cloudflare.config.ts` 的项目（如 `apps/video-gateway`、`apps/video-console`）以及 DNS/D1/R2/Zones 资源操作，统一使用 `cf` CLI（`cf dev`、`cf build`、`cf deploy`、`cf d1`）；仅在 `cf` 尚不支持的少数操作（如 `npx wrangler tail` 或单条 `npx wrangler secret put`）及尚未迁移的 Pages 项目（`apps/elecpal`）上使用 `wrangler`。
+* **优先使用 `cf` CLI**：对已迁移至 `cloudflare.config.ts` 的项目（如 `apps/video-gateway`、`apps/video-console`、`apps/blueprint-hub`）以及 DNS/D1/R2/Zones 资源操作，统一使用 `cf` CLI（`cf dev`、`cf build`、`cf deploy`、`cf d1`）；仅在 `cf` 尚不支持的少数操作（如 `npx wrangler tail` 或单条 `npx wrangler secret put`）上使用 `wrangler`。
 
 ## 3. 安全红线
 * **严禁明文凭据入库**：绝不可将 Cloudflare Tunnel Token（`eyJ...`）、N100 密码、路由器或海康摄像头密码写入任何 Git 跟踪文件。
