@@ -47,9 +47,9 @@ export function SpecPanel({
 
   if (!session) {
     return (
-      <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-400">
+      <div className="flex h-full flex-col items-center justify-center p-6 text-center text-muted-foreground">
         <ClipboardCheck className="mb-3 h-10 w-10 opacity-40" />
-        <p className="text-sm font-medium text-slate-600">结构化《采购规格书》</p>
+        <p className="text-sm font-medium text-foreground">结构化《采购规格书》</p>
         <p className="mt-1 text-xs">发起采购需求后，此处将实时展示判别评分、工程冲突与规格书。</p>
       </div>
     );
@@ -79,25 +79,25 @@ export function SpecPanel({
         label="正在加载规格明细..."
       />
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <Sparkles className="h-4 w-4 text-emerald-600" />
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Sparkles className="h-4 w-4 text-primary" />
           采购规格确认单
         </h2>
-        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+        <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
           {CATEGORY_LABELS[session.category] ?? session.category}
         </span>
       </div>
 
       {/* 需求完整度指示条 */}
       {decision && (
-        <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+        <div className="mb-4 rounded-xl border border-border bg-muted/50 p-3.5">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-700">需求清晰度</span>
-            <span className="font-mono font-semibold text-slate-900">
+            <span className="font-medium text-foreground">需求清晰度</span>
+            <span className="font-mono font-semibold text-foreground">
               {decision.clarityScore.toFixed(1)} / 5.0
             </span>
           </div>
-          <div className="mb-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+          <div className="mb-2.5 h-2 w-full overflow-hidden rounded-full bg-secondary">
             <div
               className={`h-full transition-all ${
                 decision.clarityScore >= 4
@@ -131,8 +131,8 @@ export function SpecPanel({
             <span
               className={`rounded-md px-2 py-0.5 font-medium ${
                 decision.isRationalRequest
-                  ? "bg-slate-200 text-slate-700"
-                  : "bg-red-100 text-red-800"
+                  ? "bg-secondary text-secondary-foreground"
+                  : "bg-destructive/15 text-destructive"
               }`}
             >
               合理性：{decision.isRationalRequest ? "合理" : "存疑"}
@@ -175,52 +175,52 @@ export function SpecPanel({
 
       {/* 结构化采购规格书详情 */}
       {spec && (
-        <div className="mb-4 space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 text-xs">
-          <div className="border-b border-slate-100 pb-2">
-            <div className="text-[11px] text-slate-400">标准化品名</div>
-            <div className="mt-0.5 text-sm font-semibold text-slate-900">{spec.itemName}</div>
+        <div className="mb-4 space-y-2.5 rounded-xl border border-border bg-card p-4 text-xs">
+          <div className="border-b border-border pb-2">
+            <div className="text-[11px] text-muted-foreground">标准化品名</div>
+            <div className="mt-0.5 text-sm font-semibold text-foreground">{spec.itemName}</div>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <span className="text-slate-400">淘宝搜索词：</span>
-              <div className="mt-0.5 font-mono font-medium text-emerald-700">{spec.searchKeyword}</div>
+              <span className="text-muted-foreground">淘宝搜索词：</span>
+              <div className="mt-0.5 font-mono font-medium text-primary">{spec.searchKeyword}</div>
             </div>
             <div>
-              <span className="text-slate-400">品牌 / 型号：</span>
-              <div className="mt-0.5 font-medium text-slate-800">
+              <span className="text-muted-foreground">品牌 / 型号：</span>
+              <div className="mt-0.5 font-medium text-foreground">
                 {[spec.brand, spec.modelOrSku].filter(Boolean).join(" ") || "待补充"}
               </div>
             </div>
             <div>
-              <span className="text-slate-400">供电 / 功率：</span>
-              <div className="mt-0.5 font-medium text-slate-800">{spec.voltageOrPower || "待补充 / 不适用"}</div>
+              <span className="text-muted-foreground">供电 / 功率：</span>
+              <div className="mt-0.5 font-medium text-foreground">{spec.voltageOrPower || "待补充 / 不适用"}</div>
             </div>
             <div>
-              <span className="text-slate-400">接口 / 口径 / 尺寸：</span>
-              <div className="mt-0.5 font-medium text-slate-800">{spec.interfaceOrSize || "待补充"}</div>
+              <span className="text-muted-foreground">接口 / 口径 / 尺寸：</span>
+              <div className="mt-0.5 font-medium text-foreground">{spec.interfaceOrSize || "待补充"}</div>
             </div>
             <div>
-              <span className="text-slate-400">采购数量：</span>
-              <div className="mt-0.5 font-medium text-slate-800">
+              <span className="text-muted-foreground">采购数量：</span>
+              <div className="mt-0.5 font-medium text-foreground">
                 {spec.quantity ? `${spec.quantity} ${spec.unit ?? ""}` : "待补充"}
               </div>
             </div>
             <div>
-              <span className="text-slate-400">开票要求：</span>
-              <div className="mt-0.5 font-medium text-slate-800">
+              <span className="text-muted-foreground">开票要求：</span>
+              <div className="mt-0.5 font-medium text-foreground">
                 {INVOICE_LABELS[spec.needInvoice] ?? spec.needInvoice}
               </div>
             </div>
           </div>
 
           <div>
-            <span className="text-slate-400">淘宝自动排雷词：</span>
+            <span className="text-muted-foreground">淘宝自动排雷词：</span>
             <div className="mt-1 flex flex-wrap gap-1">
               {spec.excludeKeywords.map((kw, idx) => (
                 <span
                   key={idx}
-                  className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600"
+                  className="rounded bg-secondary px-1.5 py-0.5 text-[11px] text-secondary-foreground"
                 >
                   -{kw}
                 </span>
@@ -247,27 +247,27 @@ export function SpecPanel({
       )}
 
       {/* 门禁确认操作区 */}
-      <div className="mt-auto border-t border-slate-200 pt-4">
+      <div className="mt-auto border-t border-border pt-4">
         {isConfirmed ? (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+          <div className="flex items-center gap-2 rounded-xl border border-primary/30 bg-accent p-3 text-xs font-medium text-accent-foreground">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             已确认规格！本单据已提交等待后续询价。
           </div>
         ) : readOnly ? (
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-            <Lock className="h-4 w-4 shrink-0 text-slate-400" />
+          <div className="flex items-center gap-2 rounded-xl border border-border bg-muted p-3 text-xs text-muted-foreground">
+            <Lock className="h-4 w-4 shrink-0 text-muted-foreground" />
             只读参考视图：仅会话发起人可确认提交入队。
           </div>
         ) : (
           <>
             {isConflict && (
-              <div className="mb-3 space-y-2 rounded-xl border border-red-200 bg-red-50/50 p-3 text-xs">
-                <label className="flex cursor-pointer items-start gap-2 text-red-900">
+              <div className="mb-3 space-y-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs">
+                <label className="flex cursor-pointer items-start gap-2 text-destructive">
                   <input
                     type="checkbox"
                     checked={overrideChecked}
                     onChange={(e) => setOverrideChecked(e.target.checked)}
-                    className="mt-0.5 rounded border-red-300"
+                    className="mt-0.5 rounded border-destructive"
                   />
                   <span>我已知晓上述工程规范冲突，因现场特殊需求仍强制按此规格确认</span>
                 </label>
@@ -277,7 +277,7 @@ export function SpecPanel({
                     value={overrideReason}
                     onChange={(e) => setOverrideReason(e.target.value)}
                     placeholder="请简述例外原因（必填，如：用于独立临时测试台）"
-                    className="w-full rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-red-500"
+                    className="w-full rounded-lg border border-destructive/40 bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-destructive"
                   />
                 )}
               </div>
@@ -289,8 +289,8 @@ export function SpecPanel({
               onClick={() => onConfirm(overrideChecked, overrideReason)}
               className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
                 canConfirm
-                  ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                  : "cursor-not-allowed bg-slate-200 text-slate-500"
+                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                  : "cursor-not-allowed bg-muted text-muted-foreground"
               }`}
             >
               {confirming ? (

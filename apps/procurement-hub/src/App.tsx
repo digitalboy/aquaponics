@@ -304,12 +304,12 @@ export default function App() {
       {/* 主体三栏 */}
       <div className="flex min-h-0 flex-1">
         {/* 左栏：历史会话 */}
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-card md:flex">
           <div className="p-3">
             <button
               type="button"
               onClick={handleNewSession}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
               <MessageSquarePlus className="h-4 w-4" />
               发起新采购澄清
@@ -335,20 +335,20 @@ export default function App() {
                 onClick={() => void selectSession(s.id)}
                 className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
                   activeSession?.id === s.id
-                    ? "bg-emerald-50 text-emerald-950"
-                    : "text-slate-700 hover:bg-slate-100"
+                    ? "bg-accent text-accent-foreground"
+                    : "text-foreground hover:bg-muted"
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="truncate text-xs font-medium">{s.title}</span>
                   {s.status === "confirmed_for_inquiry" && (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" />
                   )}
                   {s.status === "conflict_warning" && (
-                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-red-500" />
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-destructive" />
                   )}
                 </div>
-                <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
                   <span>清晰度 {s.latestDecision?.clarityScore?.toFixed(1) ?? "-"}/5</span>
                   <span>{new Date(s.updatedAtUtc).toLocaleDateString("zh-CN")}</span>
                 </div>
@@ -358,7 +358,7 @@ export default function App() {
         </aside>
 
         {/* 中栏：多轮澄清对话 */}
-        <main className="relative flex min-w-0 flex-1 flex-col bg-slate-50">
+        <main className="relative flex min-w-0 flex-1 flex-col bg-background">
           <LoadingOverlay
             visible={loadingSessionDetail}
             scene="db-read"
@@ -368,13 +368,13 @@ export default function App() {
           <div className="flex-1 overflow-y-auto p-5">
             {messages.length === 0 ? (
               <div className="mx-auto mt-10 max-w-xl text-center">
-                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
                   <Bot className="h-6 w-6" />
                 </div>
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-foreground">
                   告诉我你想买什么，我先帮你核对好规格再找货
                 </h2>
-                <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                   直接用大白话说出需求就行（例如买什么、用在哪里、要几个）。如果有电压不对、尺寸没量准或和大棚环境冲突的情况，我会提前提醒你，确认无误后再去比价。
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -383,7 +383,7 @@ export default function App() {
                       key={p}
                       type="button"
                       onClick={() => void sendMessage(p)}
-                      className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 shadow-xs transition hover:border-emerald-400 hover:text-emerald-700"
+                      className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-foreground shadow-xs transition hover:border-primary hover:text-primary"
                     >
                       试一试：“{p}”
                     </button>
@@ -398,21 +398,21 @@ export default function App() {
                     className={`flex gap-3 ${m.role === "user" ? "justify-end" : "justify-start"}`}
                   >
                     {m.role === "assistant" && (
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                         <Bot className="h-4 w-4" />
                       </div>
                     )}
                     <div
                       className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                         m.role === "user"
-                          ? "whitespace-pre-wrap bg-emerald-600 text-white"
-                          : "border border-slate-200 bg-white text-slate-800 shadow-xs"
+                          ? "whitespace-pre-wrap bg-primary text-primary-foreground"
+                          : "border border-border bg-card text-card-foreground shadow-xs"
                       }`}
                     >
                       {m.role === "user" ? m.content : <MarkdownView content={m.content} />}
                     </div>
                     {m.role === "user" && (
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-700">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
                         <User className="h-4 w-4" />
                       </div>
                     )}
@@ -458,7 +458,7 @@ export default function App() {
           )}
 
           {/* 快捷回复 + 输入框 */}
-          <div className="border-t border-slate-200 bg-white p-4">
+          <div className="border-t border-border bg-card p-4">
             <div className="mx-auto max-w-2xl">
               {quickReplies.length > 0 &&
                 isOwner &&
@@ -470,7 +470,7 @@ export default function App() {
                       type="button"
                       disabled={sending}
                       onClick={() => void sendMessage(qr)}
-                      className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
+                      className="rounded-full border border-primary/30 bg-accent px-3 py-1 text-xs text-accent-foreground transition hover:bg-accent/80 disabled:opacity-50"
                     >
                       + {qr}
                     </button>
@@ -478,7 +478,7 @@ export default function App() {
                 </div>
               )}
               {!isOwner && activeSession ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center text-xs text-slate-500">
+                <div className="rounded-xl border border-border bg-muted px-4 py-2.5 text-center text-xs text-muted-foreground">
                   当前正在查看同事「{activeSession.requesterName}」分享的采购澄清记录（只读参考）；如需修改请点击左侧“发起新采购澄清”。
                 </div>
               ) : (
@@ -493,7 +493,7 @@ export default function App() {
                         ? "本会话已确认入队，请点击左侧发起新采购澄清"
                         : "输入你想采购的物料或回答顾问的追问（如：24V DC，需要专票，买 2 台）"
                     }
-                    className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100 disabled:opacity-50"
+                    className="flex-1 rounded-xl border border-input bg-background px-4 py-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/20 disabled:opacity-50"
                   />
                   <button
                     type="submit"
@@ -502,10 +502,10 @@ export default function App() {
                       !inputText.trim() ||
                       activeSession?.status === "confirmed_for_inquiry"
                     }
-                    className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                    className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                   >
                     {sending ? (
-                      <LoadingSpinner size="sm" className="text-white" />
+                      <LoadingSpinner size="sm" className="text-primary-foreground" />
                     ) : (
                       <Send className="h-4 w-4" />
                     )}
@@ -518,7 +518,7 @@ export default function App() {
         </main>
 
         {/* 右栏：实时结构化《采购规格书》与判别仪表盘 */}
-        <aside className="hidden w-96 shrink-0 border-l border-slate-200 bg-white lg:block">
+        <aside className="hidden w-96 shrink-0 border-l border-border bg-card lg:block">
           <SpecPanel
             session={activeSession}
             loading={loadingSessionDetail}

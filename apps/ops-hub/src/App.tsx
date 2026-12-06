@@ -307,14 +307,14 @@ export default function App() {
         </div>
       </header>
 
-      <div className="flex border-b border-slate-200 bg-white lg:hidden">
+      <div className="flex border-b border-border bg-card lg:hidden">
         <button
           type="button"
           onClick={() => setMobileTab("chat")}
           className={`flex-1 py-2 text-xs font-medium ${
             mobileTab === "chat"
-              ? "border-b-2 border-emerald-600 text-emerald-700"
-              : "text-slate-500"
+              ? "border-b-2 border-primary text-primary"
+              : "text-muted-foreground"
           }`}
         >
           智能登记与问答
@@ -324,8 +324,8 @@ export default function App() {
           onClick={() => setMobileTab("ledger")}
           className={`flex-1 py-2 text-xs font-medium ${
             mobileTab === "ledger"
-              ? "border-b-2 border-emerald-600 text-emerald-700"
-              : "text-slate-500"
+              ? "border-b-2 border-primary text-primary"
+              : "text-muted-foreground"
           }`}
         >
           用工台账明细
@@ -334,8 +334,8 @@ export default function App() {
 
       <div className="flex min-h-0 flex-1">
         {/* 左侧历史会话栏（桌面端） */}
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-          <div className="border-b border-slate-100 px-3 py-2 text-xs font-medium text-slate-500">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-card lg:flex">
+          <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
             近期记录与问答
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
@@ -346,12 +346,12 @@ export default function App() {
                 onClick={() => void openSession(s.id)}
                 className={`w-full rounded-lg px-2.5 py-2 text-left text-xs transition ${
                   activeSession?.id === s.id
-                    ? "bg-emerald-50 font-medium text-emerald-800"
-                    : "text-slate-700 hover:bg-slate-100"
+                    ? "bg-accent font-medium text-accent-foreground"
+                    : "text-foreground hover:bg-muted"
                 }`}
               >
                 <div className="truncate">{s.title}</div>
-                <div className="mt-0.5 flex items-center justify-between text-[10px] text-slate-400">
+                <div className="mt-0.5 flex items-center justify-between text-[10px] text-muted-foreground">
                   <span>{formatLocalShortDateTime(s.updatedAtUtc)}</span>
                   <span>
                     {s.status === "submitted"
@@ -387,10 +387,10 @@ export default function App() {
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             {messages.length === 0 && (
               <div className="mx-auto max-w-xl py-8 text-center">
-                <h2 className="text-base font-semibold text-slate-800">
+                <h2 className="text-base font-semibold text-foreground">
                   直接用说话的方式登记或查询临时工
                 </h2>
-                <p className="mt-1.5 text-xs text-slate-500">
+                <p className="mt-1.5 text-xs text-muted-foreground">
                   可以说今天谁干了什么、补录昨天的遗漏记录，也可以直接问上周用了多少工天。
                 </p>
                 <div className="mt-5 grid grid-cols-1 gap-2 text-left sm:grid-cols-2">
@@ -399,7 +399,7 @@ export default function App() {
                       key={q}
                       type="button"
                       onClick={() => void sendMessage(q)}
-                      className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50/40"
+                      className="rounded-lg border border-border bg-card p-3 text-xs text-foreground transition hover:border-primary hover:bg-accent/50"
                     >
                       {q}
                     </button>
@@ -414,15 +414,15 @@ export default function App() {
                 className={`flex gap-2.5 ${m.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 {m.role === "assistant" && (
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
                     <Bot className="h-4 w-4" />
                   </div>
                 )}
                 <div
                   className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm ${
                     m.role === "user"
-                      ? "bg-emerald-600 text-white"
-                      : "border border-slate-200 bg-white text-slate-800"
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-card text-card-foreground"
                   }`}
                 >
                   {m.role === "user" ? (
@@ -432,7 +432,7 @@ export default function App() {
                   )}
                 </div>
                 {m.role === "user" && (
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-700">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
                     <User className="h-4 w-4" />
                   </div>
                 )}
@@ -469,7 +469,7 @@ export default function App() {
             </div>
           )}
 
-          <div className="border-t border-slate-200 bg-white p-3">
+          <div className="border-t border-border bg-card p-3">
             <div className="flex items-end gap-2">
               <textarea
                 rows={2}
@@ -482,16 +482,16 @@ export default function App() {
                   }
                 }}
                 placeholder="例如：今天黄翰斌在B2大棚焊接算1天，何翔宇下午搬沙石算半天，明天计划4人..."
-                className="flex-1 resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+                className="flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
               />
               <Button
                 type="button"
                 disabled={sending || !input.trim()}
                 onClick={() => void sendMessage()}
-                className="h-10 shrink-0 bg-emerald-600 px-4 text-white hover:bg-emerald-700"
+                className="h-10 shrink-0 px-4"
               >
                 {sending ? (
-                  <LoadingSpinner size="sm" className="mr-1.5 text-white" />
+                  <LoadingSpinner size="sm" className="mr-1.5 text-primary-foreground" />
                 ) : (
                   <Send className="mr-1.5 h-4 w-4" />
                 )}
@@ -503,7 +503,7 @@ export default function App() {
 
         {/* 右侧用工台账面板 */}
         <section
-          className={`w-full shrink-0 border-l border-slate-200 bg-slate-50 lg:w-96 ${
+          className={`w-full shrink-0 border-l border-border bg-background lg:w-96 ${
             mobileTab === "ledger" ? "block" : "hidden lg:block"
           }`}
         >

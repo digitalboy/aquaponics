@@ -164,8 +164,8 @@ export function LaborLedgerPanel({
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
-          <Users className="h-4 w-4 text-emerald-600" />
+        <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <Users className="h-4 w-4 text-primary" />
           <span>临时工用工台账</span>
         </div>
         <Button
@@ -260,24 +260,24 @@ export function LaborLedgerPanel({
 
       <div className="grid grid-cols-3 gap-2">
         <Card className="p-2.5 text-center">
-          <div className="text-[11px] text-slate-500">出勤人数</div>
-          <div className="text-base font-bold text-slate-900">{summary.distinctWorkers}</div>
+          <div className="text-[11px] text-muted-foreground">出勤人数</div>
+          <div className="text-base font-bold text-foreground">{summary.distinctWorkers}</div>
         </Card>
         <Card className="p-2.5 text-center">
-          <div className="text-[11px] text-slate-500">总人天</div>
-          <div className="text-base font-bold text-emerald-700">{summary.totalWorkUnits}</div>
+          <div className="text-[11px] text-muted-foreground">总人天</div>
+          <div className="text-base font-bold text-primary">{summary.totalWorkUnits}</div>
         </Card>
         <Card className="p-2.5 text-center">
-          <div className="text-[11px] text-slate-500">总工时</div>
-          <div className="text-base font-bold text-slate-900">{summary.totalHours}h</div>
+          <div className="text-[11px] text-muted-foreground">总工时</div>
+          <div className="text-base font-bold text-foreground">{summary.totalHours}h</div>
         </Card>
       </div>
 
       {plans.length > 0 && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-xs text-emerald-900">
+        <div className="rounded-lg border border-primary/30 bg-accent/60 px-3 py-2 text-xs text-accent-foreground">
           <div className="font-medium">明日用工计划（{plans[0].planDate}）</div>
           {plans.map((p) => (
-            <div key={p.id} className="mt-0.5 text-slate-700">
+            <div key={p.id} className="mt-0.5 text-foreground">
               {p.recorderName}：{p.plannedHeadcount} 人 {p.planNote ? `— ${p.planNote}` : ""}
               {p.plannedWorkers.length > 0 ? `（拟派：${p.plannedWorkers.join("、")}）` : ""}
             </div>
@@ -304,7 +304,7 @@ export function LaborLedgerPanel({
           </div>
         )}
         {logs.length === 0 && !loading && (
-          <div className="py-8 text-center text-xs text-slate-400">当前时间段暂无用工记录</div>
+          <div className="py-8 text-center text-xs text-muted-foreground">当前时间段暂无用工记录</div>
         )}
         {logs.map((log) => {
           const editable = canModifyDate(log.workDate);
@@ -313,7 +313,7 @@ export function LaborLedgerPanel({
             <Card key={log.id} className="p-3 text-xs">
               {isEditing ? (
                 <div className="space-y-2">
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-foreground">
                     {log.workerName}（{log.workDate}）
                   </div>
                   <Input
@@ -332,7 +332,7 @@ export function LaborLedgerPanel({
                     <select
                       value={editMode}
                       onChange={(e) => setEditMode(e.target.value as DurationMode)}
-                      className="h-7 rounded border border-slate-200 px-2 text-xs"
+                      className="h-7 rounded border border-input bg-background px-2 text-xs text-foreground"
                     >
                       <option value="full_day">全天 (1工)</option>
                       <option value="half_day">半天 (0.5工)</option>
@@ -372,7 +372,7 @@ export function LaborLedgerPanel({
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-slate-900">{log.workerName}</span>
+                      <span className="font-semibold text-foreground">{log.workerName}</span>
                       <Badge variant="outline" className="text-[10px]">
                         {log.workDate}
                       </Badge>
@@ -380,19 +380,19 @@ export function LaborLedgerPanel({
                         {log.zone}
                       </Badge>
                     </div>
-                    <span className="font-medium text-emerald-700">
+                    <span className="font-medium text-primary">
                       {log.workUnits} 工（{log.hours}h）
                     </span>
                   </div>
-                  <div className="mt-1 text-slate-600">{log.taskDesc}</div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                  <div className="mt-1 text-muted-foreground">{log.taskDesc}</div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
                     <span>带班记录：{log.recorderName}</span>
                     {editable ? (
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => startEdit(log)}
-                          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-100"
+                          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                         >
                           <Pencil className="h-3 w-3" />
                           修改
@@ -400,14 +400,14 @@ export function LaborLedgerPanel({
                         <button
                           type="button"
                           onClick={() => openDeleteDialog(log)}
-                          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-red-600 hover:bg-red-50"
+                          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-destructive hover:bg-destructive/10"
                         >
                           <Trash2 className="h-3 w-3" />
                           删除
                         </button>
                       </div>
                     ) : (
-                      <span className="inline-flex items-center gap-0.5 text-slate-400">
+                      <span className="inline-flex items-center gap-0.5 text-muted-foreground">
                         <Lock className="h-3 w-3" />
                         已过昨日补录期
                       </span>
@@ -438,17 +438,17 @@ export function LaborLedgerPanel({
           </DialogHeader>
           {deleteTarget && (
             <div className="space-y-3 text-xs">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+              <div className="rounded-lg border border-border bg-muted p-3 space-y-1">
                 <div>
-                  <span className="text-slate-500">员工姓名：</span>
-                  <span className="font-semibold text-slate-900">{deleteTarget.workerName}</span>
+                  <span className="text-muted-foreground">员工姓名：</span>
+                  <span className="font-semibold text-foreground">{deleteTarget.workerName}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500">用工日期：</span>
+                  <span className="text-muted-foreground">用工日期：</span>
                   <span>{deleteTarget.workDate}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500">区域与内容：</span>
+                  <span className="text-muted-foreground">区域与内容：</span>
                   <span>
                     {deleteTarget.zone} · {deleteTarget.taskDesc}（{deleteTarget.workUnits}工 /{" "}
                     {deleteTarget.hours}h）
@@ -456,7 +456,7 @@ export function LaborLedgerPanel({
                 </div>
               </div>
               <div>
-                <div className="mb-1.5 font-medium text-slate-700">
+                <div className="mb-1.5 font-medium text-foreground">
                   请手工输入「<span className="text-red-600">{deleteTarget.workerName}</span>
                   」（一字不能错，禁止粘贴）：
                 </div>

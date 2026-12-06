@@ -84,11 +84,11 @@ export function DraftCard({
     draft.missingItems.length === 0;
 
   return (
-    <Card className="border-emerald-200 bg-emerald-50/40 p-4 shadow-sm">
+    <Card className="border-primary/30 bg-accent/40 p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-slate-900">待确认用工清单</span>
-          <Badge variant="outline" className="border-emerald-300 bg-white text-emerald-700">
+          <span className="text-sm font-semibold text-foreground">待确认用工清单</span>
+          <Badge variant="outline" className="border-primary/40 bg-card text-primary">
             {draft.workDate} · {dateTag}
           </Badge>
           <Badge variant="secondary">
@@ -117,7 +117,7 @@ export function DraftCard({
         {draft.entries.map((entry, idx) => (
           <div
             key={entry.tempId}
-            className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-2.5 sm:grid-cols-12 sm:items-center"
+            className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-card p-2.5 sm:grid-cols-12 sm:items-center"
           >
             <div className="sm:col-span-2">
               <Input
@@ -153,7 +153,7 @@ export function DraftCard({
                 onChange={(e) =>
                   updateEntry(idx, { durationMode: e.target.value as DurationMode })
                 }
-                className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800"
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               >
                 <option value="full_day">全天 (1工)</option>
                 <option value="half_day">半天 (0.5工)</option>
@@ -173,7 +173,7 @@ export function DraftCard({
                   className="h-8 w-16 text-xs"
                 />
               )}
-              <span className="shrink-0 text-xs text-slate-500">{entry.workUnits}工</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{entry.workUnits}工</span>
             </div>
             <div className="flex justify-end sm:col-span-1">
               {!submitted && (
@@ -214,9 +214,9 @@ export function DraftCard({
       </div>
 
       {draft.tomorrowPlan && (
-        <div className="mt-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+        <div className="mt-2.5 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground">
           <div>
-            <span className="font-medium text-emerald-700">
+            <span className="font-medium text-primary">
               明日用工计划（{draft.tomorrowPlan.planDate}）：
             </span>
             {draft.tomorrowPlan.plannedHeadcount === 0
@@ -224,7 +224,7 @@ export function DraftCard({
               : `预计 ${draft.tomorrowPlan.plannedHeadcount} 人${draft.tomorrowPlan.planNote ? ` — ${draft.tomorrowPlan.planNote}` : ""}`}
           </div>
           {draft.tomorrowPlan.plannedWorkers && draft.tomorrowPlan.plannedWorkers.length > 0 && (
-            <div className="mt-1 text-slate-600">
+            <div className="mt-1 text-muted-foreground">
               <span className="font-medium">拟派人员：</span>
               {draft.tomorrowPlan.plannedWorkers.join("、")}
             </div>
