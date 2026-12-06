@@ -1,0 +1,35 @@
+{
+  "name": "@aquaponics/procurement-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "智能采购意图澄清与工程合规校验工作台 (buy.guoshu.dev · Decisions API + Gemini 3.6 Flash Interactions API)",
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "dev:web": "vite",
+    "build": "tsc --noEmit && cf build",
+    "deploy": "pnpm build && cf deploy",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aquaponics/ai": "workspace:*",
+    "@aquaponics/ui": "workspace:*",
+    "lucide-react": "^1.76.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@aquaponics/tsconfig": "workspace:*",
+    "@cloudflare/vite-plugin": "2.0.0-rc.3",
+    "@cloudflare/workers-types": "^5.20261119.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "cf": "1.0.0-rc.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "wrangler": "^4.165.0"
+  }
+}

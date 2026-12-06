@@ -1,0 +1,291 @@
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardCheck,
+  Lock,
+  Ruler,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react";
+import { useState } from "react";
+import type { ProcurementSessionSummary } from "../types";
+
+const CATEGORY_LABELS: Record<string, string> = {
+  electrical_plc: "电气 / PLC 控制柜",
+  hydraulic_pump_pipe: "水动力 / 泵阀管件",
+  sensor_iot: "传感器 / 物联网",
+  greenhouse_structure: "大棚结构 / 农资",
+  consumable_general: "通用五金 / 耗材",
+  unclear: "待明确品类",
+};
+
+const INVOICE_LABELS: Record<string, string> = {
+  vat_special: "增值税专用发票",
+  vat_normal: "增值税普通发票",
+  no_requirement: "无开票要求",
+  unspecified: "待明确",
+};
+
+interface SpecPanelProps {
+  session: ProcurementSessionSummary | null;
+  confirming: boolean;
+  onConfirm: (overrideConflict: boolean, overrideReason: string) => Promise<void>;
+}
+
+export function SpecPanel({ session, confirming, onConfirm }: SpecPanelProps) {
+  const [overrideChecked, setOverrideChecked] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
+
+  if (!session) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-400">
+        <ClipboardCheck className="mb-3 h-10 w-10 opacity-40" />
+        <p className="text-sm font-medium text-slate-600">结构化《采购规格书》</p>
+        <p className="mt-1 text-xs">发起采购需求后，此处将实时展示判别评分、工程冲突与规格书。</p>
+      </div>
+    );
+  }
+
+  const decision = session.latestDecision;
+  const spec = session.draftSpec;
+  const isConfirmed = session.status === "confirmed_for_inquiry";
+  const isConflict = session.status === "conflict_warning";
+  const isReady = session.status === "ready";
+  const canConfirm =
+    !isConfirmed &&
+    Boolean(spec) &&
+    (isReady || (isConflict && overrideChecked && overrideReason.trim().length >= 2));
+
+  return (
+    <div className="flex h-full flex-col overflow-y-auto p-5">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <Sparkles className="h-4 w-4 text-emerald-600" />
+          双引擎判别与规格书
+        </h2>
+        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+          {CATEGORY_LABELS[session.category] ?? session.category}
+        </span>
+      </div>
+
+      {/* Decisions API 概率门禁仪表盘 */}
+      {decision && (
+        <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-medium text-slate-700">
+              清晰度评分（{decision.engine === "decisions" ? "gemini-decision-1" : "降级判别"}）
+            </span>
+            <span className="font-mono font-semibold text-slate-900">
+              {decision.clarityScore.toFixed(1)} / 5.0
+            </span>
+          </div>
+          <div className="mb-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+            <div
+              className={`h-full transition-all ${
+                decision.clarityScore >= 4
+                  ? "bg-emerald-500"
+                  : decision.clarityScore >= 2.5
+                    ? "bg-amber-500"
+                    : "bg-red-500"
+              }`}
+              style={{ width: `${Math.min(100, Math.max(8, (decision.clarityScore / 5) * 100))}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5 text-[11px]">
+            <span
+              className={`rounded-md px-2 py-0.5 font-medium ${
+                decision.isSpecClear
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-amber-100 text-amber-800"
+              }`}
+            >
+              规格可询价：{decision.isSpecClear ? "是" : "否"} ({Math.round(decision.isSpecClearConfidence * 100)}%)
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 font-medium ${
+                decision.hasEngineeringConflict
+                  ? "bg-red-100 text-red-800"
+                  : "bg-emerald-100 text-emerald-800"
+              }`}
+            >
+              工程冲突：{decision.hasEngineeringConflict ? "有冲突" : "无冲突"}
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 font-medium ${
+                decision.isRationalRequest
+                  ? "bg-slate-200 text-slate-700"
+                  : "bg-red-100 text-red-800"
+              }`}
+            >
+              合理性：{decision.isRationalRequest ? "合理" : "存疑"}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 工程冲突红色警示 */}
+      {(isConflict || (spec && spec.conflictWarnings.length > 0)) && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+          <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-red-900">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            检测到基地工程规范冲突 / 合理性警示
+          </div>
+          <ul className="list-disc space-y-1 pl-4">
+            {spec && spec.conflictWarnings.length > 0 ? (
+              spec.conflictWarnings.map((w, i) => <li key={i}>{w}</li>)
+            ) : (
+              <li>当前需求与光明基地电气/水路/生物安全规范存在冲突，请结合左侧顾问建议调整。</li>
+            )}
+          </ul>
+        </div>
+      )}
+
+      {/* 现场实测数据缺失提醒 */}
+      {spec && spec.measurementNotices.length > 0 && (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+          <div className="mb-1 flex items-center gap-1.5 font-semibold">
+            <Ruler className="h-4 w-4 shrink-0" />
+            现场实测数据待复核提醒
+          </div>
+          <ul className="list-disc space-y-1 pl-4">
+            {spec.measurementNotices.map((n, i) => (
+              <li key={i}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 结构化采购规格书详情 */}
+      {spec && (
+        <div className="mb-4 space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 text-xs">
+          <div className="border-b border-slate-100 pb-2">
+            <div className="text-[11px] text-slate-400">标准化品名</div>
+            <div className="mt-0.5 text-sm font-semibold text-slate-900">{spec.itemName}</div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <span className="text-slate-400">淘宝搜索词：</span>
+              <div className="mt-0.5 font-mono font-medium text-emerald-700">{spec.searchKeyword}</div>
+            </div>
+            <div>
+              <span className="text-slate-400">品牌 / 型号：</span>
+              <div className="mt-0.5 font-medium text-slate-800">
+                {[spec.brand, spec.modelOrSku].filter(Boolean).join(" ") || "待补充"}
+              </div>
+            </div>
+            <div>
+              <span className="text-slate-400">供电 / 功率：</span>
+              <div className="mt-0.5 font-medium text-slate-800">{spec.voltageOrPower || "待补充 / 不适用"}</div>
+            </div>
+            <div>
+              <span className="text-slate-400">接口 / 口径 / 尺寸：</span>
+              <div className="mt-0.5 font-medium text-slate-800">{spec.interfaceOrSize || "待补充"}</div>
+            </div>
+            <div>
+              <span className="text-slate-400">采购数量：</span>
+              <div className="mt-0.5 font-medium text-slate-800">
+                {spec.quantity ? `${spec.quantity} ${spec.unit ?? ""}` : "待补充"}
+              </div>
+            </div>
+            <div>
+              <span className="text-slate-400">开票要求：</span>
+              <div className="mt-0.5 font-medium text-slate-800">
+                {INVOICE_LABELS[spec.needInvoice] ?? spec.needInvoice}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <span className="text-slate-400">淘宝自动排雷词：</span>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {spec.excludeKeywords.map((kw, idx) => (
+                <span
+                  key={idx}
+                  className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600"
+                >
+                  -{kw}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {spec.missingItems.length > 0 && (
+            <div className="rounded-lg bg-amber-50/70 p-2.5">
+              <div className="mb-1 flex items-center gap-1 font-medium text-amber-900">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                仍待澄清项
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {spec.missingItems.map((m, i) => (
+                  <span key={i} className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900">
+                    {m}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 门禁确认操作区 */}
+      <div className="mt-auto border-t border-slate-200 pt-4">
+        {isConfirmed ? (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            已确认规格书并写入 D1 待询价队列（二期 N100 将消费此任务）。
+          </div>
+        ) : (
+          <>
+            {isConflict && (
+              <div className="mb-3 space-y-2 rounded-xl border border-red-200 bg-red-50/50 p-3 text-xs">
+                <label className="flex cursor-pointer items-start gap-2 text-red-900">
+                  <input
+                    type="checkbox"
+                    checked={overrideChecked}
+                    onChange={(e) => setOverrideChecked(e.target.checked)}
+                    className="mt-0.5 rounded border-red-300"
+                  />
+                  <span>我已知晓上述工程规范冲突，因现场特殊需求仍强制按此规格确认</span>
+                </label>
+                {overrideChecked && (
+                  <input
+                    type="text"
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    placeholder="请简述例外原因（必填，如：用于独立临时测试台）"
+                    className="w-full rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-red-500"
+                  />
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={!canConfirm || confirming}
+              onClick={() => onConfirm(overrideChecked, overrideReason)}
+              className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                canConfirm
+                  ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                  : "cursor-not-allowed bg-slate-200 text-slate-500"
+              }`}
+            >
+              {canConfirm ? (
+                <CheckCircle2 className="h-4 w-4" />
+              ) : (
+                <Lock className="h-4 w-4" />
+              )}
+              {confirming
+                ? "正在写入待询价队列..."
+                : isReady
+                  ? "确认《采购规格书》，进入待询价队列"
+                  : isConflict
+                    ? "勾选忽略冲突后可强制确认"
+                    : "需求清晰度未达标，请先在左侧继续澄清"}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

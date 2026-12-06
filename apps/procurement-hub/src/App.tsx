@@ -1,0 +1,407 @@
+import {
+  Bot,
+  CheckCircle2,
+  Loader2,
+  LogOut,
+  MessageSquarePlus,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  User,
+} from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { LoginGate } from "./components/LoginGate";
+import { SpecPanel } from "./components/SpecPanel";
+import { useAuth } from "./lib/auth";
+import type { ProcurementMessageRecord, ProcurementSessionSummary } from "./types";
+
+const DEMO_PROMPTS = [
+  "买个水泵",
+  "买个12V导轨电源放到主控制柜里",
+  "买汇川easy",
+  "买一批普通纸质不干胶标签贴大棚设备",
+];
+
+export default function App() {
+  const auth = useAuth();
+  const [sessions, setSessions] = useState<ProcurementSessionSummary[]>([]);
+  const [activeSession, setActiveSession] = useState<ProcurementSessionSummary | null>(null);
+  const [messages, setMessages] = useState<ProcurementMessageRecord[]>([]);
+  const [quickReplies, setQuickReplies] = useState<string[]>([]);
+  const [inputText, setInputText] = useState("");
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [telemetryInfo, setTelemetryInfo] = useState("");
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const authFetch = useCallback(
+    async (path: string, init?: RequestInit) => {
+      const res = await fetch(path, {
+        ...init,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${auth.token}`,
+          ...(init?.headers ?? {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error((data as { error?: string }).error || `请求失败 (${res.status})`);
+      }
+      return data;
+    },
+    [auth.token],
+  );
+
+  const loadSessions = useCallback(async () => {
+    if (!auth.isAuthenticated) return;
+    setLoadingSessions(true);
+    try {
+      const data = (await authFetch("/api/sessions")) as {
+        sessions: ProcurementSessionSummary[];
+      };
+      setSessions(data.sessions ?? []);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoadingSessions(false);
+    }
+  }, [auth.isAuthenticated, authFetch]);
+
+  useEffect(() => {
+    void loadSessions();
+  }, [loadSessions]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, sending]);
+
+  const selectSession = async (sessionId: string) => {
+    setErrorMsg("");
+    setQuickReplies([]);
+    try {
+      const data = (await authFetch(`/api/sessions/${sessionId}`)) as {
+        session: ProcurementSessionSummary;
+        messages: ProcurementMessageRecord[];
+      };
+      setActiveSession(data.session);
+      setMessages(data.messages ?? []);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleNewSession = () => {
+    setActiveSession(null);
+    setMessages([]);
+    setQuickReplies([]);
+    setErrorMsg("");
+    setTelemetryInfo("");
+  };
+
+  const sendMessage = async (text: string) => {
+    const content = text.trim();
+    if (!content || sending) return;
+    setSending(true);
+    setErrorMsg("");
+    setInputText("");
+    setQuickReplies([]);
+
+    // 乐观展示用户消息
+    const optimisticMsg: ProcurementMessageRecord = {
+      id: `temp-${Date.now()}`,
+      sessionId: activeSession?.id ?? "pending",
+      role: "user",
+      content,
+      decisionSnapshot: null,
+      interactionId: null,
+      createdAtUtc: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticMsg]);
+
+    try {
+      const endpoint = activeSession
+        ? `/api/sessions/${activeSession.id}/messages`
+        : "/api/sessions";
+      const payload = activeSession ? { content } : { initialMessage: content };
+      const data = (await authFetch(endpoint, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })) as {
+        session: ProcurementSessionSummary;
+        messages: ProcurementMessageRecord[];
+        quickReplies?: string[];
+        telemetry?: {
+          decisionEngine: string;
+          decisionModel: string;
+          interactionEngine: string;
+          interactionModel: string;
+        };
+      };
+
+      setActiveSession(data.session);
+      setMessages(data.messages ?? []);
+      setQuickReplies(data.quickReplies ?? []);
+      if (data.telemetry) {
+        setTelemetryInfo(
+          `判别: ${data.telemetry.decisionModel} (${data.telemetry.decisionEngine}) · 澄清: ${data.telemetry.interactionModel} (${data.telemetry.interactionEngine})`,
+        );
+      }
+      await loadSessions();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticMsg.id));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void sendMessage(inputText);
+  };
+
+  const handleConfirm = async (overrideConflict: boolean, overrideReason: string) => {
+    if (!activeSession || confirming) return;
+    setConfirming(true);
+    setErrorMsg("");
+    try {
+      const data = (await authFetch(`/api/sessions/${activeSession.id}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ overrideConflict, overrideReason }),
+      })) as { session: ProcurementSessionSummary };
+      setActiveSession(data.session);
+      await loadSessions();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  if (auth.checking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        正在校验飞书登录状态...
+      </div>
+    );
+  }
+
+  if (!auth.isAuthenticated) {
+    return <LoginGate auth={auth} />;
+  }
+
+  return (
+    <div className="flex h-screen flex-col bg-slate-50 text-slate-900">
+      {/* 顶部栏 */}
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
+            <Sparkles className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm font-semibold text-slate-900">智能采购意图澄清工作台</h1>
+              <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] text-emerald-700">
+                buy.guoshu.dev
+              </span>
+            </div>
+            {telemetryInfo && <p className="text-[11px] text-slate-400">{telemetryInfo}</p>}
+          </div>
+        </div>
+        <div className="flex items-center gap-3 text-xs text-slate-600">
+          <span>当前用户：{auth.userName}</span>
+          <button
+            type="button"
+            onClick={auth.logout}
+            className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-600 hover:bg-slate-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            退出
+          </button>
+        </div>
+      </header>
+
+      {/* 主体三栏 */}
+      <div className="flex min-h-0 flex-1">
+        {/* 左栏：历史会话 */}
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+          <div className="p-3">
+            <button
+              type="button"
+              onClick={handleNewSession}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+              发起新采购澄清
+            </button>
+          </div>
+          <div className="flex-1 space-y-1 overflow-y-auto px-2 pb-3">
+            {loadingSessions && sessions.length === 0 && (
+              <div className="p-3 text-xs text-slate-400">加载历史会话中...</div>
+            )}
+            {sessions.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => void selectSession(s.id)}
+                className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
+                  activeSession?.id === s.id
+                    ? "bg-emerald-50 text-emerald-950"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate text-xs font-medium">{s.title}</span>
+                  {s.status === "confirmed_for_inquiry" && (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  )}
+                  {s.status === "conflict_warning" && (
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-red-500" />
+                  )}
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                  <span>清晰度 {s.latestDecision?.clarityScore?.toFixed(1) ?? "-"}/5</span>
+                  <span>{new Date(s.updatedAtUtc).toLocaleDateString("zh-CN")}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        {/* 中栏：多轮澄清对话 */}
+        <main className="flex min-w-0 flex-1 flex-col bg-slate-50">
+          <div className="flex-1 overflow-y-auto p-5">
+            {messages.length === 0 ? (
+              <div className="mx-auto mt-10 max-w-xl text-center">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                  <Bot className="h-6 w-6" />
+                </div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  告诉我你想采购什么，先对照基地图纸把规格校对清楚
+                </h2>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                  系统使用 <strong>gemini-decision-1</strong> 实时判别需求清晰度与工程冲突，再由{" "}
+                  <strong>gemini-3.6-flash</strong> 结合光明基地规范追问缺失参数，确保淘宝询价不买错料。
+                </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  {DEMO_PROMPTS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => void sendMessage(p)}
+                      className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 shadow-xs transition hover:border-emerald-400 hover:text-emerald-700"
+                    >
+                      试一试：“{p}”
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="mx-auto max-w-2xl space-y-4">
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`flex gap-3 ${m.role === "user" ? "justify-end" : "justify-start"}`}
+                  >
+                    {m.role === "assistant" && (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                        <Bot className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div
+                      className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                        m.role === "user"
+                          ? "bg-emerald-600 text-white"
+                          : "border border-slate-200 bg-white text-slate-800 shadow-xs"
+                      }`}
+                    >
+                      {m.content}
+                    </div>
+                    {m.role === "user" && (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-700">
+                        <User className="h-4 w-4" />
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {sending && (
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                    双引擎分析中（Decisions 判别门禁 → 基地 SSOT 校验 → Gemini 3.6 Flash 澄清）...
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+            )}
+          </div>
+
+          {errorMsg && (
+            <div className="mx-5 mb-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700">
+              {errorMsg}
+            </div>
+          )}
+
+          {/* 快捷回复 + 输入框 */}
+          <div className="border-t border-slate-200 bg-white p-4">
+            <div className="mx-auto max-w-2xl">
+              {quickReplies.length > 0 && activeSession?.status !== "confirmed_for_inquiry" && (
+                <div className="mb-2.5 flex flex-wrap gap-1.5">
+                  {quickReplies.map((qr, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => void sendMessage(qr)}
+                      className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
+                    >
+                      + {qr}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form onSubmit={handleSubmit} className="flex gap-2">
+                <input
+                  type="text"
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  disabled={sending || activeSession?.status === "confirmed_for_inquiry"}
+                  placeholder={
+                    activeSession?.status === "confirmed_for_inquiry"
+                      ? "本会话已确认入队，请点击左侧发起新采购澄清"
+                      : "输入你想采购的物料或回答顾问的追问（如：24V DC，需要专票，买 2 台）"
+                  }
+                  className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100 disabled:opacity-50"
+                />
+                <button
+                  type="submit"
+                  disabled={
+                    sending ||
+                    !inputText.trim() ||
+                    activeSession?.status === "confirmed_for_inquiry"
+                  }
+                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                  发送
+                </button>
+              </form>
+            </div>
+          </div>
+        </main>
+
+        {/* 右栏：实时结构化《采购规格书》与判别仪表盘 */}
+        <aside className="hidden w-96 shrink-0 border-l border-slate-200 bg-white lg:block">
+          <SpecPanel
+            session={activeSession}
+            confirming={confirming}
+            onConfirm={handleConfirm}
+          />
+        </aside>
+      </div>
+    </div>
+  );
+}

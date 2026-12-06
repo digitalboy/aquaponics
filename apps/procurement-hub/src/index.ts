@@ -1,0 +1,382 @@
+import { evaluateProcurementRequirement, generateClarificationTurn } from "./ai";
+import { authenticateRequest } from "./auth";
+import {
+  type DecisionEvaluation,
+  type DraftProcurementSpec,
+  type Env,
+  type ProcurementCategory,
+  type ProcurementMessageRecord,
+  type ProcurementSessionSummary,
+  type SessionGateStatus,
+  jsonResponse,
+  nowIsoUtc,
+} from "./types";
+
+function parseJsonSafe<T>(raw: string | null | undefined): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function mapSessionRow(row: Record<string, unknown>): ProcurementSessionSummary {
+  return {
+    id: String(row.id),
+    requesterOpenId: String(row.requester_open_id),
+    requesterName: String(row.requester_name),
+    title: String(row.title),
+    category: String(row.category) as ProcurementCategory,
+    status: String(row.status) as SessionGateStatus,
+    lastInteractionId: row.last_interaction_id ? String(row.last_interaction_id) : null,
+    latestDecision: parseJsonSafe<DecisionEvaluation>(row.latest_decision_json as string | null),
+    draftSpec: parseJsonSafe<DraftProcurementSpec>(row.draft_spec_json as string | null),
+    overrideConflict: Number(row.override_conflict ?? 0) === 1,
+    overrideReason: row.override_reason ? String(row.override_reason) : null,
+    createdAtUtc: String(row.created_at_utc),
+    updatedAtUtc: String(row.updated_at_utc),
+  };
+}
+
+function mapMessageRow(row: Record<string, unknown>): ProcurementMessageRecord {
+  return {
+    id: String(row.id),
+    sessionId: String(row.session_id),
+    role: String(row.role) === "assistant" ? "assistant" : "user",
+    content: String(row.content),
+    decisionSnapshot: parseJsonSafe<DecisionEvaluation>(
+      row.decision_snapshot_json as string | null,
+    ),
+    interactionId: row.interaction_id ? String(row.interaction_id) : null,
+    createdAtUtc: String(row.created_at_utc),
+  };
+}
+
+async function processUserMessageTurn(
+  env: Env,
+  session: ProcurementSessionSummary,
+  userMessage: string,
+) {
+  const userMsgId = crypto.randomUUID();
+  const userTs = nowIsoUtc();
+
+  await env.PROCUREMENT_DB.prepare(
+    `INSERT INTO procurement_messages (id, session_id, role, content, created_at_utc)
+     VALUES (?, ?, 'user', ?, ?)`,
+  )
+    .bind(userMsgId, session.id, userMessage, userTs)
+    .run();
+
+  const historyRows = await env.PROCUREMENT_DB.prepare(
+    `SELECT * FROM procurement_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
+  )
+    .bind(session.id)
+    .all<Record<string, unknown>>();
+  const history = (historyRows.results ?? []).map(mapMessageRow);
+
+  const transcriptText = history
+    .map((m) => `[${m.role === "user" ? "采购人" : "工程顾问"}]: ${m.content}`)
+    .join("\n\n");
+
+  // 1) Decisions API (gemini-decision-1) 判别门禁
+  const decision = await evaluateProcurementRequirement(env, {
+    transcriptText,
+    currentCategoryHint: session.category,
+    currentDraftSpec: session.draftSpec,
+  });
+
+  // 2) Interactions API (gemini-3.6-flash) 多轮澄清与规格书更新
+  const turn = await generateClarificationTurn(env, {
+    userMessage,
+    previousInteractionId: session.lastInteractionId,
+    history: history.slice(0, -1),
+    decision,
+    currentDraftSpec: session.draftSpec,
+  });
+
+  const assistantMsgId = crypto.randomUUID();
+  const assistantTs = nowIsoUtc();
+  const nextTitle =
+    turn.draftSpec.itemName && turn.draftSpec.itemName !== "待明确采购物料"
+      ? turn.draftSpec.itemName.slice(0, 48)
+      : session.title;
+
+  await env.PROCUREMENT_DB.prepare(
+    `INSERT INTO procurement_messages
+       (id, session_id, role, content, decision_snapshot_json, interaction_id, created_at_utc)
+     VALUES (?, ?, 'assistant', ?, ?, ?, ?)`,
+  )
+    .bind(
+      assistantMsgId,
+      session.id,
+      turn.replyMarkdown,
+      JSON.stringify(decision),
+      turn.interactionId,
+      assistantTs,
+    )
+    .run();
+
+  await env.PROCUREMENT_DB.prepare(
+    `UPDATE procurement_sessions
+     SET title = ?,
+         category = ?,
+         status = ?,
+         last_interaction_id = COALESCE(?, last_interaction_id),
+         latest_decision_json = ?,
+         draft_spec_json = ?,
+         updated_at_utc = ?
+     WHERE id = ?`,
+  )
+    .bind(
+      nextTitle,
+      decision.category,
+      decision.gateStatus,
+      turn.interactionId,
+      JSON.stringify(decision),
+      JSON.stringify(turn.draftSpec),
+      assistantTs,
+      session.id,
+    )
+    .run();
+
+  const updatedRow = await env.PROCUREMENT_DB.prepare(
+    `SELECT * FROM procurement_sessions WHERE id = ?`,
+  )
+    .bind(session.id)
+    .first<Record<string, unknown>>();
+
+  const updatedMessages = await env.PROCUREMENT_DB.prepare(
+    `SELECT * FROM procurement_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
+  )
+    .bind(session.id)
+    .all<Record<string, unknown>>();
+
+  return {
+    session: updatedRow ? mapSessionRow(updatedRow) : session,
+    messages: (updatedMessages.results ?? []).map(mapMessageRow),
+    quickReplies: turn.quickReplies,
+    telemetry: {
+      decisionEngine: decision.engine,
+      decisionModel: decision.modelUsed,
+      decisionFallbackReason: decision.fallbackReason,
+      interactionEngine: turn.interactionEngine,
+      interactionModel: turn.interactionModel,
+      interactionFallbackReason: turn.interactionFallbackReason,
+    },
+  };
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/api/health" && request.method === "GET") {
+      return jsonResponse({
+        service: "aquaponics-procurement-hub",
+        status: "ok",
+        aiGateway: env.AI_GATEWAY_NAME,
+        hasApiKey: Boolean(env.GOOGLE_AI_STUDIO_API_KEY?.trim()),
+        time: nowIsoUtc(),
+      });
+    }
+
+    if (!url.pathname.startsWith("/api/")) {
+      return new Response("Not Found", { status: 404 });
+    }
+
+    const user = await authenticateRequest(request, env);
+    if (!user) {
+      return jsonResponse({ error: "未登录或飞书会话已失效，请重新登录" }, 401);
+    }
+
+    try {
+      // GET /api/sessions
+      if (url.pathname === "/api/sessions" && request.method === "GET") {
+        const rows = await env.PROCUREMENT_DB.prepare(
+          `SELECT * FROM procurement_sessions
+           WHERE requester_open_id = ?
+           ORDER BY updated_at_utc DESC
+           LIMIT 50`,
+        )
+          .bind(user.openId)
+          .all<Record<string, unknown>>();
+        return jsonResponse({
+          user,
+          sessions: (rows.results ?? []).map(mapSessionRow),
+        });
+      }
+
+      // POST /api/sessions
+      if (url.pathname === "/api/sessions" && request.method === "POST") {
+        const body = (await request.json().catch(() => ({}))) as { initialMessage?: string };
+        const initialMessage = (body.initialMessage ?? "").trim();
+        const id = crypto.randomUUID();
+        const now = nowIsoUtc();
+        const initialTitle = initialMessage ? initialMessage.slice(0, 36) : "新建采购需求澄清";
+
+        await env.PROCUREMENT_DB.prepare(
+          `INSERT INTO procurement_sessions
+             (id, requester_open_id, requester_name, title, category, status, created_at_utc, updated_at_utc)
+           VALUES (?, ?, ?, ?, 'unclear', 'clarifying', ?, ?)`,
+        )
+          .bind(id, user.openId, user.name, initialTitle, now, now)
+          .run();
+
+        const createdRow = await env.PROCUREMENT_DB.prepare(
+          `SELECT * FROM procurement_sessions WHERE id = ?`,
+        )
+          .bind(id)
+          .first<Record<string, unknown>>();
+        const session = mapSessionRow(createdRow!);
+
+        if (initialMessage) {
+          const result = await processUserMessageTurn(env, session, initialMessage);
+          return jsonResponse(result, 201);
+        }
+
+        return jsonResponse({ session, messages: [], quickReplies: [] }, 201);
+      }
+
+      // GET /api/sessions/:id
+      const sessionMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)$/);
+      if (sessionMatch && request.method === "GET") {
+        const sessionId = sessionMatch[1];
+        const row = await env.PROCUREMENT_DB.prepare(
+          `SELECT * FROM procurement_sessions WHERE id = ? AND requester_open_id = ?`,
+        )
+          .bind(sessionId, user.openId)
+          .first<Record<string, unknown>>();
+        if (!row) {
+          return jsonResponse({ error: "会话不存在" }, 404);
+        }
+        const msgRows = await env.PROCUREMENT_DB.prepare(
+          `SELECT * FROM procurement_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
+        )
+          .bind(sessionId)
+          .all<Record<string, unknown>>();
+        return jsonResponse({
+          session: mapSessionRow(row),
+          messages: (msgRows.results ?? []).map(mapMessageRow),
+        });
+      }
+
+      // POST /api/sessions/:id/messages
+      const msgMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
+      if (msgMatch && request.method === "POST") {
+        const sessionId = msgMatch[1];
+        const row = await env.PROCUREMENT_DB.prepare(
+          `SELECT * FROM procurement_sessions WHERE id = ? AND requester_open_id = ?`,
+        )
+          .bind(sessionId, user.openId)
+          .first<Record<string, unknown>>();
+        if (!row) {
+          return jsonResponse({ error: "会话不存在" }, 404);
+        }
+        const session = mapSessionRow(row);
+        if (session.status === "confirmed_for_inquiry") {
+          return jsonResponse({ error: "该采购规格书已确认入队，请新建会话发起新需求" }, 409);
+        }
+        const body = (await request.json().catch(() => ({}))) as { content?: string };
+        const content = (body.content ?? "").trim();
+        if (!content) {
+          return jsonResponse({ error: "消息内容不能为空" }, 400);
+        }
+        const result = await processUserMessageTurn(env, session, content);
+        return jsonResponse(result);
+      }
+
+      // POST /api/sessions/:id/confirm
+      const confirmMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/confirm$/);
+      if (confirmMatch && request.method === "POST") {
+        const sessionId = confirmMatch[1];
+        const row = await env.PROCUREMENT_DB.prepare(
+          `SELECT * FROM procurement_sessions WHERE id = ? AND requester_open_id = ?`,
+        )
+          .bind(sessionId, user.openId)
+          .first<Record<string, unknown>>();
+        if (!row) {
+          return jsonResponse({ error: "会话不存在" }, 404);
+        }
+        const session = mapSessionRow(row);
+        if (!session.draftSpec) {
+          return jsonResponse({ error: "尚无结构化采购规格书，无法确认" }, 400);
+        }
+        const body = (await request.json().catch(() => ({}))) as {
+          overrideConflict?: boolean;
+          overrideReason?: string;
+        };
+
+        if (session.status === "clarifying") {
+          return jsonResponse(
+            {
+              error:
+                "当前采购需求清晰度未达标（需先补充缺失的关键规格参数），门禁暂不允许放行入队。",
+            },
+            422,
+          );
+        }
+
+        if (session.status === "conflict_warning" && !body.overrideConflict) {
+          return jsonResponse(
+            {
+              error: "存在工程规范冲突，必须显式勾选忽略风险并提供理由后方可强制确认。",
+            },
+            422,
+          );
+        }
+
+        const now = nowIsoUtc();
+        const queueId = crypto.randomUUID();
+        const overrideFlag = body.overrideConflict ? 1 : 0;
+        const overrideReason = (body.overrideReason ?? "").trim() || null;
+
+        await env.PROCUREMENT_DB.prepare(
+          `UPDATE procurement_sessions
+           SET status = 'confirmed_for_inquiry',
+               override_conflict = ?,
+               override_reason = ?,
+               updated_at_utc = ?
+           WHERE id = ?`,
+        )
+          .bind(overrideFlag, overrideReason, now, session.id)
+          .run();
+
+        await env.PROCUREMENT_DB.prepare(
+          `INSERT INTO inquiry_queue
+             (id, session_id, requester_open_id, requester_name, status, confirmed_spec_json, override_conflict, override_reason, created_at_utc, updated_at_utc)
+           VALUES (?, ?, ?, ?, 'pending_edge', ?, ?, ?, ?, ?)`,
+        )
+          .bind(
+            queueId,
+            session.id,
+            user.openId,
+            user.name,
+            JSON.stringify(session.draftSpec),
+            overrideFlag,
+            overrideReason,
+            now,
+            now,
+          )
+          .run();
+
+        const updatedRow = await env.PROCUREMENT_DB.prepare(
+          `SELECT * FROM procurement_sessions WHERE id = ?`,
+        )
+          .bind(session.id)
+          .first<Record<string, unknown>>();
+
+        return jsonResponse({
+          queueId,
+          session: mapSessionRow(updatedRow!),
+          message: "采购规格书已确认并进入待询价队列（二期 N100 边缘节点将从此队列消费）。",
+        });
+      }
+
+      return jsonResponse({ error: "API 路由不存在" }, 404);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return jsonResponse({ error: `服务端处理失败：${msg}` }, 500);
+    }
+  },
+};
