@@ -70,31 +70,29 @@ export function SpecPanel({
       <LoadingOverlay
         visible={confirming}
         scene="db-write"
-        label="正在写入 guoshu-core-db..."
-        description="正在保存确认规格并写入待询价队列"
+        label="正在保存并提交采购需求..."
+        description="请稍候，正在为您生成正式采购单据"
       />
       <LoadingOverlay
         visible={loading && !confirming}
         scene="db-read"
-        label="正在加载规格书..."
+        label="正在加载规格明细..."
       />
       <div className="mb-4 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
           <Sparkles className="h-4 w-4 text-emerald-600" />
-          双引擎判别与规格书
+          采购规格确认单
         </h2>
         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
           {CATEGORY_LABELS[session.category] ?? session.category}
         </span>
       </div>
 
-      {/* Decisions API 概率门禁仪表盘 */}
+      {/* 需求完整度指示条 */}
       {decision && (
         <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-700">
-              清晰度评分（{decision.engine === "decisions" ? "gemini-decision-1" : "降级判别"}）
-            </span>
+            <span className="font-medium text-slate-700">需求清晰度</span>
             <span className="font-mono font-semibold text-slate-900">
               {decision.clarityScore.toFixed(1)} / 5.0
             </span>
@@ -253,7 +251,7 @@ export function SpecPanel({
         {isConfirmed ? (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            已确认规格书并写入 D1 待询价队列（二期 N100 将消费此任务）。
+            已确认规格！本单据已提交等待后续询价。
           </div>
         ) : readOnly ? (
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">

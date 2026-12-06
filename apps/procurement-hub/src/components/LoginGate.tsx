@@ -25,8 +25,8 @@ export function LoginGate({ auth }: { auth: AuthState }) {
             <ShieldCheck className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-slate-900">智能采购意图澄清工作台</h1>
-            <p className="text-xs text-slate-500">buy.guoshu.dev · 复用飞书企业 SSO 登录</p>
+            <h1 className="text-lg font-semibold text-slate-900">采购需求助手</h1>
+            <p className="text-xs text-slate-500">请使用飞书账号登录后开始提报采购</p>
           </div>
         </div>
 

@@ -243,8 +243,8 @@ export default function App() {
       <LoadingState
         scene="auth"
         variant="fullscreen"
-        label="正在校验飞书企业登录状态..."
-        description="正在连接 video-gw.guoshu.dev 验证内部身份令牌"
+        label="正在验证飞书登录状态..."
+        description="请稍候，马上进入采购需求助手"
       />
     );
   }
@@ -263,12 +263,11 @@ export default function App() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold text-slate-900">智能采购意图澄清工作台</h1>
-              <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] text-emerald-700">
-                buy.guoshu.dev
+              <h1 className="text-sm font-semibold text-slate-900">采购需求助手</h1>
+              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">
+                买前先核对 · 避免买错料
               </span>
             </div>
-            {telemetryInfo && <p className="text-[11px] text-slate-400">{telemetryInfo}</p>}
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-600">
@@ -355,8 +354,8 @@ export default function App() {
           <LoadingOverlay
             visible={loadingSessionDetail}
             scene="db-read"
-            label="正在从 guoshu-core-db 加载会话..."
-            description="正在读取历史对话与最新规格书"
+            label="正在打开历史记录..."
+            description="请稍候，正在加载之前的对话与规格单"
           />
           <div className="flex-1 overflow-y-auto p-5">
             {messages.length === 0 ? (
@@ -365,11 +364,10 @@ export default function App() {
                   <Bot className="h-6 w-6" />
                 </div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  告诉我你想采购什么，先对照基地图纸把规格校对清楚
+                  告诉我你想买什么，我先帮你核对好规格再找货
                 </h2>
                 <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                  系统使用 <strong>gemini-decision-1</strong> 实时判别需求清晰度与工程冲突，再由{" "}
-                  <strong>gemini-3.6-flash</strong> 结合光明基地规范追问缺失参数，确保淘宝询价不买错料。
+                  直接用大白话说出需求就行（例如买什么、用在哪里、要几个）。如果有电压不对、尺寸没量准或和大棚环境冲突的情况，我会提前提醒你，确认无误后再去比价。
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-2">
                   {DEMO_PROMPTS.map((p) => (
@@ -420,8 +418,8 @@ export default function App() {
                     <LoadingState
                       scene="ai"
                       variant="card"
-                      label="双引擎正在分析您的采购需求..."
-                      description="Decisions API 概率判别门禁 → 基地 SSOT 规范校验 → Gemini 3.6 Flash 生成追问并写入数据库"
+                      label="正在核对基地规范并整理规格..."
+                      description="请稍候，正在检查型号、供电与现场要求是否匹配"
                     />
                   </div>
                 )}
