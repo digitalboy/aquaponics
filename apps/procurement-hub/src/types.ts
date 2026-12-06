@@ -69,12 +69,21 @@ export interface DraftProcurementSpec {
   measurementNotices: string[];
 }
 
+export type AssetLifecycleStatus =
+  | "in_use"
+  | "idle"
+  | "repairing"
+  | "lost"
+  | "retired";
+
 export interface ExistingAssetSummary {
   id: string;
   name: string;
   category: string;
   quantity: number;
   completenessStatus: string;
+  lifecycleStatus: AssetLifecycleStatus;
+  statusNote: string | null;
   sourceNote: string | null;
 }
 

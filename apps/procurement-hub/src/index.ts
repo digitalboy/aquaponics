@@ -2,6 +2,7 @@ import { evaluateProcurementRequirement, generateClarificationTurn } from "./ai"
 import { authenticateRequest } from "./auth";
 import {
   type AssetEventNotice,
+  type AssetLifecycleStatus,
   type AuthUser,
   type DecisionEvaluation,
   type DraftProcurementSpec,
@@ -58,7 +59,7 @@ function mapMessageRow(row: Record<string, unknown>): ProcurementMessageRecord {
 
 async function loadExistingAssets(env: Env): Promise<ExistingAssetSummary[]> {
   const rows = await env.PROCUREMENT_DB.prepare(
-    `SELECT id, name, category, quantity, completeness_status, source_note
+    `SELECT id, name, category, quantity, completeness_status, lifecycle_status, status_note, source_note
      FROM assets
      ORDER BY updated_at_utc DESC
      LIMIT 80`,
@@ -69,6 +70,8 @@ async function loadExistingAssets(env: Env): Promise<ExistingAssetSummary[]> {
     category: String(r.category ?? "C"),
     quantity: Number(r.quantity ?? 1),
     completenessStatus: String(r.completeness_status ?? "draft_discovered"),
+    lifecycleStatus: String(r.lifecycle_status ?? "in_use") as AssetLifecycleStatus,
+    statusNote: r.status_note ? String(r.status_note) : null,
     sourceNote: r.source_note ? String(r.source_note) : null,
   }));
 }
@@ -98,9 +101,12 @@ async function applyDiscoveredAssets(
       continue;
     }
 
-    // 二次防重校验：只有数据库里确实不存在同名或高度相似名称记录时才自动插入
+    // 二次防重校验：只有数据库里确实不存在处于可用/在修状态的同类资产时才自动插入（已丢失/已报废的不拦阻新登记）
     const existing = await env.PROCUREMENT_DB.prepare(
-      `SELECT id FROM assets WHERE lower(name) = lower(?) OR name LIKE ? LIMIT 1`,
+      `SELECT id FROM assets
+       WHERE lifecycle_status IN ('in_use', 'idle', 'repairing')
+         AND (lower(name) = lower(?) OR name LIKE ?)
+       LIMIT 1`,
     )
       .bind(item.name, `%${item.name}%`)
       .first<{ id: string }>();
@@ -109,8 +115,8 @@ async function applyDiscoveredAssets(
       const assetId = `AUTO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
       await env.PROCUREMENT_DB.prepare(
         `INSERT INTO assets
-           (id, name, category, quantity, completeness_status, source_session_id, source_note, reported_by_open_id, reported_by_name, created_at_utc, updated_at_utc)
-         VALUES (?, ?, ?, ?, 'draft_discovered', ?, ?, ?, ?, ?, ?)`,
+           (id, name, category, quantity, completeness_status, lifecycle_status, source_session_id, source_note, reported_by_open_id, reported_by_name, created_at_utc, updated_at_utc)
+         VALUES (?, ?, ?, ?, 'draft_discovered', 'in_use', ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           assetId,
