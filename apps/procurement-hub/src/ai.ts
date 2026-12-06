@@ -18,11 +18,15 @@ const VALID_CATEGORIES: ProcurementCategory[] = [
   "unclear",
 ];
 
-function getGatewayConfig(env: Env): AiGatewayConfig {
+async function getGatewayConfig(env: Env): Promise<AiGatewayConfig> {
+  let apiKey = (env.GOOGLE_AI_STUDIO_API_KEY ?? "").trim();
+  if (!apiKey && env.GEMINI_API_KEY_SECRET) {
+    apiKey = (await env.GEMINI_API_KEY_SECRET.get()).trim();
+  }
   return {
     accountId: env.CLOUDFLARE_ACCOUNT_ID,
     gatewayName: env.AI_GATEWAY_NAME,
-    apiKey: env.GOOGLE_AI_STUDIO_API_KEY ?? "",
+    apiKey,
   };
 }
 
@@ -62,7 +66,7 @@ export async function evaluateProcurementRequirement(
   ].join("\n");
 
   const res = await runDecision({
-    config: getGatewayConfig(env),
+    config: await getGatewayConfig(env),
     input: inputBlock,
     questions: {
       category: {
@@ -246,7 +250,7 @@ export async function generateClarificationTurn(
   ].join("\n");
 
   const interactionRes = await runInteraction({
-    config: getGatewayConfig(env),
+    config: await getGatewayConfig(env),
     input: turnInput,
     systemInstruction,
     previousInteractionId: params.previousInteractionId,

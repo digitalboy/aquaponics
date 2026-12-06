@@ -17,6 +17,7 @@ export interface Env {
   CLOUDFLARE_ACCOUNT_ID: string;
   AI_GATEWAY_NAME: string;
   VIDEO_GATEWAY_URL: string;
+  GEMINI_API_KEY_SECRET?: SecretsStoreSecret;
   GOOGLE_AI_STUDIO_API_KEY?: string;
 }
 

@@ -172,11 +172,19 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
+      let hasApiKey = Boolean(env.GOOGLE_AI_STUDIO_API_KEY?.trim());
+      if (!hasApiKey && env.GEMINI_API_KEY_SECRET) {
+        try {
+          hasApiKey = Boolean((await env.GEMINI_API_KEY_SECRET.get()).trim());
+        } catch {
+          hasApiKey = false;
+        }
+      }
       return jsonResponse({
         service: "aquaponics-procurement-hub",
         status: "ok",
         aiGateway: env.AI_GATEWAY_NAME,
-        hasApiKey: Boolean(env.GOOGLE_AI_STUDIO_API_KEY?.trim()),
+        hasApiKey,
         time: nowIsoUtc(),
       });
     }
