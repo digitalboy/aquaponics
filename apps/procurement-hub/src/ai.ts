@@ -3,8 +3,10 @@ import { getEngineeringContext } from "./ssot-context";
 import type {
   ClarificationTurnResult,
   DecisionEvaluation,
+  DiscoveredAssetAction,
   DraftProcurementSpec,
   Env,
+  ExistingAssetSummary,
   ProcurementCategory,
   ProcurementMessageRecord,
 } from "./types";
@@ -115,6 +117,11 @@ export async function evaluateProcurementRequirement(
         instructions:
           "Is the invoice/tax requirement (VAT special invoice vs normal vs no requirement) still completely unmentioned?",
       },
+      mentions_existing_asset: {
+        type: "noul",
+        instructions:
+          "Did the user mention that they ALREADY OWN or currently have an existing tool, device, or asset (e.g., 'I already have a crimper', 'we already have one pump'), OR answer a follow-up question about how many of that existing asset they have?",
+      },
     },
   });
 
@@ -129,6 +136,7 @@ export async function evaluateProcurementRequirement(
   const isRationalRequest =
     a.is_rational_request !== undefined ? Boolean(a.is_rational_request.answer) : true;
   const rationalConfidence = Number(a.is_rational_request?.confidence ?? 0.75);
+  const mentionsExistingAsset = Boolean(a.mentions_existing_asset?.answer);
 
   const missingFlags = {
     needsModelOrSpec: Boolean(a.needs_model_or_spec?.answer),
@@ -164,6 +172,7 @@ export async function evaluateProcurementRequirement(
     conflictConfidence,
     isRationalRequest,
     rationalConfidence,
+    mentionsExistingAsset,
     missingFlags,
     gateStatus,
   };
@@ -181,6 +190,7 @@ export async function generateClarificationTurn(
     history: ProcurementMessageRecord[];
     decision: DecisionEvaluation;
     currentDraftSpec: DraftProcurementSpec | null;
+    existingAssets: ExistingAssetSummary[];
   },
 ): Promise<ClarificationTurnResult> {
   const ssot = getEngineeringContext(params.decision.category);
@@ -194,11 +204,25 @@ export async function generateClarificationTurn(
     "2. 如果 Decisions 判别模型提示存在工程冲突（hasEngineeringConflict=true）或不合理需求（isRationalRequest=false），必须先用清晰、坦诚、有理有据的语气指出具体冲突条款，并给出替代建议；同时告知同事若确有特殊临时需求可在右侧勾选忽略风险强制确认。",
     "3. 如果涉及空间/尺寸数据中标记为 estimated 或 pending_measurement 的字段，严禁编造实测值，必须在 measurementNotices 中显式提醒现场复尺。",
     "4. 针对工业品（如汇川 PLC、传感器、水泵），searchKeyword 必须精炼准确，excludeKeywords 必须包含常见排雷词（如二手、拆机、维修、外壳、定金、专拍）。",
-    "5. 必须严格输出一个合法的 JSON 对象（不要输出 JSON 以外的额外散文），结构如下：",
+    "5. 【现有资产自动发现与核对】：如果用户在对话中透露自己“已经拥有”某样工具或设备（如压线钳、水泵等），请对照下方的【当前基地已有资产台账】：",
+    "   - 若台账中**没有**同类资产（0 条）：在 discoveredAssets 中输出一条 `create_if_absent`（品牌、型号、价格留空），并在 replyMarkdown 里顺带轻声提示“已顺手帮您把这把/台 XX 记入待补充的资产清单”。",
+    "   - 若台账中**已有**同类资产：先不要重复创建！如果用户还没说明总数，必须在 replyMarkdown 中顺便问一句（例如：‘看到台账里之前已有 1 把网线压线钳，请问您现在手里的是同一把，还是总共有两把？’）；若用户已明确回答了实际总数（如两把），则输出 `update_quantity` 并填好 matchAssetId 和最新 quantity。",
+    "   - 本轮若未涉及已有资产盘点，discoveredAssets 传空数组 `[]`。",
+    "6. 必须严格输出一个合法的 JSON 对象（不要输出 JSON 以外的额外散文），结构如下：",
     JSON.stringify(
       {
         replyMarkdown: "给同事看的简洁中文回复（支持 Markdown 列表与加粗）",
         quickReplies: ["给同事一键点击的 2~4 个简短快捷回答选项，例如：'24V DC 供电'"],
+        discoveredAssets: [
+          {
+            action: "create_if_absent | update_quantity",
+            matchAssetId: "若是 update_quantity 填已有资产 id，否则为 null",
+            name: "标准化资产名称（如：网线压线钳）",
+            category: "A(动力电气) | B(化验仪器) | C(5S工器具) | D(易耗品) | E(行政设施)",
+            quantity: 1,
+            note: "简短来源说明（如：用户称已有但无切断刀片）",
+          },
+        ],
         draftSpec: {
           itemName: "标准化采购品名",
           searchKeyword: "用于淘宝搜索的精准关键词",
@@ -225,6 +249,16 @@ export async function generateClarificationTurn(
     "",
     `=== 按品类路由注入的基地 SSOT 工程上下文 (${ssot.title}) ===`,
     ssot.summary,
+    "",
+    "=== 当前基地已有资产台账（用于核对是否已有同类资产）===",
+    params.existingAssets.length > 0
+      ? params.existingAssets
+          .map(
+            (a) =>
+              `- id=${a.id} | 名称=${a.name} | 数量=${a.quantity} | 状态=${a.completenessStatus}${a.sourceNote ? ` | 备注=${a.sourceNote}` : ""}`,
+          )
+          .join("\n")
+      : "(当前资产台账为空，共 0 条记录)",
   ].join("\n");
 
   const turnInput = [
@@ -260,6 +294,7 @@ export async function generateClarificationTurn(
       properties: {
         replyMarkdown: { type: "string" },
         quickReplies: { type: "array", items: { type: "string" } },
+        discoveredAssets: { type: "array", items: { type: "object" } },
         draftSpec: { type: "object" },
       },
       required: ["replyMarkdown", "quickReplies", "draftSpec"],
@@ -270,6 +305,7 @@ export async function generateClarificationTurn(
   let parsed: {
     replyMarkdown?: string;
     quickReplies?: string[];
+    discoveredAssets?: Array<Partial<DiscoveredAssetAction>>;
     draftSpec?: Partial<DraftProcurementSpec>;
   } = {};
 
@@ -334,12 +370,36 @@ export async function generateClarificationTurn(
       : [],
   };
 
+  const discoveredAssets: DiscoveredAssetAction[] = Array.isArray(parsed.discoveredAssets)
+    ? parsed.discoveredAssets
+        .filter((a) => a && typeof a.name === "string" && a.name.trim().length > 0)
+        .map((a) => ({
+          action: a.action === "update_quantity" ? "update_quantity" : "create_if_absent",
+          matchAssetId: a.matchAssetId ? String(a.matchAssetId) : null,
+          name: String(a.name).trim(),
+          category:
+            a.category === "A" ||
+            a.category === "B" ||
+            a.category === "C" ||
+            a.category === "D" ||
+            a.category === "E"
+              ? a.category
+              : "C",
+          quantity:
+            a.quantity !== undefined && Number.isFinite(Number(a.quantity)) && Number(a.quantity) > 0
+              ? Math.round(Number(a.quantity))
+              : 1,
+          note: a.note ? String(a.note).trim() : "",
+        }))
+    : [];
+
   return {
     replyMarkdown: String(parsed.replyMarkdown ?? "请进一步补充采购规格参数。"),
     draftSpec,
     quickReplies: Array.isArray(parsed.quickReplies)
       ? parsed.quickReplies.map(String).slice(0, 4)
       : [],
+    discoveredAssets,
     interactionEngine: interactionRes.engine,
     interactionModel: interactionRes.modelUsed,
     interactionId: interactionRes.interactionId,

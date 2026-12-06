@@ -1,9 +1,12 @@
 import { evaluateProcurementRequirement, generateClarificationTurn } from "./ai";
 import { authenticateRequest } from "./auth";
 import {
+  type AssetEventNotice,
+  type AuthUser,
   type DecisionEvaluation,
   type DraftProcurementSpec,
   type Env,
+  type ExistingAssetSummary,
   type ProcurementCategory,
   type ProcurementMessageRecord,
   type ProcurementSessionSummary,
@@ -53,9 +56,85 @@ function mapMessageRow(row: Record<string, unknown>): ProcurementMessageRecord {
   };
 }
 
+async function loadExistingAssets(env: Env): Promise<ExistingAssetSummary[]> {
+  const rows = await env.PROCUREMENT_DB.prepare(
+    `SELECT id, name, category, quantity, completeness_status, source_note
+     FROM assets
+     ORDER BY updated_at_utc DESC
+     LIMIT 80`,
+  ).all<Record<string, unknown>>();
+  return (rows.results ?? []).map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    category: String(r.category ?? "C"),
+    quantity: Number(r.quantity ?? 1),
+    completenessStatus: String(r.completeness_status ?? "draft_discovered"),
+    sourceNote: r.source_note ? String(r.source_note) : null,
+  }));
+}
+
+async function applyDiscoveredAssets(
+  env: Env,
+  session: ProcurementSessionSummary,
+  user: AuthUser,
+  discovered: Awaited<ReturnType<typeof generateClarificationTurn>>["discoveredAssets"],
+): Promise<AssetEventNotice[]> {
+  const events: AssetEventNotice[] = [];
+  if (!discovered.length) return events;
+
+  const now = nowIsoUtc();
+  for (const item of discovered) {
+    if (item.action === "update_quantity" && item.matchAssetId) {
+      await env.PROCUREMENT_DB.prepare(
+        `UPDATE assets
+         SET quantity = ?,
+             source_note = COALESCE(?, source_note),
+             updated_at_utc = ?
+         WHERE id = ?`,
+      )
+        .bind(item.quantity, item.note || null, now, item.matchAssetId)
+        .run();
+      events.push({ type: "updated", name: item.name, quantity: item.quantity });
+      continue;
+    }
+
+    // 二次防重校验：只有数据库里确实不存在同名或高度相似名称记录时才自动插入
+    const existing = await env.PROCUREMENT_DB.prepare(
+      `SELECT id FROM assets WHERE lower(name) = lower(?) OR name LIKE ? LIMIT 1`,
+    )
+      .bind(item.name, `%${item.name}%`)
+      .first<{ id: string }>();
+
+    if (!existing) {
+      const assetId = `AUTO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+      await env.PROCUREMENT_DB.prepare(
+        `INSERT INTO assets
+           (id, name, category, quantity, completeness_status, source_session_id, source_note, reported_by_open_id, reported_by_name, created_at_utc, updated_at_utc)
+         VALUES (?, ?, ?, ?, 'draft_discovered', ?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(
+          assetId,
+          item.name,
+          item.category,
+          item.quantity,
+          session.id,
+          item.note || "采购对话中自动发现",
+          user.openId,
+          user.name,
+          now,
+          now,
+        )
+        .run();
+      events.push({ type: "created", name: item.name, quantity: item.quantity });
+    }
+  }
+  return events;
+}
+
 async function processUserMessageTurn(
   env: Env,
   session: ProcurementSessionSummary,
+  user: AuthUser,
   userMessage: string,
 ) {
   const userMsgId = crypto.randomUUID();
@@ -86,6 +165,9 @@ async function processUserMessageTurn(
     currentDraftSpec: session.draftSpec,
   });
 
+  // 读取全厂共享 assets 台账用于比对是否已有同类资产
+  const existingAssets = await loadExistingAssets(env);
+
   // 2) Interactions API (gemini-3.6-flash) 多轮澄清与规格书更新
   const turn = await generateClarificationTurn(env, {
     userMessage,
@@ -93,7 +175,15 @@ async function processUserMessageTurn(
     history: history.slice(0, -1),
     decision,
     currentDraftSpec: session.draftSpec,
+    existingAssets,
   });
+
+  const assetEvents = await applyDiscoveredAssets(
+    env,
+    session,
+    user,
+    turn.discoveredAssets,
+  );
 
   const assistantMsgId = crypto.randomUUID();
   const assistantTs = nowIsoUtc();
@@ -156,6 +246,7 @@ async function processUserMessageTurn(
     session: updatedRow ? mapSessionRow(updatedRow) : session,
     messages: (updatedMessages.results ?? []).map(mapMessageRow),
     quickReplies: turn.quickReplies,
+    assetEvents,
     telemetry: {
       decisionEngine: decision.engine,
       decisionModel: decision.modelUsed,
@@ -239,7 +330,7 @@ export default {
         const session = mapSessionRow(createdRow!);
 
         if (initialMessage) {
-          const result = await processUserMessageTurn(env, session, initialMessage);
+          const result = await processUserMessageTurn(env, session, user, initialMessage);
           return jsonResponse(result, 201);
         }
 
@@ -292,8 +383,18 @@ export default {
         if (!content) {
           return jsonResponse({ error: "消息内容不能为空" }, 400);
         }
-        const result = await processUserMessageTurn(env, session, content);
+        const result = await processUserMessageTurn(env, session, user, content);
         return jsonResponse(result);
+      }
+
+      // GET /api/assets (预留给后续单独的资产补录页面使用)
+      if (url.pathname === "/api/assets" && request.method === "GET") {
+        const rows = await env.PROCUREMENT_DB.prepare(
+          `SELECT * FROM assets ORDER BY updated_at_utc DESC LIMIT 100`,
+        ).all<Record<string, unknown>>();
+        return jsonResponse({
+          assets: rows.results ?? [],
+        });
       }
 
       // POST /api/sessions/:id/confirm

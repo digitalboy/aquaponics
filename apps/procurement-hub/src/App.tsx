@@ -21,7 +21,11 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { LoginGate } from "./components/LoginGate";
 import { SpecPanel } from "./components/SpecPanel";
 import { useAuth } from "./lib/auth";
-import type { ProcurementMessageRecord, ProcurementSessionSummary } from "./types";
+import type {
+  AssetEventNotice,
+  ProcurementMessageRecord,
+  ProcurementSessionSummary,
+} from "./types";
 
 const DEMO_PROMPTS = [
   "买个水泵",
@@ -43,6 +47,7 @@ export default function App() {
   const [confirming, setConfirming] = useState(false);
   const [isOwner, setIsOwner] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [assetEvents, setAssetEvents] = useState<AssetEventNotice[]>([]);
   const [errorMsg, setErrorMsg] = useState("");
   const [telemetryInfo, setTelemetryInfo] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -199,6 +204,7 @@ export default function App() {
       setActiveSession(data.session);
       setMessages(data.messages ?? []);
       setQuickReplies(data.quickReplies ?? []);
+      setAssetEvents((data as { assetEvents?: AssetEventNotice[] }).assetEvents ?? []);
       setIsOwner(true);
       syncUrlSessionId(data.session.id);
       if (data.telemetry) {
@@ -427,6 +433,21 @@ export default function App() {
               </div>
             )}
           </div>
+
+          {assetEvents.length > 0 && (
+            <div className="mx-5 mb-2 space-y-1">
+              {assetEvents.map((ev, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800"
+                >
+                  {ev.type === "created"
+                    ? `已顺手把「${ev.name}」（数量：${ev.quantity}）记入待补充资产清单，品牌和价格等以后有空再补即可。`
+                    : `已更新资产清单中「${ev.name}」的数量为 ${ev.quantity}。`}
+                </div>
+              ))}
+            </div>
+          )}
 
           {errorMsg && (
             <div className="mx-5 mb-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700">

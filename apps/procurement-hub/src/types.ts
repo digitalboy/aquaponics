@@ -39,6 +39,7 @@ export interface DecisionEvaluation {
   conflictConfidence: number;
   isRationalRequest: boolean;
   rationalConfidence: number;
+  mentionsExistingAsset: boolean;
   missingFlags: {
     needsModelOrSpec: boolean;
     needsVoltageOrPower: boolean;
@@ -68,10 +69,35 @@ export interface DraftProcurementSpec {
   measurementNotices: string[];
 }
 
+export interface ExistingAssetSummary {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  completenessStatus: string;
+  sourceNote: string | null;
+}
+
+export interface DiscoveredAssetAction {
+  action: "create_if_absent" | "update_quantity";
+  matchAssetId: string | null;
+  name: string;
+  category: "A" | "B" | "C" | "D" | "E";
+  quantity: number;
+  note: string;
+}
+
+export interface AssetEventNotice {
+  type: "created" | "updated";
+  name: string;
+  quantity: number;
+}
+
 export interface ClarificationTurnResult {
   replyMarkdown: string;
   draftSpec: DraftProcurementSpec;
   quickReplies: string[];
+  discoveredAssets: DiscoveredAssetAction[];
   interactionEngine: "interactions" | "generate_content_fallback";
   interactionModel: string;
   interactionId: string | null;
