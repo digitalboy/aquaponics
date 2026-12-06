@@ -1,13 +1,15 @@
+import { buildFeishuLoginUrl } from "@aquaponics/auth/react";
 import {
   Badge,
   Button,
   Card,
+  FeishuLoginCard,
   LoadingOverlay,
   LoadingSpinner,
   LoadingState,
   MarkdownView,
 } from "@aquaponics/ui";
-import { Bot, LogIn, MessageSquarePlus, Send, Sparkles, User } from "lucide-react";
+import { Bot, MessageSquarePlus, Send, Sparkles, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DraftCard } from "./components/DraftCard";
 import { LaborLedgerPanel } from "./components/LaborLedgerPanel";
@@ -252,26 +254,15 @@ export default function App() {
   }
 
   if (!user) {
-    const loginHref = `https://auth.guoshu.dev/api/auth/login?redirect=${encodeURIComponent(window.location.href)}`;
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-        <Card className="w-full max-w-md p-6 text-center shadow-sm">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-            <Sparkles className="h-6 w-6" />
-          </div>
-          <h1 className="text-lg font-semibold text-slate-900">光明基地 · 用工登记与查询助手</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            请使用飞书账号登录后，通过自然语言登记今日用工、补录昨日记录或查询工天统计。
-          </p>
-          <a
-            href={loginHref}
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
-          >
-            <LogIn className="h-4 w-4" />
-            前往飞书统一登录
-          </a>
-        </Card>
-      </div>
+      <FeishuLoginCard
+        title="光明基地 · 用工登记与查询助手"
+        description="请使用飞书账号登录后，通过自然语言登记今日用工、补录昨日记录或查询工天统计。"
+        icon={<Sparkles className="h-6 w-6" />}
+        onLogin={() => {
+          window.location.href = buildFeishuLoginUrl(window.location.href);
+        }}
+      />
     );
   }
 

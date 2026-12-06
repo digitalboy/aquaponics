@@ -3,6 +3,14 @@ import type { AuthHubUser } from "./server";
 
 export const DEFAULT_AUTH_HUB_URL = "https://auth.guoshu.dev";
 
+export function buildFeishuLoginUrl(
+  redirectUrl = typeof window !== "undefined" ? window.location.href : "/",
+  authHubUrl = DEFAULT_AUTH_HUB_URL,
+): string {
+  const base = authHubUrl.replace(/\/+$/, "");
+  return `${base}/api/auth/login?redirect=${encodeURIComponent(redirectUrl)}`;
+}
+
 export interface UseGuoshuAuthOptions {
   storageKey: string;
   authHubUrl?: string;

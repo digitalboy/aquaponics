@@ -1,4 +1,9 @@
-import { GoogleGenAI } from "@google/genai";
+import {
+  AI_MODEL_PROFILES,
+  createGeminiClient,
+  extractUsageFromGenerateContent,
+  recordAiUsage,
+} from "@aquaponics/ai";
 import {
   type Env,
   type IntelEdition,
@@ -432,8 +437,11 @@ async function searchViaGeminiGrounding(
   }
 
   try {
-    const baseUrl = `https://gateway.ai.cloudflare.com/v1/${env.CLOUDFLARE_ACCOUNT_ID}/${env.AI_GATEWAY_NAME}/google-ai-studio`;
-    const ai = new GoogleGenAI({ apiKey, httpOptions: { baseUrl } });
+    const ai = createGeminiClient({
+      accountId: env.CLOUDFLARE_ACCOUNT_ID,
+      gatewayName: env.AI_GATEWAY_NAME || "beike",
+      apiKey,
+    });
     const today = new Date().toISOString().slice(0, 10);
 
     const prompt =
@@ -446,13 +454,30 @@ async function searchViaGeminiGrounding(
             ? `Today is ${today}. Use Google Search (especially site:kaggle.com/datasets OR site:universe.roboflow.com OR site:github.com OR site:zenodo.org) to find 5 open-source datasets for agriculture AI, plant disease/weed/crop vision, fish detection/aquaculture, or greenhouse sensor time-series. Return ONLY a JSON array of objects with fields: title, url, source, published_date (ISO or YYYY-MM-DD), summary, platform.`
             : `Today is ${today}. Use Google Search to find 5 recent (past 30 days) global government policies, subsidies, grants, or AI/automation regulations for smart agriculture, controlled-environment agriculture, aquaculture modernization, or agri-robotics (e.g. USDA NIFA, EU CAP/AI Act, Singapore SFA 30by30, Japan MAFF, Netherlands greenhouse policy). Return ONLY a JSON array of objects with fields: title, url, source, published_date (ISO or YYYY-MM-DD), summary, country, agency.`);
 
+    const startedAtMs = Date.now();
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
+      model: AI_MODEL_PROFILES.lightweight,
       contents: prompt,
       config: {
         tools: [{ googleSearch: {} }],
       },
     });
+    await recordAiUsage(
+      {
+        db: env.INTEL_DB,
+        service: "agri-intel",
+        scenario: `intel_search_${edition}`,
+        actorType: "system",
+        actorName: "system:agri-intel",
+      },
+      {
+        model: AI_MODEL_PROFILES.lightweight,
+        engine: "generate_content",
+        usage: extractUsageFromGenerateContent(response),
+        latencyMs: Date.now() - startedAtMs,
+        status: "ok",
+      },
+    );
 
     // 提取 groundingMetadata 中的真实检索 URL 作为参考池
     const chunks =

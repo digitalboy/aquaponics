@@ -1,3 +1,4 @@
+import { buildFeishuLoginUrl } from "@aquaponics/auth/react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -357,7 +358,7 @@ export function AdminFacePanel({
   }
 
   if (!sessionReady && !token) {
-    const feishuLoginUrl = `https://auth.guoshu.dev/api/auth/login?redirect=${encodeURIComponent(window.location.href)}`;
+    const feishuLoginUrl = buildFeishuLoginUrl(window.location.href);
     return (
       <Card className="mx-auto mt-10 max-w-md">
         <CardHeader className="justify-start gap-3 py-4">
