@@ -106,6 +106,14 @@ export const SpatialObjectSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     ...BaseSpatialObject,
+    kind: z.literal('cable_trough'),
+    material: z.string().default('pvc'),
+    length_m: DimensionValueSchema,
+    width_m: DimensionValueSchema,
+    height_m: DimensionValueSchema,
+  }),
+  z.object({
+    ...BaseSpatialObject,
     kind: z.literal('hydro_raceway'),
     unit_id: z.string().optional(),
     count: z.number().int().positive(),

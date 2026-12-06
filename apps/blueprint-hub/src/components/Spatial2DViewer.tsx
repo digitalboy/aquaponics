@@ -797,6 +797,35 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                     );
                   })()}
 
+                  {obj.kind === "cable_trough" && (() => {
+                    const len = obj.length_m.value_m || 1;
+                    const wid = obj.width_m.value_m || 0.1;
+                    const hgt = obj.height_m.value_m || 0.06;
+                    return (
+                      <g transform={`translate(${px}, ${pz}) rotate(${yaw})`}>
+                        <rect
+                          x={-len / 2}
+                          y={-wid / 2}
+                          width={len}
+                          height={wid}
+                          fill="rgba(250, 204, 21, 0.78)"
+                          stroke={isSel ? "#ffffff" : "#ca8a04"}
+                          strokeWidth={isSel ? 2.0 : 0.9}
+                          vectorEffect="non-scaling-stroke"
+                          onMouseEnter={(e) =>
+                            showTip(e, {
+                              code: obj.object_id,
+                              name: `${obj.name} (长${len}m · ${(wid * 100).toFixed(0)}×${(hgt * 100).toFixed(0)}cm PVC)`,
+                              status: objStatus,
+                              spatialId: obj.object_id,
+                            })
+                          }
+                          onMouseLeave={() => setHoverInfo(null)}
+                        />
+                      </g>
+                    );
+                  })()}
+
                   {obj.kind === "hydro_raceway" && (() => {
                     const cnt = obj.count || 1;
                     const len = obj.length_m.value_m || 30;
@@ -1414,14 +1443,18 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                     <span className="text-muted-foreground">状态</span>
                     <span>{selected.item.pose.status === "confirmed" ? "已实测" : "待确定"}</span>
                   </div>
-                  {("surface" in selected.item && selected.item.surface) || selectedAsset?.material ? (
+                  {("surface" in selected.item && selected.item.surface) ||
+                  ("material" in selected.item && selected.item.material) ||
+                  selectedAsset?.material ? (
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">材质</span>
                       <span>
                         {selectedAsset?.material ||
-                          ("surface" in selected.item && selected.item.surface
-                            ? SURFACE_LABELS[selected.item.surface] || selected.item.surface
-                            : "-")}
+                          ("material" in selected.item && selected.item.material === "pvc"
+                            ? "PVC 线槽 (10×6cm)"
+                            : "surface" in selected.item && selected.item.surface
+                              ? SURFACE_LABELS[selected.item.surface] || selected.item.surface
+                              : "-")}
                       </span>
                     </div>
                   ) : null}

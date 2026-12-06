@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-05T06:45:00.000Z",
+  "calibrated_at_utc": "2026-12-06T09:05:00.000Z",
   "base_elevation_m": {
     "value_m": 60.0,
     "status": "estimated",
@@ -259,6 +259,61 @@
       "length_m": { "value_m": 8.12, "status": "confirmed", "note": "8.0m柱距 + 两侧各半根12cm方管 = 8.12m" },
       "width_m": { "value_m": 7.965, "status": "confirmed", "note": "南墙36.0m - D轴南侧面28.035m = 7.965m" },
       "surface": "permeable_brick"
+    },
+    {
+      "object_id": "B3-TROUGH-MAIN-WEST",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 主干道西侧地面 PVC 线槽 (10×6cm)",
+      "pose": { "x_m": 36.45, "y_m": 0, "z_m": 14.078, "yaw_deg": 90, "status": "confirmed", "note": "紧贴主干道西缘(36.50m)外侧(X:36.40~36.50m)，从北墙内侧(0.12m)延伸至透水砖北缘(28.035m)" },
+      "length_m": { "value_m": 27.915, "status": "confirmed", "note": "Z: 0.12m ~ 28.035m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
+    },
+    {
+      "object_id": "B3-TROUGH-MAIN-EAST",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 主干道东侧地面 PVC 线槽 (10×6cm)",
+      "pose": { "x_m": 39.45, "y_m": 0, "z_m": 14.078, "yaw_deg": 90, "status": "confirmed", "note": "紧贴主干道东缘(39.40m)外侧(X:39.40~39.50m)，从北墙内侧(0.12m)延伸至透水砖北缘(28.035m)" },
+      "length_m": { "value_m": 27.915, "status": "confirmed", "note": "Z: 0.12m ~ 28.035m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
+    },
+    {
+      "object_id": "B3-TROUGH-PAVING-SOUTH",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 透水砖区南缘地面 PVC 线槽 (距南墙20cm, 10×6cm)",
+      "pose": { "x_m": 36.05, "y_m": 0, "z_m": 35.63, "yaw_deg": 0, "status": "confirmed", "note": "沿南墙内侧(35.88m)向北距20cm(Z:35.58~35.68m)，自透水砖西缘(31.94m)向东接至透水砖东缘线槽(40.16m)" },
+      "length_m": { "value_m": 8.22, "status": "confirmed", "note": "X: 31.94m ~ 40.16m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
+    },
+    {
+      "object_id": "B3-TROUGH-PAVING-EAST",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 透水砖区东缘地面 PVC 线槽 (10×6cm)",
+      "pose": { "x_m": 40.11, "y_m": 0, "z_m": 31.858, "yaw_deg": 90, "status": "confirmed", "note": "紧贴透水砖东缘(40.06m)外侧(X:40.06~40.16m)，南接透水砖南缘线槽(35.68m)，北接透水砖北缘线槽(28.035m)" },
+      "length_m": { "value_m": 7.645, "status": "confirmed", "note": "Z: 28.035m ~ 35.68m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
+    },
+    {
+      "object_id": "B3-TROUGH-PAVING-NORTH",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 透水砖区北缘地面 PVC 线槽 (终点主路西缘, 10×6cm)",
+      "pose": { "x_m": 38.28, "y_m": 0, "z_m": 28.085, "yaw_deg": 0, "status": "confirmed", "note": "沿透水砖区北缘(Z:28.035~28.135m)，东起透水砖东缘线槽(40.16m)，向西终点止于主干道西侧边缘线槽(36.40m)" },
+      "length_m": { "value_m": 3.76, "status": "confirmed", "note": "X: 36.40m ~ 40.16m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
     },
     {
       "object_id": "B3-HYDRO-NW-01",
