@@ -130,3 +130,96 @@ export type PoeSwitchMatrix = z.infer<typeof PoeSwitchMatrixSchema>;
 export type PoeSplitterSpec = z.infer<typeof PoeSplitterSpecSchema>;
 export type EdgeNetworkNode = z.infer<typeof EdgeNetworkNodeSchema>;
 export type WireConnection = z.infer<typeof WireConnectionSchema>;
+
+/** 全厂弱电与 PoE 边缘感知拓扑契约 (Phase 1 Weak-Current Topology SSOT) */
+export const WeakCurrentEdgeCabinetSchema = z.object({
+  panel_id: z.string().min(1),
+  box_index: z.number().int().positive(),
+  name: z.string().min(1),
+  zone_role: z.enum(['water_quality', 'climate']),
+  location: z.string().min(1),
+  switch_port: z.string().min(1),
+  cable_type: WeakCableTypeEnum,
+  cable_tag: z.string().min(1),
+  distance_m: z.number().positive(),
+  ip_address: Ipv4AddressSchema,
+  tcp_port: z.number().int().positive().default(502),
+  power_supply: z.string().min(1),
+  splitter_model: z.string().min(1),
+  controller_model: z.string().min(1),
+  sensors: z.array(
+    z.object({
+      slave_id: z.number().int().min(1).max(247),
+      name: z.string().min(1),
+      spec: z.string().min(1),
+    }),
+  ),
+});
+
+export const WeakCurrentTopologySchema = z.object({
+  schema_version: z.string().min(1),
+  site_id: z.string().min(1),
+  calibrated_at_utc: z.string().min(1),
+  phase_note: z.string().min(1),
+  central_cabinet: z.object({
+    panel_id: z.string().min(1),
+    name: z.string().min(1),
+    location: z.string().min(1),
+    power_supply: z.string().min(1),
+    switch: z.object({
+      component_ref: z.string().min(1),
+      model: z.string().min(1),
+      poe_budget_w: z.number().positive(),
+      dip_mode: z.string().min(1),
+      summary: z.string().min(1),
+    }),
+    devices: z.array(
+      z.object({
+        id: z.string().min(1),
+        component_ref: z.string().min(1),
+        role: z.enum(['gateway', 'wifi_ap', 'nvr', 'edge_ipc', 'plc', 'rs485_hub']),
+        name: z.string().min(1),
+        model: z.string().min(1),
+        port_or_link: z.string().min(1),
+        ip_address: z.string().optional(),
+        note: z.string().min(1),
+      }),
+    ),
+  }),
+  trough_channel: z.object({
+    spec: z.string().min(1),
+    shielding_rule: z.string().min(1),
+    total_independent_cables: z.number().int().positive(),
+  }),
+  edge_cabinets: z.array(WeakCurrentEdgeCabinetSchema),
+  camera_cluster: z.object({
+    name: z.string().min(1),
+    model: z.string().min(1),
+    total_planned_cables: z.number().int().positive(),
+    poe_standard: PoeStandardEnum,
+    max_power_each_w: z.number().positive(),
+    ports_summary: z.string().min(1),
+    online_count: z.number().int().nonnegative(),
+    online_devices: z.array(
+      z.object({
+        ip: Ipv4AddressSchema,
+        port_note: z.string().min(1),
+      }),
+    ),
+    planned_ports_note: z.string().min(1),
+    dual_stream_note: z.array(z.string().min(1)),
+  }),
+  access_control: z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    switch_port: z.string().min(1),
+    cable_type: WeakCableTypeEnum,
+    distance_m: z.number().positive(),
+    ip_address: Ipv4AddressSchema,
+    power_supply: z.string().min(1),
+    notes: z.array(z.string().min(1)),
+  }),
+});
+
+export type WeakCurrentEdgeCabinet = z.infer<typeof WeakCurrentEdgeCabinetSchema>;
+export type WeakCurrentTopology = z.infer<typeof WeakCurrentTopologySchema>;

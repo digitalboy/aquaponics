@@ -1,4 +1,4 @@
-import type { PanelAssembly } from "@aquaponics/schema/electrical";
+import type { PanelAssembly, WeakCurrentTopology } from "@aquaponics/schema/electrical";
 import type {
   AssetRegistry,
   AssetRegistryEntry,
@@ -11,6 +11,7 @@ import type {
 import equipmentLedgerJson from "../../../../packages/schema/data/equipment_ledger_guangming_01.json";
 import registryJson from "../../../../packages/schema/data/asset_registry_guangming_01.json";
 import spatialJson from "../../../../packages/schema/data/spatial_guangming_b3_b2.json";
+import weakTopologyJson from "../../../../packages/schema/data/weak_current_topology_guangming_01.json";
 import apCtrlJson from "../../../../packages/schema/fixtures/panels/ap-ctrl.json";
 import apEdge01Json from "../../../../packages/schema/fixtures/panels/ap-edge-01.json";
 import apEdge03Json from "../../../../packages/schema/fixtures/panels/ap-edge-03.json";
@@ -24,11 +25,13 @@ export type {
   SiteSpatialModel,
   SpatialBuilding,
   SpatialObject,
+  WeakCurrentTopology,
 };
 
 export const siteSpatial = spatialJson as unknown as SiteSpatialModel;
 export const assetRegistry = registryJson as unknown as AssetRegistry;
 export const equipmentLedger = equipmentLedgerJson as unknown as EquipmentLedger;
+export const weakTopology = weakTopologyJson as unknown as WeakCurrentTopology;
 
 export function getEquipmentsByLocation(assetId: string): EquipmentLedgerEntry[] {
   return equipmentLedger.equipments.filter((e) => e.location_asset_id === assetId);
