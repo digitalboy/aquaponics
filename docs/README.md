@@ -42,7 +42,8 @@ docs/
 │   ├── 11_设施物理拓扑与多作物排产数据契约规范_Facility_and_Agronomy_Schema.md # 🌾 大棚物理拓扑、多作物档案与动态排产契约
 │   ├── 12_全厂飞书通知中台与交互卡片数据契约规范_Feishu_Notification_Contract.md # 🔔 飞书自建应用机器人、一应用多群路由、告警分级与电费/传感器推送契约
 │   ├── 14_工程图纸与资产二维码门户架构规范.md         # 📐 工程图纸中心 (blueprints.guoshu.dev)、星型SSOT对齐、扫码权限分级与A4保命卡打印
-│   └── 15_统一飞书认证与组织架构同步规范.md           # 🔐 统一飞书 SSO (auth.guoshu.dev)、企业 tenant_key 隔离与 30 分钟组织同步
+│   ├── 15_统一飞书认证与组织架构同步规范.md           # 🔐 统一飞书 SSO (auth.guoshu.dev)、企业 tenant_key 隔离与 30 分钟组织同步
+│   └── 16_基地运营AI问答与全库迁移规范.md             # 👷 基地运营问答 (ops.guoshu.dev)、全库 D1 迁移统一与临时工 T-1 补录规范
 │
 ├── 04_subsystems/                                     # 📌 04. 九大自治子系统 (专属模块化目录体系)
     ├── 01_aquaculture/                                # 🐟 01. 水产养殖子系统

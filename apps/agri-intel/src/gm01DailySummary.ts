@@ -4,7 +4,7 @@ import { type Env, nowIsoUtc } from "./types";
 const GM01_FISH_TABLE_ID = "tblGNDrKwOf3rr1Y";
 const GM01_VEG_TABLE_ID = "tblPuMl0SuoH6opr";
 export const GM01_LABOR_TABLE_ID = "tbluLPpm550yefxQ";
-const GM01_LABOR_FORM_URL = "https://vcnumicnjn61.feishu.cn/share/base/shrcnk8EmDNvF1KoqbGC9aaFa8b";
+const GM01_LABOR_FORM_URL = "https://ops.guoshu.dev";
 export const BJT_OFFSET_MS = 8 * 3600 * 1000;
 
 const ALL_FISH_PONDS = [
@@ -558,15 +558,65 @@ export async function runGm01DailySummary(
 
   try {
     const token = await fetchFeishuTenantToken(appId, appSecret);
-    const [fishRecords, vegRecords, laborRecords] = await Promise.all([
+    const [fishRecords, vegRecords, d1LaborLogs, d1TomorrowPlans] = await Promise.all([
       fetchAllRecords(token, baseToken, GM01_FISH_TABLE_ID),
       fetchAllRecords(token, baseToken, GM01_VEG_TABLE_ID),
-      fetchAllRecords(token, laborBaseToken, GM01_LABOR_TABLE_ID),
+      env.INTEL_DB.prepare(
+        `SELECT worker_name, zone, task_desc, hours, work_units, recorder_name
+         FROM labor_work_logs
+         WHERE site_code = 'GM01' AND work_date = ?1 AND status = 'active'
+         ORDER BY created_at_utc ASC`,
+      )
+        .bind(dateStr)
+        .all<{
+          worker_name: string;
+          zone: string;
+          task_desc: string;
+          hours: number;
+          work_units: number;
+          recorder_name: string;
+        }>(),
+      env.INTEL_DB.prepare(
+        `SELECT planned_headcount, plan_note, recorder_name
+         FROM labor_daily_plans
+         WHERE site_code = 'GM01' AND plan_date = ?1`,
+      )
+        .bind(toBjtDateStr(Date.parse(`${dateStr}T12:00:00.000Z`) + 24 * 3600 * 1000))
+        .all<{ planned_headcount: number; plan_note: string; recorder_name: string }>(),
     ]);
 
     const fishLines = buildFishSummaryLines(fishRecords, dateStr);
     const vegLines = buildVegSummaryLines(vegRecords, dateStr);
-    const laborLines = buildLaborSummaryLines(laborRecords, dateStr);
+    const laborRows = d1LaborLogs.results ?? [];
+    const planRows = d1TomorrowPlans.results ?? [];
+    const laborLines: string[] = [];
+    if (laborRows.length === 0) {
+      laborLines.push(`• ⚠️ 今日（${dateStr}）尚未登记临时工出勤，请带班同事前往运营助手补录`);
+    } else {
+      const distinctWorkers = new Set(laborRows.map((r) => r.worker_name));
+      const totalUnits = Math.round(laborRows.reduce((s, r) => s + Number(r.work_units || 0), 0) * 1000) / 1000;
+      const zones = [...new Set(laborRows.map((r) => r.zone))];
+      laborLines.push(
+        `• 今日实际出勤 **${distinctWorkers.size} 人**（共 **${totalUnits} 人天**），区域：${zones.join("、")}`,
+      );
+      const groupedByTask = new Map<string, string[]>();
+      for (const r of laborRows) {
+        const key = `${r.zone}｜${r.task_desc}（${r.work_units}工）`;
+        const arr = groupedByTask.get(key) ?? [];
+        arr.push(r.worker_name);
+        groupedByTask.set(key, arr);
+      }
+      for (const [taskKey, names] of groupedByTask.entries()) {
+        laborLines.push(`• ${taskKey}：${names.join("、")}`);
+      }
+    }
+    if (planRows.length === 0) {
+      laborLines.push("• ⚠️ 明日派工计划尚未登记");
+    } else {
+      const totalPlanned = planRows.reduce((s, p) => s + Number(p.planned_headcount || 0), 0);
+      const notes = planRows.map((p) => p.plan_note).filter(Boolean).join("；");
+      laborLines.push(`• 明日预计用工：**${totalPlanned} 人**${notes ? `（${notes}）` : ""}`);
+    }
 
     const cardPayload = {
       msg_type: "interactive",
@@ -640,7 +690,7 @@ export async function runGm01DailySummary(
         .bind(
           runKey,
           "gm01_daily",
-          fishRecords.length + vegRecords.length + laborRecords.length,
+          fishRecords.length + vegRecords.length + laborRows.length,
           0,
           0,
           isOk ? 1 : 0,
@@ -830,13 +880,20 @@ export async function runGm01MorningDispatch(
   }
 
   try {
-    const token = await fetchFeishuTenantToken(appId, appSecret);
-    const laborRecords = await fetchAllRecords(token, laborBaseToken, GM01_LABOR_TABLE_ID);
-    const yestAudit = analyzeLaborForDate(laborRecords, yesterdayStr);
+    const planRes = await env.INTEL_DB.prepare(
+      `SELECT planned_headcount, plan_note, recorder_name
+       FROM labor_daily_plans
+       WHERE site_code = 'GM01' AND plan_date = ?1`,
+    )
+      .bind(todayStr)
+      .all<{ planned_headcount: number; plan_note: string; recorder_name: string }>();
 
-    const isExplicitZero =
-      yestAudit.hasRecord && yestAudit.tomorrowTotalPeople === 0 && yestAudit.tomorrowPlans.length === 0;
-    const isMissingPlan = !yestAudit.tomorrowHasPlan;
+    const plans = planRes.results ?? [];
+    const totalPlanned = plans.reduce((s, p) => s + Number(p.planned_headcount || 0), 0);
+    const planNotes = plans.map((p) => p.plan_note).filter(Boolean);
+
+    const isExplicitZero = plans.length > 0 && totalPlanned === 0 && planNotes.length === 0;
+    const isMissingPlan = plans.length === 0;
 
     const cardPayload = isExplicitZero
       ? {
@@ -854,7 +911,7 @@ export async function runGm01MorningDispatch(
                 tag: "div",
                 text: {
                   tag: "lark_md",
-                  content: `**今日无人派工**（昨日已确认今日暂不需要临时工）。\n如现场临时增派人手，请于今日 **17:00** 如实填报。`,
+                  content: `**今日无人派工**（昨日已确认今日暂不需要临时工）。\n如现场临时增派人手，请于今日 **17:00** 在运营助手如实登记。`,
                 },
               },
             ],
@@ -876,7 +933,7 @@ export async function runGm01MorningDispatch(
                   tag: "div",
                   text: {
                     tag: "lark_md",
-                    content: `**今日无人派工**（昨日 ${yesterdayStr} 未录入今日派工计划：${yestAudit.tomorrowIssues.join("；")}）。\n如今天实际有用工需求，**请现场主管立即在群内明确分工**，避免“先干活、下班后再回忆补账”。`,
+                    content: `**今日无人派工**（昨日 ${yesterdayStr} 未录入今日派工计划）。\n如今天实际有用工需求，**请现场主管立即在群内明确分工**，避免“先干活、下班后再回忆补账”。`,
                   },
                 },
                 {
@@ -884,7 +941,7 @@ export async function runGm01MorningDispatch(
                   actions: [
                     {
                       tag: "button",
-                      text: { tag: "plain_text", content: "今日 17:00 填报用工与明日计划" },
+                      text: { tag: "plain_text", content: "前往运营助手登记用工与明日计划" },
                       type: "primary",
                       url: GM01_LABOR_FORM_URL,
                     },
@@ -908,7 +965,7 @@ export async function runGm01MorningDispatch(
                   tag: "div",
                   text: {
                     tag: "lark_md",
-                    content: `• **预计用工**：**${yestAudit.tomorrowTotalPeople} 人**\n• **今日工作内容**：${yestAudit.tomorrowPlans.join("；")}\n\n请现场带班按此分工推进，下午 **17:00** 对照验收并填报实际出勤与明日计划。`,
+                    content: `• **预计用工**：**${totalPlanned} 人**\n• **今日工作内容**：${planNotes.join("；") || "按现场分工推进"}\n\n请现场带班按此分工推进，下午 **17:00** 对照验收并登记实际出勤与明日计划。`,
                   },
                 },
               ],
@@ -922,7 +979,7 @@ export async function runGm01MorningDispatch(
           run_key, edition, fetched_count, new_count, selected_count, sent_count, status, detail, started_at, finished_at
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
       )
-        .bind(runKey, "gm01_morning_dispatch", laborRecords.length, 0, 0, isOk ? 1 : 0, isOk ? "ok" : "error", detail, startedAt, nowIsoUtc())
+        .bind(runKey, "gm01_morning_dispatch", plans.length, 0, 0, isOk ? 1 : 0, isOk ? "ok" : "error", detail, startedAt, nowIsoUtc())
         .run();
     }
     return { ok: isOk, runKey, detail };
@@ -993,74 +1050,61 @@ export async function runGm01WeeklyLaborReport(
   }
 
   try {
-    const token = await fetchFeishuTenantToken(appId, appSecret);
-    const records = await fetchAllRecords(token, laborBaseToken, GM01_LABOR_TABLE_ID);
-    const weekRows = records
-      .map((r) => ({ date: extractBjtDate(r.fields["用工日期"]), fields: r.fields }))
-      .filter((r) => r.date >= startDate && r.date <= endDate)
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const res = await env.INTEL_DB.prepare(
+      `SELECT work_date, worker_name, zone, task_desc, duration_mode, hours, work_units
+       FROM labor_work_logs
+       WHERE site_code = 'GM01' AND work_date >= ?1 AND work_date <= ?2 AND status = 'active'
+       ORDER BY work_date ASC, created_at_utc ASC`,
+    )
+      .bind(startDate, endDate)
+      .all<{
+        work_date: string;
+        worker_name: string;
+        zone: string;
+        task_desc: string;
+        duration_mode: string;
+        hours: number;
+        work_units: number;
+      }>();
 
-    const byWorker = new Map<string, WorkerWeeklySummary>();
-    const auditNotes: string[] = [];
+    const weekRows = res.results ?? [];
+    const byWorker = new Map<
+      string,
+      { name: string; totalUnits: number; totalHours: number; details: string[] }
+    >();
 
     for (const row of weekRows) {
-      const selected = extractMultiSelect(row.fields["出勤临时工姓名"]).filter((n) => n !== "其他临时工");
-      const newName = extractText(row.fields["新增临时工姓名"]);
-      const workers = [...selected];
-      if (newName) workers.push(`${newName}(新)`);
-
-      const headcount = extractNumber(row.fields["实际出勤人数"]) ?? 0;
-      if (headcount > 0 && workers.length !== headcount) {
-        auditNotes.push(`${row.date.slice(5)}：填报 ${headcount} 人，名单仅核实 ${workers.length} 人`);
-      }
-
-      const duration = extractText(row.fields["用工时长"]);
-      const hours = extractNumber(row.fields["小时数"]);
-      const workDesc =
-        extractText(row.fields["工作内容详细说明"]) ||
-        extractText(row.fields["其他工作内容说明"]) ||
-        extractMultiSelect(row.fields["工作内容标签"]).filter((t) => t !== "其他").join("、") ||
-        "未注明工作内容";
-
-      const shortDate = row.date.slice(5);
+      const cur = byWorker.get(row.worker_name) ?? {
+        name: row.worker_name,
+        totalUnits: 0,
+        totalHours: 0,
+        details: [],
+      };
+      cur.totalUnits += Number(row.work_units || 0);
+      cur.totalHours += Number(row.hours || 0);
+      const shortDate = row.work_date.slice(5);
       const durLabel =
-        duration === "按小时/加班"
-          ? hours !== null
-            ? `${hours}小时`
-            : "按小时(未填小时数)"
-          : duration || "未注明时长";
-
-      for (const name of workers) {
-        const cur = byWorker.get(name) ?? { name, fullDays: 0, halfDays: 0, totalHours: 0, details: [] };
-        if (duration === "全天(1工)") cur.fullDays += 1;
-        else if (duration === "半天(0.5工)") cur.halfDays += 1;
-        else if (duration === "按小时/加班" && hours !== null) cur.totalHours += hours;
-
-        cur.details.push(`${shortDate}(${durLabel})：${workDesc}`);
-        byWorker.set(name, cur);
-      }
+        row.duration_mode === "hourly"
+          ? `${row.hours}小时`
+          : row.duration_mode === "half_day"
+            ? "半天"
+            : "全天";
+      cur.details.push(`${shortDate}(${durLabel} · ${row.zone})：${row.task_desc}`);
+      byWorker.set(row.worker_name, cur);
     }
 
     const workerBlocks: string[] = [];
     if (byWorker.size === 0) {
       workerBlocks.push(`• 本周（${startDate} ~ ${endDate}）暂无临时工出勤记录`);
     } else {
-      const sorted = [...byWorker.values()].sort((a, b) => {
-        const scoreA = a.fullDays + a.halfDays * 0.5 + a.totalHours / 8;
-        const scoreB = b.fullDays + b.halfDays * 0.5 + b.totalHours / 8;
-        return scoreB - scoreA;
-      });
+      const sorted = [...byWorker.values()].sort((a, b) => b.totalUnits - a.totalUnits);
       for (const w of sorted) {
-        const rawManDays = w.fullDays + w.halfDays * 0.5 + w.totalHours / 8;
-        const totalManDays = Number(rawManDays.toFixed(3));
-        const hourHint = w.totalHours > 0 ? `，含 ${w.totalHours} 小时折算` : "";
-        const summaryStr = totalManDays > 0 ? `**${totalManDays} 天**${hourHint}` : "时长待核";
-        workerBlocks.push(`**${w.name}**（合计：${summaryStr}）\n${w.details.map((d) => `  - ${d}`).join("\n")}`);
+        const totalManDays = Math.round(w.totalUnits * 1000) / 1000;
+        const totalHours = Math.round(w.totalHours * 10) / 10;
+        workerBlocks.push(
+          `**${w.name}**（合计：**${totalManDays} 天** / ${totalHours} 小时）\n${w.details.map((d) => `  - ${d}`).join("\n")}`,
+        );
       }
-    }
-
-    if (auditNotes.length > 0) {
-      workerBlocks.push(`---\n**⚠️ 本周待核对记录（人数与名单不符）**：\n${auditNotes.map((n) => `  - ${n}`).join("\n")}`);
     }
 
     const cardPayload = {

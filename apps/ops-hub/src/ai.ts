@@ -1,0 +1,455 @@
+import {
+  type AiGatewayConfig,
+  type AiUsageContext,
+  type ConversationMessage,
+  runDecision,
+  runInteraction,
+} from "@aquaponics/ai";
+import {
+  checkWritableDate,
+  isValidDateStr,
+  normalizeDuration,
+  queryDailyPlans,
+  queryLaborLogs,
+  queryLaborSummary,
+} from "./labor-service";
+import {
+  type AuthUser,
+  type DraftLaborEntry,
+  type DraftLaborPayload,
+  type DurationMode,
+  type Env,
+  type LaborWorkLogRow,
+  type LaborWorkerRow,
+  addDaysToDateStr,
+  getBeijingDateStr,
+} from "./types";
+
+async function getGatewayConfig(env: Env): Promise<AiGatewayConfig> {
+  const apiKey = await env.GEMINI_API_KEY_SECRET.get();
+  return {
+    accountId: env.CLOUDFLARE_ACCOUNT_ID,
+    gatewayName: env.AI_GATEWAY_NAME || "beike",
+    apiKey,
+  };
+}
+
+function buildUsageContext(
+  env: Env,
+  user: AuthUser,
+  scenario: string,
+  sessionId?: string | null,
+): AiUsageContext {
+  return {
+    db: env.CORE_DB,
+    service: "ops-hub",
+    scenario,
+    actorType: "user",
+    actorOpenId: user.openId,
+    actorName: user.name,
+    actorDepartment: user.departmentNames.join(",") || null,
+    sessionId: sessionId ?? null,
+  };
+}
+
+export type OpsIntent =
+  | "record_labor"
+  | "update_labor"
+  | "query_labor"
+  | "confirm_submit"
+  | "general_chat";
+
+export interface OpsDecisionResult {
+  intent: OpsIntent;
+  userConfirmedSubmit: boolean;
+  isReadyToSubmit: boolean;
+}
+
+const VALID_INTENTS: OpsIntent[] = [
+  "record_labor",
+  "update_labor",
+  "query_labor",
+  "confirm_submit",
+  "general_chat",
+];
+
+export async function evaluateOpsIntent(
+  env: Env,
+  user: AuthUser,
+  params: {
+    sessionId: string;
+    latestUserMessage: string;
+    transcriptText: string;
+    currentDraft: DraftLaborPayload | null;
+  },
+): Promise<OpsDecisionResult> {
+  const hasReadyDraft =
+    Boolean(params.currentDraft) &&
+    (params.currentDraft?.entries.length ?? 0) > 0 &&
+    (params.currentDraft?.missingItems.length ?? 0) === 0;
+
+  const inputBlock = [
+    `【当前已有待提交草稿】${hasReadyDraft ? "有（信息已齐备）" : "无或尚不完整"}`,
+    params.currentDraft ? JSON.stringify(params.currentDraft) : "(无草稿)",
+    "",
+    "【近期对话记录】",
+    params.transcriptText,
+    "",
+    "【用户最新消息】",
+    params.latestUserMessage,
+  ].join("\n");
+
+  const res = await runDecision({
+    config: await getGatewayConfig(env),
+    input: inputBlock,
+    usageContext: buildUsageContext(env, user, "ops_intent_decision", params.sessionId),
+    questions: {
+      intent: {
+        type: "choice",
+        options: VALID_INTENTS,
+        instructions:
+          "Classify the user's latest intent: 'record_labor' (reporting new or backfilling yesterday's temp labor), 'update_labor' (modifying/deleting already-submitted records), 'query_labor' (asking statistics, worker counts, man-days, or historical records), 'confirm_submit' (explicitly confirming to submit the already-ready draft), or 'general_chat'.",
+      },
+      user_confirmed_submit: {
+        type: "noul",
+        instructions:
+          "Did the user explicitly tell the assistant to submit/save the already-prepared draft right now (e.g., '确认提交', '好的记下来吧', '提交吧', '没错就按这个记')?",
+      },
+      is_ready_to_submit: {
+        type: "noul",
+        instructions:
+          "For a labor recording request, are ALL required fields clear (work date, work zone/area, worker names, duration/hours, and task description)?",
+      },
+    },
+  });
+
+  const rawIntent = String(res.answers.intent?.answer ?? "record_labor") as OpsIntent;
+  const intent = VALID_INTENTS.includes(rawIntent) ? rawIntent : "record_labor";
+
+  return {
+    intent,
+    userConfirmedSubmit: Boolean(res.answers.user_confirmed_submit?.answer) && hasReadyDraft,
+    isReadyToSubmit: Boolean(res.answers.is_ready_to_submit?.answer),
+  };
+}
+
+function parseJsonObject<T>(text: string): T | null {
+  const cleaned = text
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```$/i, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as T;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+export async function handleLaborQueryTurn(
+  env: Env,
+  user: AuthUser,
+  params: {
+    sessionId: string;
+    latestUserMessage: string;
+    previousInteractionId: string | null;
+    fallbackHistory: ConversationMessage[];
+  },
+): Promise<{ reply: string; interactionId: string | null }> {
+  const today = getBeijingDateStr(0);
+  const yesterday = getBeijingDateStr(-1);
+  const weekAgo = getBeijingDateStr(-6);
+
+  const parseSchema = {
+    type: "object",
+    properties: {
+      startDate: { type: "string", description: "YYYY-MM-DD" },
+      endDate: { type: "string", description: "YYYY-MM-DD" },
+      workerName: { type: ["string", "null"] },
+      zone: { type: ["string", "null"] },
+      includeDetails: { type: "boolean" },
+    },
+    required: ["startDate", "endDate", "includeDetails"],
+  };
+
+  const parseResult = await runInteraction({
+    config: await getGatewayConfig(env),
+    profile: "lightweight",
+    input: `今天是 ${today}（昨天 ${yesterday}，近7天起点 ${weekAgo}）。请从用户问题中提取查询条件：${params.latestUserMessage}`,
+    systemInstruction:
+      "你是基地用工数据查询条件解析器。请严格输出 JSON，将“今天/昨天/上周/本月/某天”等自然语言转换为 YYYY-MM-DD 日期范围。若未指明日期，默认查询最近 7 天。",
+    responseFormat: parseSchema,
+    temperature: 0.1,
+    usageContext: buildUsageContext(env, user, "ops_query_parse", params.sessionId),
+  });
+
+  const parsed = parseJsonObject<{
+    startDate?: string;
+    endDate?: string;
+    workerName?: string | null;
+    zone?: string | null;
+    includeDetails?: boolean;
+  }>(parseResult.outputText);
+
+  const startDate =
+    parsed?.startDate && isValidDateStr(parsed.startDate) ? parsed.startDate : weekAgo;
+  const endDate = parsed?.endDate && isValidDateStr(parsed.endDate) ? parsed.endDate : today;
+  const workerName = parsed?.workerName?.trim() || undefined;
+  const zone = parsed?.zone?.trim() || undefined;
+
+  const [summary, details, todayPlans] = await Promise.all([
+    queryLaborSummary(env, { startDate, endDate, workerName, zone }),
+    parsed?.includeDetails !== false
+      ? queryLaborLogs(env, { startDate, endDate, workerName, zone, limit: 60 })
+      : Promise.resolve([]),
+    queryDailyPlans(env, addDaysToDateStr(today, 1)),
+  ]);
+
+  const answerResult = await runInteraction({
+    config: await getGatewayConfig(env),
+    profile: "balanced",
+    previousInteractionId: params.previousInteractionId,
+    fallbackHistory: params.fallbackHistory,
+    systemInstruction: [
+      "你是光明基地的运营统计助手。请用通俗、亲切、条理清晰的中文直接回答同事的问题。",
+      "严格遵守：只能依据下面提供的真实统计结果回答，绝对不要编造任何数字或人名；不要使用任何英文技术术语或代码词。",
+      "若查询区间内没有记录，请明确告知该时间段暂无用工记录。",
+    ].join("\n"),
+    input: [
+      `用户问题：${params.latestUserMessage}`,
+      `查询区间：${startDate} 至 ${endDate}`,
+      `汇总数据：${JSON.stringify(summary)}`,
+      `明日用工计划：${JSON.stringify(todayPlans)}`,
+      details.length > 0 ? `明细记录（最多60条）：${JSON.stringify(details)}` : "明细记录：无",
+    ].join("\n\n"),
+    temperature: 0.2,
+    usageContext: buildUsageContext(env, user, "ops_query_answer", params.sessionId),
+  });
+
+  return {
+    reply: answerResult.outputText.trim(),
+    interactionId: answerResult.interactionId,
+  };
+}
+
+interface RawAiDraftOutput {
+  assistantReply: string;
+  draft: {
+    workDate: string;
+    entries: Array<{
+      workerName: string;
+      zone: string;
+      taskDesc: string;
+      durationMode: DurationMode;
+      hours: number;
+    }>;
+    tomorrowPlan: {
+      planDate: string;
+      plannedHeadcount: number;
+      planNote: string;
+    } | null;
+    missingItems: string[];
+    notes: string;
+  } | null;
+}
+
+export async function handleLaborClarificationTurn(
+  env: Env,
+  user: AuthUser,
+  params: {
+    sessionId: string;
+    latestUserMessage: string;
+    previousInteractionId: string | null;
+    fallbackHistory: ConversationMessage[];
+    currentDraft: DraftLaborPayload | null;
+    workers: LaborWorkerRow[];
+    recentLogs: LaborWorkLogRow[];
+  },
+): Promise<{
+  reply: string;
+  draft: DraftLaborPayload | null;
+  draftStatus: "clarifying" | "ready";
+  interactionId: string | null;
+}> {
+  const today = getBeijingDateStr(0);
+  const yesterday = getBeijingDateStr(-1);
+  const rosterList = params.workers
+    .map((w) => (w.skillTag && w.skillTag !== "普通" ? `${w.name}(${w.skillTag})` : w.name))
+    .join("、");
+
+  const outputSchema = {
+    type: "object",
+    properties: {
+      assistantReply: { type: "string" },
+      draft: {
+        type: ["object", "null"],
+        properties: {
+          workDate: { type: "string" },
+          entries: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                workerName: { type: "string" },
+                zone: { type: "string" },
+                taskDesc: { type: "string" },
+                durationMode: { type: "string", enum: ["full_day", "half_day", "hourly"] },
+                hours: { type: "number" },
+              },
+              required: ["workerName", "zone", "taskDesc", "durationMode", "hours"],
+            },
+          },
+          tomorrowPlan: {
+            type: ["object", "null"],
+            properties: {
+              planDate: { type: "string" },
+              plannedHeadcount: { type: "number" },
+              planNote: { type: "string" },
+            },
+            required: ["planDate", "plannedHeadcount", "planNote"],
+          },
+          missingItems: {
+            type: "array",
+            items: { type: "string" },
+          },
+          notes: { type: "string" },
+        },
+        required: ["workDate", "entries", "missingItems", "notes"],
+      },
+    },
+    required: ["assistantReply", "draft"],
+  };
+
+  const roleNote =
+    user.role === "admin"
+      ? "当前同事是管理员，允许补录或修改任意历史日期的数据。"
+      : `当前同事是普通带班同事，系统规定仅允许填报或修改今天（${today}）和昨天（${yesterday}）的数据；若对方试图补录更早日期，请礼貌提示请联系管理员。`;
+
+  const systemInstruction = [
+    "你是光明基地的临时工用工登记助手。你的任务是用通俗、亲切的大白话，引导带班同事把临时工出勤情况说清楚，并整理成一人一行的明细草稿。",
+    `今天是 ${today}，昨天是 ${yesterday}。${roleNote}`,
+    `当前在册临时工花名册（供参考对齐姓名）：${rosterList || "暂无"}`,
+    "拆解规则：",
+    "1. 如果同一天不同人干了不同的活、在不同区域或工时不同，必须拆成多条独立的 entries（一人一任务一行）。",
+    "2. 每条 entry 必须包含：工人姓名(workerName)、工作区域(zone，如 B2大棚/B3大棚/鱼池区)、具体工作内容(taskDesc)、工时模式(durationMode: full_day=全天8小时, half_day=半天4小时, hourly=按小时) 与 hours。",
+    "3. 如果用户还没说清日期（未提今天还是昨天时可默认今天并在回复中确认）、区域、具体人员名单、或者干了全天/半天/几小时，请把缺项写入 missingItems，并在 assistantReply 中用简洁的问句一次性追问清楚。",
+    "4. 如果名字只在花名册中有相近名字（如只说了姓或昵称），请先追问确认全名；如果是全新的临时工名字且用户已说清全名，可以写入草稿并提醒‘提交时会自动加入花名册’。",
+    "5. 如果 missingItems 为空且 entries 至少有 1 条，请在 assistantReply 中清晰复述整理好的记录，并告诉同事：可以直接点击下方的「确认提交」按钮，或者直接回复「确认提交」由你帮忙记入台账。",
+    "严格要求：绝对不要在回复中使用任何英文技术术语、数据库名词或代码字段名。",
+  ].join("\n");
+
+  const input = [
+    `当前登录同事：${user.name}`,
+    params.currentDraft
+      ? `当前草稿状态：${JSON.stringify(params.currentDraft)}`
+      : "当前草稿状态：暂无",
+    params.recentLogs.length > 0
+      ? `今明两天已提交记录参考（防止重复漏记）：${JSON.stringify(params.recentLogs.slice(0, 20))}`
+      : "今昨两天暂无已提交记录",
+    `用户最新输入：${params.latestUserMessage}`,
+  ].join("\n\n");
+
+  const aiRes = await runInteraction({
+    config: await getGatewayConfig(env),
+    profile: "balanced",
+    previousInteractionId: params.previousInteractionId,
+    fallbackHistory: params.fallbackHistory,
+    systemInstruction,
+    input,
+    responseFormat: outputSchema,
+    temperature: 0.2,
+    usageContext: buildUsageContext(env, user, "ops_labor_clarify", params.sessionId),
+  });
+
+  const parsed = parseJsonObject<RawAiDraftOutput>(aiRes.outputText);
+  if (!parsed) {
+    return {
+      reply: aiRes.outputText.trim() || "我没太听明白，能再说一下今天有哪些临时工、在哪个区域干了什么活吗？",
+      draft: params.currentDraft,
+      draftStatus: "clarifying",
+      interactionId: aiRes.interactionId,
+    };
+  }
+
+  let normalizedDraft: DraftLaborPayload | null = null;
+  let draftStatus: "clarifying" | "ready" = "clarifying";
+  let reply = parsed.assistantReply?.trim() || "请核对以下信息。";
+
+  if (parsed.draft) {
+    const workDate = isValidDateStr(parsed.draft.workDate) ? parsed.draft.workDate : today;
+    const workerByName = new Map(params.workers.map((w) => [w.name.trim(), w]));
+    const entries: DraftLaborEntry[] = (parsed.draft.entries ?? [])
+      .filter((e) => e.workerName?.trim())
+      .map((e, idx) => {
+        const name = e.workerName.trim();
+        const matched = workerByName.get(name);
+        const norm = normalizeDuration(e.durationMode ?? "full_day", e.hours);
+        return {
+          tempId: `tmp_${idx + 1}_${Date.now()}`,
+          workerName: name,
+          matchedWorkerId: matched?.id ?? null,
+          isNewWorker: !matched,
+          zone: e.zone?.trim() || "",
+          taskDesc: e.taskDesc?.trim() || "",
+          durationMode: norm.durationMode,
+          hours: norm.hours,
+          workUnits: norm.workUnits,
+        };
+      });
+
+    const missingItems = [...(parsed.draft.missingItems ?? [])];
+    for (const entry of entries) {
+      if (!entry.zone) missingItems.push(`${entry.workerName} 的工作区域`);
+      if (!entry.taskDesc) missingItems.push(`${entry.workerName} 的具体工作内容`);
+    }
+
+    const datePermission = checkWritableDate(workDate, user);
+    if (!datePermission.ok) {
+      missingItems.push(datePermission.message);
+      if (!reply.includes("管理员")) {
+        reply = `${datePermission.message}\n\n${reply}`;
+      }
+    }
+
+    const tomorrowPlan =
+      parsed.draft.tomorrowPlan &&
+      Number.isFinite(parsed.draft.tomorrowPlan.plannedHeadcount)
+        ? {
+            planDate: isValidDateStr(parsed.draft.tomorrowPlan.planDate)
+              ? parsed.draft.tomorrowPlan.planDate
+              : addDaysToDateStr(workDate, 1),
+            plannedHeadcount: Math.max(0, Math.round(parsed.draft.tomorrowPlan.plannedHeadcount)),
+            planNote: parsed.draft.tomorrowPlan.planNote?.trim() || "",
+          }
+        : null;
+
+    normalizedDraft = {
+      workDate,
+      entries,
+      tomorrowPlan,
+      missingItems: [...new Set(missingItems)],
+      notes: parsed.draft.notes?.trim() || "",
+    };
+
+    if (entries.length > 0 && normalizedDraft.missingItems.length === 0 && datePermission.ok) {
+      draftStatus = "ready";
+    }
+  }
+
+  return {
+    reply,
+    draft: normalizedDraft,
+    draftStatus,
+    interactionId: aiRes.interactionId,
+  };
+}
