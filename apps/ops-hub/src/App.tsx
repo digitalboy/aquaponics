@@ -8,6 +8,7 @@ import {
   LoadingSpinner,
   LoadingState,
   MarkdownView,
+  ThemeToggle,
 } from "@aquaponics/ui";
 import { Bot, MessageSquarePlus, Send, Sparkles, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -267,15 +268,15 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-slate-50">
-      <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
+    <div className="flex h-screen flex-col bg-background text-foreground">
+      <header className="flex shrink-0 items-center justify-between border-b border-border bg-card px-4 py-2.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Sparkles className="h-4 w-4" />
           </div>
           <div>
-            <div className="text-sm font-semibold text-slate-900">光明基地 · 运营问答助手</div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-sm font-semibold text-foreground">光明基地 · 运营问答助手</div>
+            <div className="text-[11px] text-muted-foreground">
               {user.role === "admin"
                 ? "管理员权限（支持历史补录与修改）"
                 : `带班同事（支持今天 ${today} 与昨天 ${yesterday} 登记/补录）`}
@@ -302,6 +303,7 @@ export default function App() {
             )}
             {creatingSession ? "创建中..." : "新对话"}
           </Button>
+          <ThemeToggle defaultTheme="light" />
         </div>
       </header>
 

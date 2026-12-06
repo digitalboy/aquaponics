@@ -1,3 +1,4 @@
+import { ThemeToggle } from "@aquaponics/ui";
 import { CameraMonitorGrid } from "@aquaponics/video-player";
 import { Lock, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -44,12 +45,15 @@ export function App() {
             </div>
           </div>
 
-          {!isAdmin && (
-            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background/80 px-3 py-1 text-xs text-muted-foreground">
-              <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
-              <span>每 5 秒自动更新现场画面</span>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {!isAdmin && (
+              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background/80 px-3 py-1 text-xs text-muted-foreground">
+                <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
+                <span>每 5 秒自动更新现场画面</span>
+              </div>
+            )}
+            <ThemeToggle defaultTheme="dark" />
+          </div>
         </div>
       </header>
 

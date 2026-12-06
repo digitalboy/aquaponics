@@ -4,6 +4,7 @@ import {
   LoadingState,
   MarkdownView,
   SkeletonBlock,
+  ThemeToggle,
 } from "@aquaponics/ui";
 import {
   Bot,
@@ -260,23 +261,23 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-slate-50 text-slate-900">
+    <div className="flex h-screen flex-col bg-background text-foreground">
       {/* 顶部栏 */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Sparkles className="h-4 w-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold text-slate-900">采购需求助手</h1>
-              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">
+              <h1 className="text-sm font-semibold text-foreground">采购需求助手</h1>
+              <span className="rounded bg-accent px-1.5 py-0.5 text-[11px] text-accent-foreground">
                 买前先核对 · 避免买错料
               </span>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-600">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
           {activeSession && (
             <button
               type="button"
@@ -291,11 +292,12 @@ export default function App() {
           <button
             type="button"
             onClick={auth.logout}
-            className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-600 hover:bg-slate-100"
+            className="flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
           >
             <LogOut className="h-3.5 w-3.5" />
             退出
           </button>
+          <ThemeToggle defaultTheme="light" />
         </div>
       </header>
 

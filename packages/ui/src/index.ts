@@ -13,5 +13,6 @@ export * from "./components/ui/select";
 export * from "./components/ui/separator";
 export * from "./components/ui/slider";
 export * from "./components/ui/tabs";
+export * from "./components/ui/theme-toggle";
 export * from "./components/ui/toggle-group";
 export * from "./lib/utils";

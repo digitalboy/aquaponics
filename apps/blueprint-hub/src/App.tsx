@@ -1,3 +1,4 @@
+import { ThemeToggle } from "@aquaponics/ui";
 import { Compass, Cpu, LogOut, Map, Network, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AssetLandingPage } from "./components/AssetLandingPage";
@@ -110,6 +111,7 @@ export function App() {
                 <LogOut className="h-3 w-3" />
               </button>
             )}
+            <ThemeToggle defaultTheme="dark" />
           </nav>
         </div>
       </header>

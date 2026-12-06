@@ -15,6 +15,7 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  ThemeToggle,
 } from "@aquaponics/ui";
 import {
   BookOpen,
@@ -325,6 +326,7 @@ function IntelDashboardApp() {
               <RefreshCw className={loading ? "animate-spin" : ""} />
               刷新
             </Button>
+            <ThemeToggle defaultTheme="dark" />
           </div>
         </div>
       </header>
