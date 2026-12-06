@@ -1,3 +1,4 @@
+import { MarkdownView } from "@aquaponics/ui";
 import {
   Bot,
   CheckCircle2,
@@ -313,13 +314,13 @@ export default function App() {
                       </div>
                     )}
                     <div
-                      className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                      className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                         m.role === "user"
-                          ? "bg-emerald-600 text-white"
+                          ? "whitespace-pre-wrap bg-emerald-600 text-white"
                           : "border border-slate-200 bg-white text-slate-800 shadow-xs"
                       }`}
                     >
-                      {m.content}
+                      {m.role === "user" ? m.content : <MarkdownView content={m.content} />}
                     </div>
                     {m.role === "user" && (
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-700">
