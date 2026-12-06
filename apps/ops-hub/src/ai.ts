@@ -252,6 +252,8 @@ interface RawAiDraftOutput {
     workDate: string;
     entries: Array<{
       workerName: string;
+      newWorkerPhone?: string | null;
+      newWorkerIdCard?: string | null;
       zone: string;
       taskDesc: string;
       durationMode: DurationMode;
@@ -305,6 +307,8 @@ export async function handleLaborClarificationTurn(
               type: "object",
               properties: {
                 workerName: { type: "string" },
+                newWorkerPhone: { type: ["string", "null"] },
+                newWorkerIdCard: { type: ["string", "null"] },
                 zone: { type: "string" },
                 taskDesc: { type: "string" },
                 durationMode: { type: "string", enum: ["full_day", "half_day", "hourly"] },
@@ -347,7 +351,7 @@ export async function handleLaborClarificationTurn(
     "1. 如果同一天不同人干了不同的活、在不同区域或工时不同，必须拆成多条独立的 entries（一人一任务一行）。",
     "2. 每条 entry 必须包含：工人姓名(workerName)、工作区域(zone，如 B2大棚/B3大棚/鱼池区)、具体工作内容(taskDesc)、工时模式(durationMode: full_day=全天8小时, half_day=半天4小时, hourly=按小时) 与 hours。",
     "3. 如果用户还没说清日期（未提今天还是昨天时可默认今天并在回复中确认）、区域、具体人员名单、或者干了全天/半天/几小时，请把缺项写入 missingItems，并在 assistantReply 中用简洁的问句一次性追问清楚。",
-    "4. 【语音同音字与近音姓名核对（极重要）】现场同事大量使用手机语音输入，极易产生同音或近音错别字（如“莫振确”被识别成“莫振权/莫振全”、“魏正强”被识别成“魏志强”）。只要输入的姓名未精确命中花名册，但与花名册中某位工人读音相同/相近（同音字、平翘舌/前后鼻音相近、仅一字之差），**严禁直接当作新人！** 必须先将该待确认姓名写入 missingItems，并在 assistantReply 中主动向同事确认（例如：‘花名册里有【莫振确】，您刚才说的“莫振权”是不是指的是【莫振确】？’）；只有同事明确回复‘不是，是新来的某某某’时，才作为新临时工处理。若仅说了姓或昵称，同样先追问确认全名。",
+    "4. 【语音同音字与新人建档双拦截（极重要）】现场同事大量使用手机语音输入，极易产生同音或近音错别字（如“莫振确”被识别成“莫振权/莫振全”、“魏正强”被识别成“魏志强”）。只要输入的姓名未精确命中花名册，但与花名册中某位工人读音相同/相近，**严禁直接当作新人！** 必须先将该待确认姓名写入 missingItems，并在 assistantReply 中主动向同事确认是不是花名册里的那位。若同事明确说是新来的临时工，**建档必须有人名且同时具备手机号码或身份证号（至少一项），否则必须拦截提交！** 请把缺失手机号/身份证号写入 missingItems，并在 assistantReply 中明确告知：‘【姓名】是新临时工，为防止重名混淆，请提供他的手机号或身份证号（至少一项），补齐后才能建档记入台账。’",
     "5. 如果 missingItems 为空且 entries 至少有 1 条，请在 assistantReply 中清晰复述整理好的记录，并告诉同事：可以直接点击下方的「确认提交」按钮，或者直接回复「确认提交」由你帮忙记入台账。",
     "严格要求：绝对不要在回复中使用任何英文技术术语、数据库名词或代码字段名。",
   ].join("\n");
@@ -403,6 +407,8 @@ export async function handleLaborClarificationTurn(
           workerName: name,
           matchedWorkerId: matched?.id ?? null,
           isNewWorker: !matched,
+          newWorkerPhone: e.newWorkerPhone?.trim() || null,
+          newWorkerIdCard: e.newWorkerIdCard?.trim() || null,
           zone: e.zone?.trim() || "",
           taskDesc: e.taskDesc?.trim() || "",
           durationMode: norm.durationMode,
@@ -415,6 +421,9 @@ export async function handleLaborClarificationTurn(
     for (const entry of entries) {
       if (!entry.zone) missingItems.push(`${entry.workerName} 的工作区域`);
       if (!entry.taskDesc) missingItems.push(`${entry.workerName} 的具体工作内容`);
+      if (entry.isNewWorker && !entry.newWorkerPhone && !entry.newWorkerIdCard) {
+        missingItems.push(`新临时工【${entry.workerName}】需提供手机号或身份证号（至少一项）`);
+      }
     }
 
     const datePermission = checkWritableDate(workDate, user);

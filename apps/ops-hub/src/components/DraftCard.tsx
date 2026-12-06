@@ -74,7 +74,13 @@ export function DraftCard({
     !submitted &&
     !submitting &&
     draft.entries.length > 0 &&
-    draft.entries.every((e) => e.workerName.trim() && e.zone.trim() && e.taskDesc.trim()) &&
+    draft.entries.every(
+      (e) =>
+        e.workerName.trim() &&
+        e.zone.trim() &&
+        e.taskDesc.trim() &&
+        (!e.isNewWorker || Boolean(e.newWorkerPhone?.trim() || e.newWorkerIdCard?.trim())),
+    ) &&
     draft.missingItems.length === 0;
 
   return (
@@ -182,6 +188,27 @@ export function DraftCard({
                 </Button>
               )}
             </div>
+            {entry.isNewWorker && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-amber-100 pt-2 sm:col-span-12">
+                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+                  新人建档必填（至少填一项）
+                </Badge>
+                <Input
+                  value={entry.newWorkerPhone ?? ""}
+                  disabled={submitted}
+                  placeholder="手机号（11位）"
+                  onChange={(e) => updateEntry(idx, { newWorkerPhone: e.target.value })}
+                  className="h-7 w-40 text-xs"
+                />
+                <Input
+                  value={entry.newWorkerIdCard ?? ""}
+                  disabled={submitted}
+                  placeholder="身份证号（18位）"
+                  onChange={(e) => updateEntry(idx, { newWorkerIdCard: e.target.value })}
+                  className="h-7 w-48 text-xs"
+                />
+              </div>
+            )}
           </div>
         ))}
       </div>

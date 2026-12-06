@@ -68,6 +68,8 @@ function mapWorkerRow(row: Record<string, unknown>): LaborWorkerRow {
     siteCode: String(row.site_code),
     name: String(row.name),
     skillTag: String(row.skill_tag ?? "普通"),
+    phone: row.phone ? String(row.phone) : null,
+    idCard: row.id_card ? String(row.id_card) : null,
     defaultDailyRateFen:
       row.default_daily_rate_fen === null || row.default_daily_rate_fen === undefined
         ? null
@@ -128,6 +130,7 @@ async function resolveOrCreateWorker(
   env: Env,
   siteCode: string,
   rawName: string,
+  identity?: { phone?: string | null; idCard?: string | null },
 ): Promise<{ worker: LaborWorkerRow; created: boolean }> {
   const name = rawName.trim();
   if (!name) {
@@ -151,13 +154,28 @@ async function resolveOrCreateWorker(
     return { worker: mapWorkerRow(existing), created: false };
   }
 
+  // 经验备注：新建临时工档案必须提供手机号或身份证号（至少一项），防止同名人员混淆算错工资
+  const phone = identity?.phone?.trim() || null;
+  const idCard = identity?.idCard?.trim() || null;
+  if (!phone && !idCard) {
+    throw new BusinessError(
+      `新临时工【${name}】尚未建档，必须提供手机号码或身份证号（至少一项）才能建档，防止同名混淆。`,
+    );
+  }
+  if (phone && !/^1\d{10}$/.test(phone)) {
+    throw new BusinessError(`新临时工【${name}】的手机号格式不正确（应为11位数字）。`);
+  }
+  if (idCard && !/^[0-9Xx]{15,18}$/.test(idCard)) {
+    throw new BusinessError(`新临时工【${name}】的身份证号格式不正确（应为15至18位）。`);
+  }
+
   const now = nowIsoUtc();
   const id = `lw_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   await env.CORE_DB.prepare(
-    `INSERT INTO labor_workers (id, site_code, name, skill_tag, status, created_at_utc, updated_at_utc)
-     VALUES (?, ?, ?, '普通', 'active', ?, ?)`,
+    `INSERT INTO labor_workers (id, site_code, name, skill_tag, phone, id_card, status, created_at_utc, updated_at_utc)
+     VALUES (?, ?, ?, '普通', ?, ?, 'active', ?, ?)`,
   )
-    .bind(id, siteCode, name, now, now)
+    .bind(id, siteCode, name, phone, idCard, now, now)
     .run();
 
   return {
@@ -166,6 +184,8 @@ async function resolveOrCreateWorker(
       siteCode,
       name,
       skillTag: "普通",
+      phone,
+      idCard,
       defaultDailyRateFen: null,
       status: "active",
       createdAtUtc: now,
@@ -240,7 +260,10 @@ export async function submitLaborDraft(
       throw new BusinessError("每条用工记录都必须包含工人姓名、工作区域和工作内容。");
     }
 
-    const { worker, created } = await resolveOrCreateWorker(env, siteCode, entry.workerName);
+    const { worker, created } = await resolveOrCreateWorker(env, siteCode, entry.workerName, {
+      phone: entry.newWorkerPhone,
+      idCard: entry.newWorkerIdCard,
+    });
     if (created) newlyCreatedWorkers.push(worker.name);
 
     const norm = normalizeDuration(entry.durationMode, entry.hours);

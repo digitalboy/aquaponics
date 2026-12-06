@@ -31,6 +31,8 @@ export interface LaborWorkerRow {
   siteCode: string;
   name: string;
   skillTag: string;
+  phone: string | null;
+  idCard: string | null;
   defaultDailyRateFen: number | null;
   status: "active" | "inactive";
   createdAtUtc: string;
@@ -72,6 +74,8 @@ export interface DraftLaborEntry {
   workerName: string;
   matchedWorkerId: string | null;
   isNewWorker: boolean;
+  newWorkerPhone?: string | null;
+  newWorkerIdCard?: string | null;
   zone: string;
   taskDesc: string;
   durationMode: DurationMode;
