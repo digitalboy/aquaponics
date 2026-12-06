@@ -74,7 +74,8 @@ export type AssetLifecycleStatus =
   | "idle"
   | "repairing"
   | "lost"
-  | "retired";
+  | "retired"
+  | "returned";
 
 export interface ExistingAssetSummary {
   id: string;
