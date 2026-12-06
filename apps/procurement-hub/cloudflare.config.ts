@@ -16,8 +16,8 @@ export default defineConfig({
       AI_GATEWAY_NAME: bindings.text("beike"),
       VIDEO_GATEWAY_URL: bindings.text("https://video-gw.guoshu.dev"),
       PROCUREMENT_DB: bindings.d1({
-        name: "aquaponics-procurement-db",
-        id: "ea3bfc66-4526-4f31-bd19-f97f49e44f48",
+        name: "guoshu-core-db",
+        id: "e16dddc5-ad63-4dd6-8f79-82af5bac37ff",
       }),
     },
   },

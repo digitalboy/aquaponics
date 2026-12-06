@@ -25,8 +25,8 @@ export default defineConfig({
 			GM01_BASE_TOKEN: bindings.text("JiwabfeCgaMA8ksr9vOc8gvGnVg"),
 			GM01_LABOR_BASE_TOKEN: bindings.text("T4E4b9le9atu9Qsxh4ccKhcVn4z"),
 			INTEL_DB: bindings.d1({
-				name: "aquaponics-agri-intel-db",
-				id: "3423d090-1e2d-40a9-903b-d27d3c145d9a",
+				name: "guoshu-core-db",
+				id: "e16dddc5-ad63-4dd6-8f79-82af5bac37ff",
 			}),
 		},
 	},

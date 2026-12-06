@@ -62,14 +62,14 @@ async function processUserMessageTurn(
   const userTs = nowIsoUtc();
 
   await env.PROCUREMENT_DB.prepare(
-    `INSERT INTO procurement_messages (id, session_id, role, content, created_at_utc)
+    `INSERT INTO proc_messages (id, session_id, role, content, created_at_utc)
      VALUES (?, ?, 'user', ?, ?)`,
   )
     .bind(userMsgId, session.id, userMessage, userTs)
     .run();
 
   const historyRows = await env.PROCUREMENT_DB.prepare(
-    `SELECT * FROM procurement_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
+    `SELECT * FROM proc_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
   )
     .bind(session.id)
     .all<Record<string, unknown>>();
@@ -103,7 +103,7 @@ async function processUserMessageTurn(
       : session.title;
 
   await env.PROCUREMENT_DB.prepare(
-    `INSERT INTO procurement_messages
+    `INSERT INTO proc_messages
        (id, session_id, role, content, decision_snapshot_json, interaction_id, created_at_utc)
      VALUES (?, ?, 'assistant', ?, ?, ?, ?)`,
   )
@@ -118,7 +118,7 @@ async function processUserMessageTurn(
     .run();
 
   await env.PROCUREMENT_DB.prepare(
-    `UPDATE procurement_sessions
+    `UPDATE proc_sessions
      SET title = ?,
          category = ?,
          status = ?,
@@ -141,13 +141,13 @@ async function processUserMessageTurn(
     .run();
 
   const updatedRow = await env.PROCUREMENT_DB.prepare(
-    `SELECT * FROM procurement_sessions WHERE id = ?`,
+    `SELECT * FROM proc_sessions WHERE id = ?`,
   )
     .bind(session.id)
     .first<Record<string, unknown>>();
 
   const updatedMessages = await env.PROCUREMENT_DB.prepare(
-    `SELECT * FROM procurement_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
+    `SELECT * FROM proc_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
   )
     .bind(session.id)
     .all<Record<string, unknown>>();
@@ -194,7 +194,7 @@ export default {
       // GET /api/sessions
       if (url.pathname === "/api/sessions" && request.method === "GET") {
         const rows = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM procurement_sessions
+          `SELECT * FROM proc_sessions
            WHERE requester_open_id = ?
            ORDER BY updated_at_utc DESC
            LIMIT 50`,
@@ -216,7 +216,7 @@ export default {
         const initialTitle = initialMessage ? initialMessage.slice(0, 36) : "新建采购需求澄清";
 
         await env.PROCUREMENT_DB.prepare(
-          `INSERT INTO procurement_sessions
+          `INSERT INTO proc_sessions
              (id, requester_open_id, requester_name, title, category, status, created_at_utc, updated_at_utc)
            VALUES (?, ?, ?, ?, 'unclear', 'clarifying', ?, ?)`,
         )
@@ -224,7 +224,7 @@ export default {
           .run();
 
         const createdRow = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM procurement_sessions WHERE id = ?`,
+          `SELECT * FROM proc_sessions WHERE id = ?`,
         )
           .bind(id)
           .first<Record<string, unknown>>();
@@ -243,7 +243,7 @@ export default {
       if (sessionMatch && request.method === "GET") {
         const sessionId = sessionMatch[1];
         const row = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM procurement_sessions WHERE id = ? AND requester_open_id = ?`,
+          `SELECT * FROM proc_sessions WHERE id = ? AND requester_open_id = ?`,
         )
           .bind(sessionId, user.openId)
           .first<Record<string, unknown>>();
@@ -251,7 +251,7 @@ export default {
           return jsonResponse({ error: "会话不存在" }, 404);
         }
         const msgRows = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM procurement_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
+          `SELECT * FROM proc_messages WHERE session_id = ? ORDER BY created_at_utc ASC`,
         )
           .bind(sessionId)
           .all<Record<string, unknown>>();
@@ -266,7 +266,7 @@ export default {
       if (msgMatch && request.method === "POST") {
         const sessionId = msgMatch[1];
         const row = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM procurement_sessions WHERE id = ? AND requester_open_id = ?`,
+          `SELECT * FROM proc_sessions WHERE id = ? AND requester_open_id = ?`,
         )
           .bind(sessionId, user.openId)
           .first<Record<string, unknown>>();
@@ -291,7 +291,7 @@ export default {
       if (confirmMatch && request.method === "POST") {
         const sessionId = confirmMatch[1];
         const row = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM procurement_sessions WHERE id = ? AND requester_open_id = ?`,
+          `SELECT * FROM proc_sessions WHERE id = ? AND requester_open_id = ?`,
         )
           .bind(sessionId, user.openId)
           .first<Record<string, unknown>>();
@@ -332,7 +332,7 @@ export default {
         const overrideReason = (body.overrideReason ?? "").trim() || null;
 
         await env.PROCUREMENT_DB.prepare(
-          `UPDATE procurement_sessions
+          `UPDATE proc_sessions
            SET status = 'confirmed_for_inquiry',
                override_conflict = ?,
                override_reason = ?,
@@ -343,7 +343,7 @@ export default {
           .run();
 
         await env.PROCUREMENT_DB.prepare(
-          `INSERT INTO inquiry_queue
+          `INSERT INTO proc_inquiry_queue
              (id, session_id, requester_open_id, requester_name, status, confirmed_spec_json, override_conflict, override_reason, created_at_utc, updated_at_utc)
            VALUES (?, ?, ?, ?, 'pending_edge', ?, ?, ?, ?, ?)`,
         )
@@ -361,7 +361,7 @@ export default {
           .run();
 
         const updatedRow = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM procurement_sessions WHERE id = ?`,
+          `SELECT * FROM proc_sessions WHERE id = ?`,
         )
           .bind(session.id)
           .first<Record<string, unknown>>();

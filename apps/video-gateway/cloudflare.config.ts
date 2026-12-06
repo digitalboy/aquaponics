@@ -26,8 +26,8 @@ export default defineConfig({
 			ALERT_COOLDOWN_SEC: bindings.text("1800"),
 			DIGEST_INTERVAL_SEC: bindings.text("3600"),
 			VIDEO_DB: bindings.d1({
-				name: "aquaponics-video-db",
-				id: "872bd8e2-012e-4922-bc43-8b48314e87f2",
+				name: "guoshu-core-db",
+				id: "e16dddc5-ad63-4dd6-8f79-82af5bac37ff",
 			}),
 			VIDEO_R2: bindings.r2({
 				name: "aquaponics-video-media",
