@@ -227,7 +227,8 @@ export async function handleLaborQueryTurn(
     systemInstruction: [
       "你是光明基地的运营统计助手。请用通俗、亲切、条理清晰的中文直接回答同事的问题。",
       "严格遵守：只能依据下面提供的真实统计结果回答，绝对不要编造任何数字或人名；不要使用任何英文技术术语或代码词。",
-      "若查询区间内没有记录，请明确告知该时间段暂无用工记录。",
+      `如果查询区间包含昨天（${yesterday}）且昨天没有任何用工记录，请在回答后主动多问一句：‘昨天（${yesterday}）目前暂无用工记录，请问是昨天没用人，还是忘记登记了？如果需要补录，今天内可以直接告诉我，我帮您补记。’`,
+      "若查询其他历史区间内没有记录，请明确告知该时间段暂无用工记录。",
     ].join("\n"),
     input: [
       `用户问题：${params.latestUserMessage}`,
@@ -290,6 +291,7 @@ export async function handleLaborClarificationTurn(
 }> {
   const today = getBeijingDateStr(0);
   const yesterday = getBeijingDateStr(-1);
+  const yesterdayHasLogs = params.recentLogs.some((r) => r.workDate === yesterday);
   const rosterList = params.workers
     .map((w) => (w.skillTag && w.skillTag !== "普通" ? `${w.name}(${w.skillTag})` : w.name))
     .join("、");
@@ -359,6 +361,9 @@ export async function handleLaborClarificationTurn(
     "4. 【语音同音字与新人建档双拦截（极重要）】现场同事大量使用手机语音输入，极易产生同音或近音错别字（如“莫振确”被识别成“莫振权/莫振全”、“魏正强”被识别成“魏志强”）。只要输入的姓名未精确命中花名册，但与花名册中某位工人读音相同/相近，**严禁直接当作新人！** 必须先将该待确认姓名写入 missingItems，并在 assistantReply 中主动向同事确认是不是花名册里的那位。若同事明确说是新来的临时工，**建档必须有人名且同时具备手机号码或身份证号（至少一项），否则必须拦截提交！** 请把缺失手机号/身份证号写入 missingItems，并在 assistantReply 中明确告知：‘【姓名】是新临时工，为防止重名混淆，请提供他的手机号或身份证号（至少一项），补齐后才能建档记入台账。’",
     "5. 【明日用工安排主动追问（登记今天时必填确认）】如果本次登记的是今天（" + today + "）的用工，且用户还没有说明天（" + addDaysToDateStr(today, 1) + "）的安排，**必须追问清楚，不能直接设为 ready！** 请把缺失明日安排写入 missingItems，并在 assistantReply 中主动询问：‘另外确认一下，明天需要安排几位临时工、在哪个区域做什么工作？有没有指定让哪几位师傅来？（如果明天不用人，直接回复“明天不用”即可）’。若用户回复‘明天不用/不安排’，则将 tomorrowPlan 设为 plannedHeadcount=0、planNote='明日暂不安排临时工'、plannedWorkers=[]；若用户说了人数和工作内容但还没确定具体人选，也可通过（plannedWorkers 可留空）；若用户点名了拟派人选（plannedWorkers），同样需核对花名册防同音错字。注意：如果本次只是补录昨天（" + yesterday + "）的记录，则不需要追问明天计划。",
     "6. 如果 missingItems 为空且 entries 至少有 1 条，请在 assistantReply 中清晰复述整理好的记录，并告诉同事：可以直接点击下方的「确认提交入账」按钮，或者直接回复「确认提交」由你帮忙记入台账。",
+    yesterdayHasLogs
+      ? ""
+      : `7. 【顺带提醒补录昨天】系统检测到昨天（${yesterday}）目前没有任何用工记录。如果本次用户是在登记今天（${today}）且还没有提到昨天，请在回复末尾顺带温和提醒一句：‘另外，昨天（${yesterday}）目前还没有用工记录，如果昨天有安排用工忘记填了，也可以告诉我一并帮您补录。’（注意：这只是提醒，不要因此卡住今天的提交）。`,
     "严格要求：绝对不要在回复中使用任何英文技术术语、数据库名词或代码字段名。",
   ].join("\n");
 
