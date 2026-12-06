@@ -12,6 +12,18 @@ const QUICK_PROMPTS = [
   "看看昨天和今天分别安排了哪些人干什么活",
 ];
 
+function formatLocalShortDateTime(isoUtc: string): string {
+  const d = new Date(isoUtc);
+  if (Number.isNaN(d.getTime())) return isoUtc.slice(0, 10);
+  return d.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [today, setToday] = useState("");
@@ -318,7 +330,7 @@ export default function App() {
               >
                 <div className="truncate">{s.title}</div>
                 <div className="mt-0.5 flex items-center justify-between text-[10px] text-slate-400">
-                  <span>{s.updatedAtUtc.slice(0, 10)}</span>
+                  <span>{formatLocalShortDateTime(s.updatedAtUtc)}</span>
                   <span>
                     {s.status === "submitted"
                       ? "已入账"
