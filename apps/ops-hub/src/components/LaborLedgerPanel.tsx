@@ -8,6 +8,10 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  LoadingOverlay,
+  LoadingSpinner,
+  LoadingState,
+  SkeletonBlock,
 } from "@aquaponics/ui";
 import { Calendar, Lock, Pencil, RefreshCw, Trash2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -56,6 +60,7 @@ export function LaborLedgerPanel({
   const [editTask, setEditTask] = useState("");
   const [editMode, setEditMode] = useState<DurationMode>("full_day");
   const [editHours, setEditHours] = useState(8);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<LaborWorkLogRow | null>(null);
   const [confirmDeleteName, setConfirmDeleteName] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -104,6 +109,7 @@ export function LaborLedgerPanel({
 
   const saveEdit = async (logId: string) => {
     setError("");
+    setSavingEdit(true);
     try {
       const res = await fetch(`/api/labor/logs/${logId}`, {
         method: "PATCH",
@@ -122,6 +128,8 @@ export function LaborLedgerPanel({
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "修改失败");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -283,7 +291,18 @@ export function LaborLedgerPanel({
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className="relative space-y-2">
+        <LoadingOverlay
+          visible={loading && logs.length > 0}
+          scene="db-read"
+          label="正在刷新用工台账..."
+        />
+        {loading && logs.length === 0 && (
+          <div className="space-y-2.5 py-2">
+            <LoadingState scene="db-read" label="正在读取用工台账..." />
+            <SkeletonBlock lines={4} />
+          </div>
+        )}
         {logs.length === 0 && !loading && (
           <div className="py-8 text-center text-xs text-slate-400">当前时间段暂无用工记录</div>
         )}
@@ -331,10 +350,12 @@ export function LaborLedgerPanel({
                     <Button
                       type="button"
                       size="sm"
+                      disabled={savingEdit}
                       onClick={() => void saveEdit(log.id)}
                       className="h-7 bg-emerald-600 text-xs text-white"
                     >
-                      保存
+                      {savingEdit && <LoadingSpinner size="sm" className="mr-1 text-white" />}
+                      {savingEdit ? "保存中..." : "保存"}
                     </Button>
                     <Button
                       type="button"
@@ -470,6 +491,7 @@ export function LaborLedgerPanel({
               }
               onClick={() => void confirmDelete()}
             >
+              {deleting && <LoadingSpinner size="sm" className="mr-1.5 text-white" />}
               {deleting ? "正在删除..." : "确认删除"}
             </Button>
           </div>

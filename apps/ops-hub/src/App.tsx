@@ -1,4 +1,12 @@
-import { Badge, Button, Card, MarkdownView } from "@aquaponics/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  LoadingOverlay,
+  LoadingSpinner,
+  LoadingState,
+  MarkdownView,
+} from "@aquaponics/ui";
 import { Bot, LogIn, MessageSquarePlus, Send, Sparkles, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DraftCard } from "./components/DraftCard";
@@ -38,6 +46,8 @@ export default function App() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [loadingSession, setLoadingSession] = useState(false);
+  const [creatingSession, setCreatingSession] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [ledgerRefresh, setLedgerRefresh] = useState(0);
   const [mobileTab, setMobileTab] = useState<"chat" | "ledger">("chat");
@@ -57,37 +67,48 @@ export default function App() {
   };
 
   const openSession = async (sessionId: string) => {
-    const res = await fetch(`/api/sessions/${sessionId}`);
-    if (!res.ok) return;
-    const data = (await res.json()) as {
-      session: OpsSessionSummary;
-      messages: OpsMessageRecord[];
-    };
-    setActiveSession(data.session);
-    setMessages(data.messages ?? []);
-    setDraft(data.session.draftPayload ?? null);
+    setLoadingSession(true);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        session: OpsSessionSummary;
+        messages: OpsMessageRecord[];
+      };
+      setActiveSession(data.session);
+      setMessages(data.messages ?? []);
+      setDraft(data.session.draftPayload ?? null);
+    } finally {
+      setLoadingSession(false);
+    }
   };
 
   const createNewSession = async () => {
+    if (creatingSession) return null;
     setErrorMsg("");
-    const res = await fetch("/api/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    if (!res.ok) {
-      setErrorMsg("创建新对话失败，请稍后重试。");
-      return null;
+    setCreatingSession(true);
+    try {
+      const res = await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) {
+        setErrorMsg("创建新对话失败，请稍后重试。");
+        return null;
+      }
+      const data = (await res.json()) as {
+        session: OpsSessionSummary;
+        messages: OpsMessageRecord[];
+      };
+      setActiveSession(data.session);
+      setMessages([]);
+      setDraft(null);
+      await loadSessions();
+      return data.session;
+    } finally {
+      setCreatingSession(false);
     }
-    const data = (await res.json()) as {
-      session: OpsSessionSummary;
-      messages: OpsMessageRecord[];
-    };
-    setActiveSession(data.session);
-    setMessages([]);
-    setDraft(null);
-    await loadSessions();
-    return data.session;
   };
 
   useEffect(() => {
@@ -221,9 +242,12 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-        正在加载光明基地运营助手...
-      </div>
+      <LoadingState
+        variant="fullscreen"
+        scene="auth"
+        label="正在核对登录状态..."
+        description="光明基地运营助手"
+      />
     );
   }
 
@@ -276,11 +300,16 @@ export default function App() {
             type="button"
             variant="outline"
             size="sm"
+            disabled={creatingSession}
             onClick={() => void createNewSession()}
             className="h-8 text-xs"
           >
-            <MessageSquarePlus className="mr-1.5 h-3.5 w-3.5" />
-            新对话
+            {creatingSession ? (
+              <LoadingSpinner size="sm" className="mr-1.5" />
+            ) : (
+              <MessageSquarePlus className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            {creatingSession ? "创建中..." : "新对话"}
           </Button>
         </div>
       </header>
@@ -348,10 +377,20 @@ export default function App() {
 
         {/* 中间主对话区 */}
         <main
-          className={`flex min-w-0 flex-1 flex-col ${
+          className={`relative flex min-w-0 flex-1 flex-col ${
             mobileTab === "chat" ? "flex" : "hidden lg:flex"
           }`}
         >
+          <LoadingOverlay
+            visible={loadingSession}
+            scene="db-read"
+            label="正在读取历史对话..."
+          />
+          <LoadingOverlay
+            visible={submitting}
+            scene="db-write"
+            label="正在记入用工台账..."
+          />
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             {messages.length === 0 && (
               <div className="mx-auto max-w-xl py-8 text-center">
@@ -408,10 +447,12 @@ export default function App() {
             ))}
 
             {sending && (
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <Bot className="h-4 w-4 animate-pulse text-emerald-600" />
-                <span>正在整理与核对信息，请稍候...</span>
-              </div>
+              <LoadingState
+                variant="card"
+                scene="ai"
+                label="正在整理与核对您的说明..."
+                description="正在识别人员、区域、工时或查询统计数据，请稍候"
+              />
             )}
 
             {draft && draft.entries.length > 0 && (
@@ -456,8 +497,12 @@ export default function App() {
                 onClick={() => void sendMessage()}
                 className="h-10 shrink-0 bg-emerald-600 px-4 text-white hover:bg-emerald-700"
               >
-                <Send className="mr-1.5 h-4 w-4" />
-                发送
+                {sending ? (
+                  <LoadingSpinner size="sm" className="mr-1.5 text-white" />
+                ) : (
+                  <Send className="mr-1.5 h-4 w-4" />
+                )}
+                {sending ? "处理中" : "发送"}
               </Button>
             </div>
           </div>

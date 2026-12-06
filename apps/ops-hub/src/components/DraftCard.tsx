@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Input } from "@aquaponics/ui";
+import { Badge, Button, Card, Input, LoadingSpinner } from "@aquaponics/ui";
 import { CheckCircle2, Plus, Trash2, AlertCircle } from "lucide-react";
 import type { DraftLaborEntry, DraftLaborPayload, DurationMode } from "../types";
 
@@ -253,6 +253,7 @@ export function DraftCard({
               onClick={onSubmit}
               className="h-8 bg-emerald-600 text-xs text-white hover:bg-emerald-700"
             >
+              {submitting && <LoadingSpinner size="sm" className="mr-1.5 text-white" />}
               {submitting ? "正在记入..." : "确认提交入账"}
             </Button>
           </div>
