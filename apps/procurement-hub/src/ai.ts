@@ -252,6 +252,7 @@ export async function generateClarificationTurn(
     "   - 若台账中**没有**可用同类资产（0 条，或历史记录均为 lost/retired/returned）：在 discoveredAssets 中输出一条 `create_if_absent`（品牌、型号、价格留空），并在 replyMarkdown 里顺带轻声提示“已顺手帮您把这把/台 XX 记入待补充的资产清单”。",
     "   - 若台账中**已有**同类资产且状态为 `in_use` / `idle`：先不要重复创建！如果用户还没说明总数，必须在 replyMarkdown 中顺便问一句（例如：‘看到台账里之前已有 1 把网线压线钳，请问您现在手里的是同一把，还是总共有两把？’）；若用户已明确回答了实际总数（如两把），则输出 `update_quantity` 并填好 matchAssetId 和最新 quantity。",
     "   - 若台账中同类资产状态为 `repairing`（维修中）：提醒用户台账里有一台正在维修，确认本次是买新机替换还是买维修配件。",
+    "   - 【资产准入红线（严禁辅材污染台账）】：散装或已敷设的连接件与辅材（如网线、PVC线槽、桥架直段、线管、水晶头、扎带、螺丝、生料带、单根跳线等）**严禁**记入 discoveredAssets（工程连接由图纸拓扑负责，耗材花销由BOM负责）；只有具有独立实体身份、可单独盘点/维修的工具设备（如压线钳、水泵、交换机、探头），或用户明确表示库房有**整箱/整卷未开封高价值备品**（如“整箱305m屏蔽网线”，以整箱为1个单位记为 consumable）时，才可建档。",
     "   - 本轮若未涉及已有资产盘点，discoveredAssets 传空数组 `[]`。",
     "6. 必须严格输出一个合法的 JSON 对象（不要输出 JSON 以外的额外散文），结构如下：",
     JSON.stringify(
@@ -475,6 +476,7 @@ export async function generateClarificationTurn(
       const extractPrompt = [
         "从以下对话中提取用户明确提到【已经拥有】的现有工具或设备，并对照已有台账决定动作。",
         "规则：若已有台账中没有同类可用资产（或只有 lost/retired/returned），action=create_if_absent；若已有同类 in_use/idle 资产且用户明确了新总数，action=update_quantity 并填 matchAssetId。",
+        "准入红线：散装或已敷设的网线、线槽、线管、水晶头、扎带、螺丝、单根跳线等辅材严禁提取入库（除非明确是整箱/整卷未开封备品），遇到此类辅材请直接返回 []。",
         `用户输入：${params.userMessage}`,
         `AI 回复：${String(parsed.replyMarkdown ?? "")}`,
         `已有台账：${JSON.stringify(params.existingAssets)}`,
