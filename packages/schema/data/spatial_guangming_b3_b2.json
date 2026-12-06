@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-06T09:05:00.000Z",
+  "calibrated_at_utc": "2026-12-06T09:15:00.000Z",
   "base_elevation_m": {
     "value_m": 60.0,
     "status": "estimated",
@@ -323,6 +323,39 @@
       "name": "B3 中央控制柜至南缘线槽连通 PVC 支线槽 (10×6cm)",
       "pose": { "x_m": 33.06, "y_m": 0, "z_m": 35.318, "yaw_deg": 90, "status": "confirmed", "note": "居中对齐 AP-CTRL 中心线(X=33.06m)，北起控制柜南缘(35.055m)，南至透水砖南缘地面线槽北缘(35.58m)" },
       "length_m": { "value_m": 0.525, "status": "confirmed", "note": "Z: 35.055m ~ 35.58m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
+    },
+    {
+      "object_id": "B3-TROUGH-EAST-NORTH",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 东路北侧地面 PVC 线槽 (10×6cm)",
+      "pose": { "x_m": 54.45, "y_m": 0, "z_m": 21.0, "yaw_deg": 0, "status": "confirmed", "note": "紧贴东路北缘(21.05m)外侧(Z:20.95~21.05m)，西起主路东侧线槽东缘(39.50m)，东至东路尽头缓冲门西侧门墙(69.40m)" },
+      "length_m": { "value_m": 29.9, "status": "confirmed", "note": "X: 39.50m ~ 69.40m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
+    },
+    {
+      "object_id": "B3-TROUGH-EAST-SOUTH",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 东路南侧地面 PVC 线槽 (10×6cm)",
+      "pose": { "x_m": 54.45, "y_m": 0, "z_m": 23.1, "yaw_deg": 0, "status": "confirmed", "note": "紧贴东路南缘(23.05m)外侧(Z:23.05~23.15m)，西起主路东侧线槽东缘(39.50m)，东至东路尽头缓冲门西侧门墙(69.40m)" },
+      "length_m": { "value_m": 29.9, "status": "confirmed", "note": "X: 39.50m ~ 69.40m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
+    },
+    {
+      "object_id": "B3-TROUGH-WEST-NORTH",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 西路北侧地面 PVC 线槽 (至西墙滑动门墙根, 10×6cm)",
+      "pose": { "x_m": 18.26, "y_m": 0, "z_m": 16.95, "yaw_deg": 0, "status": "confirmed", "note": "紧贴西路北缘(17.00m)外侧(Z:16.90~17.00m)，西起西墙内侧滑动门墙根(0.12m)，东至主路西侧线槽西缘(36.40m)" },
+      "length_m": { "value_m": 36.28, "status": "confirmed", "note": "X: 0.12m ~ 36.40m" },
       "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
       "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
     },
