@@ -1,4 +1,4 @@
-import { type AiGatewayConfig, runDecision, runInteraction } from "@aquaponics/ai";
+import { type AiGatewayConfig, createGeminiClient, runDecision, runInteraction } from "@aquaponics/ai";
 import { getEngineeringContext } from "./ssot-context";
 import type {
   ClarificationTurnResult,
@@ -284,21 +284,40 @@ export async function generateClarificationTurn(
     params.currentDraftSpec ? JSON.stringify(params.currentDraftSpec, null, 2) : "(首次对话，尚无草稿)",
   ].join("\n");
 
+  const gatewayConfig = await getGatewayConfig(env);
+
   const interactionRes = await runInteraction({
-    config: await getGatewayConfig(env),
+    config: gatewayConfig,
     input: turnInput,
     systemInstruction,
     previousInteractionId: params.previousInteractionId,
     fallbackHistory: params.history.map((m) => ({ role: m.role, content: m.content })),
+    // 【经验教训注释】2026-12-06 实测发现：若 responseFormat 中未将 discoveredAssets 列入 required
+    // 且未声明 items.properties，gemini-3.6-flash 会在 replyMarkdown 中口头回复“已记入资产清单”，
+    // 但 JSON 中省略 discoveredAssets 字段导致 D1 未实际落库。因此必须显式声明完整 Schema 并列入 required。
     responseFormat: {
       type: "object",
       properties: {
         replyMarkdown: { type: "string" },
         quickReplies: { type: "array", items: { type: "string" } },
-        discoveredAssets: { type: "array", items: { type: "object" } },
+        discoveredAssets: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              action: { type: "string", enum: ["create_if_absent", "update_quantity"] },
+              matchAssetId: { type: ["string", "null"] },
+              name: { type: "string" },
+              category: { type: "string", enum: ["A", "B", "C", "D", "E"] },
+              quantity: { type: "integer" },
+              note: { type: "string" },
+            },
+            required: ["action", "name", "category", "quantity"],
+          },
+        },
         draftSpec: { type: "object" },
       },
-      required: ["replyMarkdown", "quickReplies", "draftSpec"],
+      required: ["replyMarkdown", "quickReplies", "discoveredAssets", "draftSpec"],
     },
     temperature: 0.2,
   });
@@ -371,7 +390,7 @@ export async function generateClarificationTurn(
       : [],
   };
 
-  const discoveredAssets: DiscoveredAssetAction[] = Array.isArray(parsed.discoveredAssets)
+  let discoveredAssets: DiscoveredAssetAction[] = Array.isArray(parsed.discoveredAssets)
     ? parsed.discoveredAssets
         .filter((a) => a && typeof a.name === "string" && a.name.trim().length > 0)
         .map((a) => ({
@@ -393,6 +412,54 @@ export async function generateClarificationTurn(
           note: a.note ? String(a.note).trim() : "",
         }))
     : [];
+
+  // 双保险兜底：若 Decisions 判别模型已识别到用户提及现有资产，但主澄清输出漏掉了 discoveredAssets，
+  // 立即用轻量模型专门提取结构化资产动作，杜绝“嘴上说已记入、数据库却为 0”的假动作。
+  if (params.decision.mentionsExistingAsset && discoveredAssets.length === 0) {
+    try {
+      const ai = createGeminiClient(gatewayConfig);
+      const extractPrompt = [
+        "从以下对话中提取用户明确提到【已经拥有】的现有工具或设备，并对照已有台账决定动作。",
+        "规则：若已有台账中没有同类可用资产（或只有 lost/retired/returned），action=create_if_absent；若已有同类 in_use/idle 资产且用户明确了新总数，action=update_quantity 并填 matchAssetId。",
+        `用户输入：${params.userMessage}`,
+        `AI 回复：${String(parsed.replyMarkdown ?? "")}`,
+        `已有台账：${JSON.stringify(params.existingAssets)}`,
+        '返回 JSON 数组：[{"action":"create_if_absent"|"update_quantity","matchAssetId":string|null,"name":string,"category":"A"|"B"|"C"|"D"|"E","quantity":number,"note":string}]',
+      ].join("\n");
+      const extractResp = await ai.models.generateContent({
+        model: "gemini-3.5-flash-lite",
+        contents: extractPrompt,
+        config: { responseMimeType: "application/json", temperature: 0.1 },
+      });
+      const extracted = JSON.parse(stripJsonFence(extractResp.text ?? "[]")) as Array<
+        Partial<DiscoveredAssetAction>
+      >;
+      if (Array.isArray(extracted)) {
+        discoveredAssets = extracted
+          .filter((a) => a && typeof a.name === "string" && a.name.trim().length > 0)
+          .map((a) => ({
+            action: a.action === "update_quantity" ? "update_quantity" : "create_if_absent",
+            matchAssetId: a.matchAssetId ? String(a.matchAssetId) : null,
+            name: String(a.name).trim(),
+            category:
+              a.category === "A" ||
+              a.category === "B" ||
+              a.category === "C" ||
+              a.category === "D" ||
+              a.category === "E"
+                ? a.category
+                : "C",
+            quantity:
+              a.quantity !== undefined && Number.isFinite(Number(a.quantity)) && Number(a.quantity) > 0
+                ? Math.round(Number(a.quantity))
+                : 1,
+            note: a.note ? String(a.note).trim() : "对话中自动发现",
+          }));
+      }
+    } catch {
+      // 兜底提取失败不阻断主澄清流程
+    }
+  }
 
   return {
     replyMarkdown: String(parsed.replyMarkdown ?? "请进一步补充采购规格参数。"),
