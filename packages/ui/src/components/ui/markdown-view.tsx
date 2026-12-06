@@ -23,7 +23,7 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
   return (
     <div
       className={cn(
-        "space-y-2 text-sm leading-relaxed text-slate-800 break-words",
+        "space-y-2 text-sm leading-relaxed text-foreground break-words",
         className,
       )}
     >
@@ -31,19 +31,19 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
         remarkPlugins={[remarkGfm]}
         components={{
           h1: ({ children }) => (
-            <h1 className="mt-3 mb-1.5 text-base font-semibold text-slate-900">{children}</h1>
+            <h1 className="mt-3 mb-1.5 text-base font-semibold text-foreground">{children}</h1>
           ),
           h2: ({ children }) => (
-            <h2 className="mt-2.5 mb-1 text-sm font-semibold text-slate-900">{children}</h2>
+            <h2 className="mt-2.5 mb-1 text-sm font-semibold text-foreground">{children}</h2>
           ),
           h3: ({ children }) => (
-            <h3 className="mt-2 mb-1 text-sm font-medium text-slate-900">{children}</h3>
+            <h3 className="mt-2 mb-1 text-sm font-medium text-foreground">{children}</h3>
           ),
           p: ({ children }) => <p className="leading-relaxed">{children}</p>,
           strong: ({ children }) => (
-            <strong className="font-semibold text-slate-950">{children}</strong>
+            <strong className="font-semibold text-foreground">{children}</strong>
           ),
-          em: ({ children }) => <em className="text-slate-600 italic">{children}</em>,
+          em: ({ children }) => <em className="text-muted-foreground italic">{children}</em>,
           ul: ({ children }) => (
             <ul className="my-1.5 list-disc space-y-1 pl-5">{children}</ul>
           ),
@@ -52,7 +52,7 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
           ),
           li: ({ children }) => <li className="leading-relaxed">{children}</li>,
           blockquote: ({ children }) => (
-            <blockquote className="my-2 border-l-3 border-emerald-500 bg-emerald-50/60 py-1 pr-2 pl-3 text-slate-700">
+            <blockquote className="my-2 border-l-3 border-primary bg-accent/60 py-1 pr-2 pl-3 text-muted-foreground">
               {children}
             </blockquote>
           ),
@@ -60,29 +60,29 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
             const isBlock = Boolean(codeClassName?.includes("language-"));
             if (isBlock) {
               return (
-                <code className="block overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">
+                <code className="block overflow-x-auto rounded-lg border border-border bg-muted p-3 font-mono text-xs text-foreground">
                   {children}
                 </code>
               );
             }
             return (
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-emerald-800">
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-primary">
                 {children}
               </code>
             );
           },
           table: ({ children }) => (
-            <div className="my-2 overflow-x-auto rounded-lg border border-slate-200">
+            <div className="my-2 overflow-x-auto rounded-lg border border-border">
               <table className="w-full border-collapse text-left text-xs">{children}</table>
             </div>
           ),
           th: ({ children }) => (
-            <th className="border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-700">
+            <th className="border-b border-border bg-muted px-2.5 py-1.5 font-semibold text-foreground">
               {children}
             </th>
           ),
           td: ({ children }) => (
-            <td className="border-b border-slate-100 px-2.5 py-1.5 text-slate-700">
+            <td className="border-b border-border/60 px-2.5 py-1.5 text-foreground/90">
               {children}
             </td>
           ),
@@ -91,12 +91,12 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+              className="font-medium text-primary underline underline-offset-2 hover:text-primary/80"
             >
               {children}
             </a>
           ),
-          hr: () => <hr className="my-2.5 border-slate-200" />,
+          hr: () => <hr className="my-2.5 border-border" />,
         }}
       >
         {normalized}

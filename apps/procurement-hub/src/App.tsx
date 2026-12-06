@@ -282,7 +282,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => void handleCopyShareLink()}
-              className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-medium text-emerald-700 transition hover:bg-emerald-100"
+              className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-accent px-2.5 py-1.5 font-medium text-accent-foreground transition hover:bg-accent/80"
             >
               {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
               {copiedLink ? "已复制会话链接" : "复制分享链接"}
@@ -441,7 +441,7 @@ export default function App() {
               {assetEvents.map((ev, idx) => (
                 <div
                   key={idx}
-                  className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800"
+                  className="rounded-xl border border-primary/30 bg-accent px-3.5 py-2 text-xs text-accent-foreground"
                 >
                   {ev.type === "created"
                     ? `已顺手把「${ev.name}」（数量：${ev.quantity}）记入待补充资产清单，品牌和价格等以后有空再补即可。`
@@ -452,7 +452,7 @@ export default function App() {
           )}
 
           {errorMsg && (
-            <div className="mx-5 mb-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700">
+            <div className="mx-5 mb-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs text-destructive">
               {errorMsg}
             </div>
           )}

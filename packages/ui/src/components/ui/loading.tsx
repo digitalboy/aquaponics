@@ -74,18 +74,18 @@ export function LoadingState({
         role="status"
         aria-live="polite"
         className={cn(
-          "flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center",
+          "flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center text-foreground",
           className,
         )}
       >
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-xs">
+        <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-6 py-4 text-card-foreground shadow-xs">
           <LoadingSpinner size="lg" />
           <div className="text-left">
-            <div className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
+            <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
               <SceneBadgeIcon scene={scene} size="sm" />
               <span>{text}</span>
             </div>
-            {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
+            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
         </div>
       </div>
@@ -98,18 +98,18 @@ export function LoadingState({
         role="status"
         aria-live="polite"
         className={cn(
-          "flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs",
+          "flex items-start gap-2.5 rounded-2xl border border-border bg-card px-4 py-3 text-card-foreground shadow-xs",
           className,
         )}
       >
         <LoadingSpinner size={size} className="mt-0.5 shrink-0" />
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-800">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
             <SceneBadgeIcon scene={scene} size="sm" />
             <span>{text}</span>
           </div>
           {description && (
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{description}</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{description}</p>
           )}
         </div>
       </div>
@@ -120,7 +120,7 @@ export function LoadingState({
     <div
       role="status"
       aria-live="polite"
-      className={cn("inline-flex items-center gap-2 text-xs text-slate-600", className)}
+      className={cn("inline-flex items-center gap-2 text-xs text-muted-foreground", className)}
     >
       <LoadingSpinner size={size} className="shrink-0" />
       <SceneBadgeIcon scene={scene} size="sm" />
@@ -154,7 +154,7 @@ export function LoadingOverlay({
       role="status"
       aria-live="polite"
       className={cn(
-        "absolute inset-0 z-20 flex items-center justify-center bg-white/75 backdrop-blur-[1px]",
+        "absolute inset-0 z-20 flex items-center justify-center bg-background/75 backdrop-blur-[1px]",
         className,
       )}
     >
@@ -181,7 +181,7 @@ export function SkeletonBlock({ lines = 3, className }: SkeletonBlockProps) {
         <div
           key={idx}
           className={cn(
-            "h-12 animate-pulse rounded-xl bg-slate-100",
+            "h-12 animate-pulse rounded-xl bg-muted",
             idx === lines - 1 && "opacity-70",
           )}
         />

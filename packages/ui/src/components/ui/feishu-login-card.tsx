@@ -30,14 +30,14 @@ export function FeishuLoginCard({
 }: FeishuLoginCardProps) {
   const card = (
     <Card className={cn("w-full max-w-md p-6 text-center shadow-sm", className)}>
-      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
         {icon ?? <ShieldCheck className="h-6 w-6" />}
       </div>
-      <h1 className="text-lg font-semibold text-slate-900">{title}</h1>
-      <p className="mt-2 text-sm leading-relaxed text-slate-600">{description}</p>
+      <h1 className="text-lg font-semibold text-foreground">{title}</h1>
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
 
       {loginError && (
-        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-left text-xs text-red-700">
+        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-left text-xs text-destructive">
           {loginError}
         </div>
       )}
@@ -45,7 +45,7 @@ export function FeishuLoginCard({
       <Button
         type="button"
         onClick={onLogin}
-        className="mt-5 h-10 w-full bg-emerald-600 text-sm font-medium text-white hover:bg-emerald-700"
+        className="mt-5 h-10 w-full text-sm font-medium"
       >
         <LogIn className="mr-2 h-4 w-4" />
         {buttonText}
@@ -56,7 +56,7 @@ export function FeishuLoginCard({
   if (!fullscreen) return card;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+    <div className="flex min-h-screen items-center justify-center bg-background p-4">
       {card}
     </div>
   );

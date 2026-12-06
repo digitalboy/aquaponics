@@ -113,8 +113,8 @@ export function SpecPanel({
             <span
               className={`rounded-md px-2 py-0.5 font-medium ${
                 decision.isSpecClear
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-amber-100 text-amber-800"
+                  ? "bg-accent text-accent-foreground"
+                  : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
               }`}
             >
               规格可询价：{decision.isSpecClear ? "是" : "否"} ({Math.round(decision.isSpecClearConfidence * 100)}%)
@@ -122,8 +122,8 @@ export function SpecPanel({
             <span
               className={`rounded-md px-2 py-0.5 font-medium ${
                 decision.hasEngineeringConflict
-                  ? "bg-red-100 text-red-800"
-                  : "bg-emerald-100 text-emerald-800"
+                  ? "bg-destructive/15 text-destructive"
+                  : "bg-accent text-accent-foreground"
               }`}
             >
               工程冲突：{decision.hasEngineeringConflict ? "有冲突" : "无冲突"}
@@ -143,8 +143,8 @@ export function SpecPanel({
 
       {/* 工程冲突红色警示 */}
       {(isConflict || (spec && spec.conflictWarnings.length > 0)) && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
-          <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-red-900">
+        <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-xs text-destructive">
+          <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-destructive">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             检测到基地工程规范冲突 / 合理性警示
           </div>
@@ -160,7 +160,7 @@ export function SpecPanel({
 
       {/* 现场实测数据缺失提醒 */}
       {spec && spec.measurementNotices.length > 0 && (
-        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+        <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-700 dark:text-amber-300">
           <div className="mb-1 flex items-center gap-1.5 font-semibold">
             <Ruler className="h-4 w-4 shrink-0" />
             现场实测数据待复核提醒
@@ -229,14 +229,14 @@ export function SpecPanel({
           </div>
 
           {spec.missingItems.length > 0 && (
-            <div className="rounded-lg bg-amber-50/70 p-2.5">
-              <div className="mb-1 flex items-center gap-1 font-medium text-amber-900">
+            <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-2.5">
+              <div className="mb-1 flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 仍待澄清项
               </div>
               <div className="flex flex-wrap gap-1">
                 {spec.missingItems.map((m, i) => (
-                  <span key={i} className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900">
+                  <span key={i} className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-700 dark:text-amber-300">
                     {m}
                   </span>
                 ))}

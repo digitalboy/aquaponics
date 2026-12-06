@@ -104,8 +104,8 @@ export function DraftCard({
       </div>
 
       {draft.missingItems.length > 0 && (
-        <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <span className="font-medium">还需补充：</span>
             {draft.missingItems.join("；")}
@@ -182,15 +182,15 @@ export function DraftCard({
                   variant="ghost"
                   size="sm"
                   onClick={() => removeEntry(idx)}
-                  className="h-8 w-8 p-0 text-slate-400 hover:text-red-600"
+                  className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
               )}
             </div>
             {entry.isNewWorker && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-amber-100 pt-2 sm:col-span-12">
-                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+              <div className="flex flex-wrap items-center gap-2 border-t border-amber-500/20 pt-2 sm:col-span-12">
+                <Badge variant="outline" className="border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">
                   新人建档必填（至少填一项）
                 </Badge>
                 <Input
@@ -245,7 +245,7 @@ export function DraftCard({
             添加一行
           </Button>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500">也可直接回复“确认提交”</span>
+            <span className="text-xs text-muted-foreground">也可直接回复“确认提交”</span>
             <Button
               type="button"
               size="sm"
