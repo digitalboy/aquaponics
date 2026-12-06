@@ -1,6 +1,6 @@
 # ADR-0007：全厂微服务统一共享核心 D1 数据库 (`guoshu-core-db`)
 
-> **状态**：Accepted（已完成三服务统一切换与数据迁移） | **最后校准时间**：2026-12-06T01:38:00.000Z (ISO 8601 UTC)
+> **状态**：Accepted（已完成三服务统一切换与数据迁移） | **最后校准时间**：2026-12-06T02:52:00.000Z (ISO 8601 UTC)
 
 ## 1. 背景与问题
 
@@ -24,6 +24,15 @@ Cloudflare D1 基于单库 SQLite，**不支持跨库 `JOIN` 与跨库分布式�
    * **严禁**一个微服务直接 `INSERT / UPDATE / DELETE` 另一个域的表，写操作必须归属唯一责任服务。
 3. **高频流水隔离边界**：未来若出现极高频设备心跳/调试日志表，不塞入 `guoshu-core-db`，仅保留核心业务主数据与状态表在主库中。
 
-## 4. 迁移与备份备注
+## 4. 统一 R2 媒体存储与一物多图约定
+
+* **统一媒体存储桶**：全厂各微服务统一复用现有私有 R2 存储桶 **`aquaponics-video-media`**（禁止开启整桶公网直连，统一由各服务 Worker 鉴权代理读取）。
+* **一级目录前缀硬隔离（防误删铁律）**：
+  * `video/...`：监控视频流切片与抓拍快照（允许配置定期过期或清理）。
+  * `assets/<asset_id>/<uuid>.<ext>`：实物资产照片、铭牌特写、损坏现场照与说明书（**永久保留，严禁任何清理脚本或全局过期规则触碰**）。
+  * `procurement/<session_id>/<uuid>.<ext>`：淘宝询价凭证与采购发票备份（**永久保留**）。
+* **一物多图数据库关联**：在 `guoshu-core-db` 中通过独立 `asset_media` 表（1 对多关联 `assets.id`）记录 `media_type`、`r2_bucket`、`r2_key`、`caption` 与上传人，禁止在 `assets` 主表中硬编码 `photo_1` / `photo_2` 等固定列。
+
+## 5. 迁移与备份备注
 
 2026-12-06 已将 `aquaponics-video-db`（33,983 条 SQL）与 `aquaponics-agri-intel-db`（498 条 SQL）完整导出并导入 `guoshu-core-db`，三个微服务已全部切换绑定并重新部署上线；空库 `aquaponics-procurement-db` 已清理，原 `aquaponics-video-db` 与 `aquaponics-agri-intel-db` 暂时保留作冷备份，稳定运行数日后可由管理员手动删除。
