@@ -502,7 +502,12 @@ export default {
     if (request.method === "POST" && path === "/api/org/sync") {
       const syncSecretHeader = request.headers.get("X-Sync-Secret")?.trim();
       const signingSecret = await resolveSecret(env.AUTH_SIGNING_SECRET);
-      let authorized = Boolean(syncSecretHeader && signingSecret && syncSecretHeader === signingSecret);
+      const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
+      let authorized = Boolean(
+        syncSecretHeader &&
+          ((signingSecret && syncSecretHeader === signingSecret) ||
+            (appSecret && syncSecretHeader === appSecret)),
+      );
 
       if (!authorized) {
         const auth = await requireActiveUser(request, env);
