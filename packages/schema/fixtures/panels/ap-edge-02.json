@@ -1,0 +1,185 @@
+{
+  "schema_version": "3.0.0",
+  "panel_id": "AP-EDGE-02",
+  "name": "出水调理池边缘控制箱",
+  "function_aspect": "=WATER_QUALITY_OUT",
+  "physical_location": "鱼池出水调理池旁 (折线距中控室约 20m)",
+  "updated_at": "2026-12-06T09:52:00.000Z",
+  "source_specs": [
+    "docs/02_requirements_and_plans/03_engineering_specs/05_水质调理区边缘控制箱与原位水质感知工程规范.md",
+    "docs/02_requirements_and_plans/03_engineering_specs/09_全厂视频监控PoE网络布线与交换机端口线号施工规范.md",
+    "docs/02_requirements_and_plans/03_engineering_specs/11_边缘控制箱盘内接线表与传感器傻瓜化接线施工手册.md"
+  ],
+  "enclosure": {
+    "width_mm": 300,
+    "height_mm": 500,
+    "depth_mm": 200,
+    "base_plinth_mm": 0,
+    "ip_rating": "IP65",
+    "material": "cold_rolled_steel",
+    "cooling_type": "natural_convection",
+    "max_heat_dissipation_w": 25,
+    "rated_voltage_ue_v": 24,
+    "rated_current_ina_a": 3,
+    "rated_diversity_factor": 0.8
+  },
+  "safety_boundary": {
+    "has_ac_power": false,
+    "has_dc_or_poe": true,
+    "pe_grounding_max_ohm": 1.0,
+    "pe_wire_min_mm2": 2.5,
+    "dry_contact_isolation_only": true,
+    "notes": [
+      "一期采用中央柜 Port 22 PoE+ (802.3at) 集中供电，免搭接 220V 强电",
+      "冷轧全金属外壳须用 >=2.5mm2 黄绿线接至就近主 PE 排 (<=1.0 Ohm)",
+      "二期接入电动球阀/加药泵时，执行器本体取外部 220V，仅由箱内 ZLAN6808-3 内置 8 路继电器输出无源干触点"
+    ]
+  },
+  "cutouts": [
+    {
+      "gland_size": "M16S",
+      "diameter_mm": 16.5,
+      "quantity": 6,
+      "position": "bottom_plate",
+      "purpose": "pH、EC、DO(预留)、氨氮探头屏蔽线、Cat6 屏蔽网线及 1 路备用"
+    },
+    {
+      "gland_size": "M20L",
+      "diameter_mm": 20.5,
+      "quantity": 3,
+      "position": "bottom_plate",
+      "purpose": "二期 220V 动力进线及未来电动阀/加药泵输出电缆"
+    },
+    {
+      "gland_size": "M25",
+      "diameter_mm": 25.5,
+      "quantity": 1,
+      "position": "bottom_plate",
+      "purpose": "多芯控制扩容或穿波纹软管预留口"
+    }
+  ],
+  "non_rail_zones": [
+    {
+      "zone_id": "PLATE-TOP",
+      "mount_type": "plate_screw",
+      "location_label": "镀锌底板螺丝固定区 (非导轨器件)",
+      "items": [
+        {
+          "component_ref": "-A1",
+          "iec_class": "A",
+          "function_aspect": "=POE_POWER",
+          "name": "千兆 PoE 转 24VDC 隔离分离器",
+          "model": "企鸥通讯 PS2403BG (802.3at/bt -> 24VDC/3A)",
+          "mount_type": "plate_screw",
+          "width_mm": 106,
+          "clearance_mm": 15,
+          "supply_type": "PoE_802_3at",
+          "rated_power_w": 2,
+          "heat_dissipation_w": 2
+        },
+        {
+          "component_ref": "-A2",
+          "iec_class": "A",
+          "function_aspect": "=IO_GATEWAY",
+          "name": "一体式远程 IO 与 485 网关控制器",
+          "model": "上海卓岚 ZLAN6808-3 (8DI/8DO继电器 + 485-4G串口)",
+          "mount_type": "plate_screw",
+          "width_mm": 198,
+          "clearance_mm": 12,
+          "supply_type": "24VDC",
+          "rated_power_w": 1.2,
+          "heat_dissipation_w": 1.2
+        }
+      ]
+    }
+  ],
+  "din_rails": [
+    {
+      "rail_id": "R1",
+      "location_label": "导轨 1 (带灯熔断保护端子 + UK2.5B 接线端子排)",
+      "usable_width_mm": 240,
+      "items": [
+        {
+          "component_ref": "-F1..F6",
+          "iec_class": "F",
+          "function_aspect": "=DC_PROTECT",
+          "name": "6只带红灯熔断保护端子",
+          "model": "魏德米勒 SAKSI 4N LD (1A快熔)",
+          "mount_type": "din_rail",
+          "width_mm": 48,
+          "clearance_mm": 5,
+          "supply_type": "24VDC",
+          "is_fuse_terminal": true
+        },
+        {
+          "component_ref": "-X1",
+          "iec_class": "X",
+          "function_aspect": "=TERMINAL",
+          "name": "UK2.5B 纯铜接线端子排",
+          "model": "UK2.5B (灰30 + 蓝15 + 黄绿PE5)",
+          "mount_type": "din_rail",
+          "width_mm": 140,
+          "clearance_mm": 5,
+          "supply_type": "24VDC"
+        }
+      ]
+    }
+  ],
+  "poe_splitters": [
+    {
+      "component_ref": "-A1",
+      "model": "企鸥 PS2403BG",
+      "input_poe_standard": "802.3at",
+      "output_voltage_v": 24,
+      "max_output_w": 24,
+      "downlink_load_w": 9.5
+    }
+  ],
+  "network_nodes": [
+    {
+      "node_id": "EDGE02-ZLAN6808",
+      "component_ref": "-A2",
+      "kind": "serial_server",
+      "name": "出水调理池 ZLAN6808-3",
+      "ip_address": "192.168.1.12",
+      "tcp_port": 502,
+      "power_w": 1.2,
+      "modbus_slaves": [
+        { "slave_id": 2, "sensor_name": "塞恩一体式常规复合 RS485 pH 传感器", "fuse_terminal_ref": "-F1", "power_w": 1.0 },
+        { "slave_id": 3, "sensor_name": "塞恩宽量程 RS485 EC 传感器 SN-3003-ECW-N01-01", "fuse_terminal_ref": "-F2", "power_w": 1.0 },
+        { "slave_id": 4, "sensor_name": "塞恩荧光法 RS485 溶解氧 (DO) 传感器 (预留)", "fuse_terminal_ref": "-F3", "power_w": 1.5 },
+        { "slave_id": 5, "sensor_name": "塞恩在线氨氮三合一 ISE 探头", "fuse_terminal_ref": "-F4", "power_w": 2.5 }
+      ]
+    }
+  ],
+  "wiring_connections": [
+    {
+      "wire_id": "W-E02-POE",
+      "cable_tag": "NET-EDGE02-P22",
+      "cable_type": "Cat6_STP",
+      "wire_spec": "Cat6 STP (20m)",
+      "color_code": "rj45",
+      "signal_desc": "PoE+ 802.3at 供电 + 千兆数据上联主柜 Port 22",
+      "from": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A1", "terminal_or_port": "Port 22" },
+      "to": { "cabinet_or_zone": "AP-EDGE-02", "component_ref": "-A1", "terminal_or_port": "PoE IN" },
+      "length_m": 20
+    },
+    {
+      "wire_id": "W-E02-ETH",
+      "cable_tag": "EDGE02-LAN-01",
+      "cable_type": "Cat6_STP",
+      "wire_spec": "0.25m 屏蔽短跳线",
+      "color_code": "rj45",
+      "signal_desc": "PS2403BG 数据口直连 ZLAN6808-3",
+      "from": { "cabinet_or_zone": "AP-EDGE-02", "component_ref": "-A1", "terminal_or_port": "DATA OUT" },
+      "to": { "cabinet_or_zone": "AP-EDGE-02", "component_ref": "-A2", "terminal_or_port": "ETH" },
+      "length_m": 0.25
+    }
+  ],
+  "acceptance_checklist": [
+    "上电接传感器前，用万用表实测 PS2403BG 输出端子 24V 正负极性",
+    "箱壳已用 >=2.5mm2 黄绿线可靠接地 (<=1.0 Ohm)",
+    "水质探头经过 SAKSI 4N LD 1A 熔断端子供电，站号设为 2~5",
+    "箱内放置干燥剂并锁紧底部全部 M16S/M20L/M25 防水格兰头"
+  ]
+}

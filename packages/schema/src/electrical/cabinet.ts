@@ -39,7 +39,7 @@ export const CabinetEnclosureSchema = z.object({
 
 /** 箱体底板/侧板防水葛兰头开孔规格 */
 export const GlandCutoutSchema = z.object({
-  gland_size: z.enum(['PG9', 'PG11', 'PG13.5', 'PG16', 'PG21', 'PG29', 'M20', 'M25', 'M32']),
+  gland_size: z.enum(['PG9', 'PG11', 'PG13.5', 'PG16', 'PG21', 'PG29', 'M16S', 'M20', 'M20L', 'M25', 'M32']),
   diameter_mm: z.number().positive(),
   quantity: z.number().int().positive(),
   position: z.enum(['bottom_plate', 'left_side', 'right_side', 'top_plate']).default('bottom_plate'),

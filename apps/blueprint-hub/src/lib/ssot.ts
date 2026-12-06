@@ -14,6 +14,7 @@ import spatialJson from "../../../../packages/schema/data/spatial_guangming_b3_b
 import weakTopologyJson from "../../../../packages/schema/data/weak_current_topology_guangming_01.json";
 import apCtrlJson from "../../../../packages/schema/fixtures/panels/ap-ctrl.json";
 import apEdge01Json from "../../../../packages/schema/fixtures/panels/ap-edge-01.json";
+import apEdge02Json from "../../../../packages/schema/fixtures/panels/ap-edge-02.json";
 import apEdge03Json from "../../../../packages/schema/fixtures/panels/ap-edge-03.json";
 
 export type {
@@ -46,6 +47,7 @@ export const SURFACE_LABELS: Record<string, string> = {
 export const allPanels: PanelAssembly[] = [
   apCtrlJson as unknown as PanelAssembly,
   apEdge01Json as unknown as PanelAssembly,
+  apEdge02Json as unknown as PanelAssembly,
   apEdge03Json as unknown as PanelAssembly,
 ];
 

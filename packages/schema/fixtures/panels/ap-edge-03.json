@@ -3,14 +3,15 @@
   "panel_id": "AP-EDGE-03",
   "name": "温室 8 米主立柱微气候边缘控制箱",
   "function_aspect": "=CLIMATE_3D",
-  "physical_location": "温室大棚 8 米承重主立柱底部 (标高 1.2m 壁挂，距中控室约 30m)",
-  "updated_at": "2026-11-18T14:25:00.000Z",
+  "physical_location": "温室大棚 8 米承重主立柱背阴面 (标高 1.2m 壁挂，距中控室约 30m)",
+  "updated_at": "2026-12-06T09:52:00.000Z",
   "source_specs": [
     "docs/02_requirements_and_plans/03_engineering_specs/06_温室立柱微气候边缘控制箱与立体气象感知工程规范.md",
-    "docs/02_requirements_and_plans/03_engineering_specs/09_全厂视频监控PoE网络布线与交换机端口线号施工规范.md"
+    "docs/02_requirements_and_plans/03_engineering_specs/09_全厂视频监控PoE网络布线与交换机端口线号施工规范.md",
+    "docs/02_requirements_and_plans/03_engineering_specs/11_边缘控制箱盘内接线表与传感器傻瓜化接线施工手册.md"
   ],
   "enclosure": {
-    "width_mm": 400,
+    "width_mm": 300,
     "height_mm": 500,
     "depth_mm": 200,
     "base_plinth_mm": 0,
@@ -30,36 +31,63 @@
     "dry_contact_isolation_only": true,
     "notes": [
       "严禁在 8 米承重热镀锌钢立柱上焊接或打自攻螺丝，统一用 304 不锈钢抱箍固定线槽与传感器",
-      "一期由主柜 Port 11 PoE+ (802.3at) 供电，二期接环流风机时从上游强电箱独立引接 220V"
+      "一期由主柜 Port 19 PoE+ (802.3at) 供电，二期接环流风机时从上游强电箱独立引接 220V"
     ]
   },
   "cutouts": [
     {
-      "gland_size": "PG13.5",
-      "diameter_mm": 20.5,
-      "quantity": 5,
+      "gland_size": "M16S",
+      "diameter_mm": 16.5,
+      "quantity": 6,
       "position": "bottom_plate",
-      "purpose": "1.5m/4.0m/7.5m SHT35 + 1.5m NDIR CO2 + Cat6 STP 进线"
+      "purpose": "1.0m 四合一、4.0m/7.5m 温湿度、Cat6 STP 网线及备用"
+    },
+    {
+      "gland_size": "M20L",
+      "diameter_mm": 20.5,
+      "quantity": 3,
+      "position": "bottom_plate",
+      "purpose": "二期环流风机 220V 动力进出线预留"
+    },
+    {
+      "gland_size": "M25",
+      "diameter_mm": 25.5,
+      "quantity": 1,
+      "position": "bottom_plate",
+      "purpose": "多芯控制扩容预留口"
     }
   ],
   "non_rail_zones": [
     {
       "zone_id": "PLATE-TOP",
       "mount_type": "plate_screw",
-      "location_label": "镀锌底板上方螺丝固定区",
+      "location_label": "镀锌底板螺丝固定区 (非导轨器件)",
       "items": [
         {
           "component_ref": "-A1",
           "iec_class": "A",
           "function_aspect": "=POE_POWER",
           "name": "千兆 PoE 转 24VDC 隔离分离器",
-          "model": "企鸥通讯 PS2403BG",
+          "model": "企鸥通讯 PS2403BG (802.3at/bt -> 24VDC/3A)",
           "mount_type": "plate_screw",
           "width_mm": 106,
           "clearance_mm": 15,
           "supply_type": "PoE_802_3at",
           "rated_power_w": 2,
           "heat_dissipation_w": 2
+        },
+        {
+          "component_ref": "-A2",
+          "iec_class": "A",
+          "function_aspect": "=IO_GATEWAY",
+          "name": "一体式远程 IO 与 485 网关控制器",
+          "model": "上海卓岚 ZLAN6808-3 (8DI/8DO继电器 + 485-4G串口)",
+          "mount_type": "plate_screw",
+          "width_mm": 198,
+          "clearance_mm": 12,
+          "supply_type": "24VDC",
+          "rated_power_w": 1.2,
+          "heat_dissipation_w": 1.2
         }
       ]
     }
@@ -67,54 +95,8 @@
   "din_rails": [
     {
       "rail_id": "R1",
-      "location_label": "导轨 1 (工业总线耦合与串口网关)",
-      "usable_width_mm": 320,
-      "items": [
-        {
-          "component_ref": "-A2",
-          "iec_class": "A",
-          "function_aspect": "=IO_BUS",
-          "name": "Modbus-TCP 总线耦合器",
-          "model": "汇川 GL20-RTU-MOD",
-          "mount_type": "din_rail",
-          "width_mm": 35,
-          "clearance_mm": 10,
-          "supply_type": "24VDC",
-          "rated_power_w": 2.5,
-          "heat_dissipation_w": 2.5
-        },
-        {
-          "component_ref": "-A3",
-          "iec_class": "A",
-          "function_aspect": "=IO_BUS",
-          "name": "8DI/8DO 数字量扩展切片",
-          "model": "汇川 GL20-0808ETN",
-          "mount_type": "din_rail",
-          "width_mm": 12,
-          "clearance_mm": 0,
-          "supply_type": "24VDC",
-          "rated_power_w": 1.5,
-          "heat_dissipation_w": 1.5
-        },
-        {
-          "component_ref": "-A4",
-          "iec_class": "A",
-          "function_aspect": "=RS485_GW",
-          "name": "工业导轨串口服务器",
-          "model": "有人 USR-DR302",
-          "mount_type": "din_rail",
-          "width_mm": 22,
-          "clearance_mm": 10,
-          "supply_type": "24VDC",
-          "rated_power_w": 1.5,
-          "heat_dissipation_w": 1.5
-        }
-      ]
-    },
-    {
-      "rail_id": "R2",
-      "location_label": "导轨 2 (熔断端子与 8 路无源干触点继电器)",
-      "usable_width_mm": 320,
+      "location_label": "导轨 1 (带灯熔断保护端子 + UK2.5B 接线端子排)",
+      "usable_width_mm": 240,
       "items": [
         {
           "component_ref": "-F1..F6",
@@ -129,13 +111,13 @@
           "is_fuse_terminal": true
         },
         {
-          "component_ref": "-K1..K8",
-          "iec_class": "K",
-          "function_aspect": "=DO_RELAY",
-          "name": "8路超薄中间继电器",
-          "model": "6mm 超薄继电器 (250VAC/6A 无源干触点)",
+          "component_ref": "-X1",
+          "iec_class": "X",
+          "function_aspect": "=TERMINAL",
+          "name": "UK2.5B 纯铜接线端子排",
+          "model": "UK2.5B (灰25 + 蓝10 + 黄绿PE5)",
           "mount_type": "din_rail",
-          "width_mm": 48,
+          "width_mm": 125,
           "clearance_mm": 5,
           "supply_type": "24VDC"
         }
@@ -149,32 +131,22 @@
       "input_poe_standard": "802.3at",
       "output_voltage_v": 24,
       "max_output_w": 24,
-      "downlink_load_w": 9.5
+      "downlink_load_w": 7.5
     }
   ],
   "network_nodes": [
     {
-      "node_id": "EDGE03-GL20",
+      "node_id": "EDGE03-ZLAN6808",
       "component_ref": "-A2",
-      "kind": "modbus_tcp_coupler",
-      "name": "立柱微气候 GL20-RTU-MOD",
+      "kind": "serial_server",
+      "name": "立柱微气候 ZLAN6808-3",
       "ip_address": "192.168.1.15",
       "tcp_port": 502,
-      "power_w": 4.0
-    },
-    {
-      "node_id": "EDGE03-USR",
-      "component_ref": "-A4",
-      "kind": "serial_server",
-      "name": "立柱微气候 USR-DR302",
-      "ip_address": "192.168.1.16",
-      "tcp_port": 502,
-      "power_w": 1.5,
+      "power_w": 1.2,
       "modbus_slaves": [
-        { "slave_id": 1, "sensor_name": "1.5m 冠层 SHT35 百叶箱温湿度", "fuse_terminal_ref": "-F1", "power_w": 0.5 },
-        { "slave_id": 2, "sensor_name": "4.0m 中间层 SHT35 百叶箱温湿度", "fuse_terminal_ref": "-F2", "power_w": 0.5 },
-        { "slave_id": 3, "sensor_name": "7.5m 屋脊层 SHT35 百叶箱温湿度", "fuse_terminal_ref": "-F3", "power_w": 0.5 },
-        { "slave_id": 4, "sensor_name": "1.5m 冠层 NDIR 红外 CO2 传感器", "fuse_terminal_ref": "-F4", "power_w": 2.5 }
+        { "slave_id": 2, "sensor_name": "1.0m 冠层 塞恩 CO2+温湿度+光照四合一", "fuse_terminal_ref": "-F1", "power_w": 2.0 },
+        { "slave_id": 3, "sensor_name": "4.0m 中层 塞恩高精度 RS485 温湿度", "fuse_terminal_ref": "-F2", "power_w": 0.5 },
+        { "slave_id": 4, "sensor_name": "7.5m 顶层 塞恩高精度 RS485 温湿度", "fuse_terminal_ref": "-F3", "power_w": 0.5 }
       ]
     }
   ],
@@ -185,15 +157,15 @@
       "cable_type": "Cat6_STP",
       "wire_spec": "Cat6 STP (30m)",
       "color_code": "rj45",
-      "signal_desc": "PoE+ 802.3at 供电 + 千兆数据上联主柜",
+      "signal_desc": "PoE+ 802.3at 供电 + 千兆数据上联主柜 Port 19",
       "from": { "cabinet_or_zone": "AP-CTRL", "component_ref": "-A1", "terminal_or_port": "Port 19" },
       "to": { "cabinet_or_zone": "AP-EDGE-03", "component_ref": "-A1", "terminal_or_port": "PoE IN" },
       "length_m": 30
     }
   ],
   "acceptance_checklist": [
-    "确认 8 米立柱线槽与传感器均采用 304 不锈钢抱箍紧固，未在立柱上焊接或打孔",
-    "确认箱体安装于立柱背阴面并内置干燥剂",
-    "确认一期期间 8 路继电器线圈未吸合"
+    "确认 8 米承重立柱无任何焊接或钻孔损伤",
+    "1.0m / 4.0m / 7.5m 立体防辐射罩均处于有效遮阳通风位",
+    "3 支微气候探头通过 SAKSI 4N LD 1A 熔断端子供电，站号设为 2~4"
   ]
 }
