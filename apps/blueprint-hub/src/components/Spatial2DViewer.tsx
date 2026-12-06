@@ -1,5 +1,5 @@
 import { ExternalLink, Maximize2, Focus } from "lucide-react";
-import { useMemo, useRef, useState, type MouseEvent, type WheelEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type WheelEvent } from "react";
 import {
   findAssetBySpatial,
   getEquipmentsByLocation,
@@ -34,9 +34,32 @@ function statusStyle(status: string, baseColor?: string) {
   return { stroke: "#f59e0b", dash: "5 3", width: 2.0, tag: " (待确定)" };
 }
 
+function computeFocusViewBox(obj: SpatialObject) {
+  const cx = obj.pose.x_m;
+  const cz = obj.pose.z_m;
+  if (cx === null || cz === null || cx === undefined || cz === undefined) {
+    return { x: -6, y: -6, w: 84, h: 48 };
+  }
+  const len = "length_m" in obj && obj.length_m?.value_m ? obj.length_m.value_m : 0;
+  const wid = "width_m" in obj && obj.width_m?.value_m ? obj.width_m.value_m : 0;
+  const dia = "diameter_m" in obj && obj.diameter_m?.value_m ? obj.diameter_m.value_m : 0;
+  const dep = "depth_m" in obj && obj.depth_m?.value_m ? obj.depth_m.value_m : 0;
+  const span = Math.max(len, wid, dia, dep);
+  const w = Math.min(36, Math.max(15, span * 2.2));
+  const h = Number((w / 1.75).toFixed(3));
+  return { x: cx - w / 2, y: cz - h / 2, w, h };
+}
+
 export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [viewBox, setViewBox] = useState({ x: -6, y: -6, w: 84, h: 48 });
+  const initialObj = useMemo(
+    () => (initialAssetId ? siteSpatial.objects.find((o) => o.object_id === initialAssetId) ?? null : null),
+    [initialAssetId],
+  );
+  const [viewBox, setViewBox] = useState(() =>
+    initialObj ? computeFocusViewBox(initialObj) : { x: -6, y: -6, w: 84, h: 48 },
+  );
+  const [pulseTarget, setPulseTarget] = useState<{ x: number; z: number; key: number } | null>(null);
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef({ x: 0, y: 0, vx: 0, vy: 0 });
   const didPanRef = useRef(false);
@@ -52,11 +75,19 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
     | { kind: "building"; item: SpatialBuilding }
     | { kind: "object"; item: SpatialObject }
     | null
-  >(() => {
-    if (!initialAssetId) return null;
-    const obj = siteSpatial.objects.find((o) => o.object_id === initialAssetId);
-    return obj ? { kind: "object", item: obj } : null;
-  });
+  >(() => (initialObj ? { kind: "object", item: initialObj } : null));
+
+  useEffect(() => {
+    if (!initialObj) return;
+    setSelected({ kind: "object", item: initialObj });
+    setViewBox(computeFocusViewBox(initialObj));
+    const cx = initialObj.pose.x_m;
+    const cz = initialObj.pose.z_m;
+    if (cx === null || cz === null || cx === undefined || cz === undefined) return;
+    setPulseTarget({ x: cx, z: cz, key: Date.now() });
+    const timer = window.setTimeout(() => setPulseTarget(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [initialObj]);
 
   const selectAndCenter = (
     next: { kind: "building"; item: SpatialBuilding } | { kind: "object"; item: SpatialObject },
@@ -1351,6 +1382,35 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                 </g>
               );
             })}
+
+            {/* 一次性定位脉冲高亮微动画 (跳转定位后自动播放 2 次并淡出) */}
+            {pulseTarget && (
+              <g key={pulseTarget.key} pointerEvents="none">
+                <circle
+                  cx={pulseTarget.x}
+                  cy={pulseTarget.z}
+                  r={0.35}
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth={2.4}
+                  vectorEffect="non-scaling-stroke"
+                >
+                  <animate attributeName="r" from="0.3" to="2.6" dur="1.15s" repeatCount="2" />
+                  <animate attributeName="opacity" from="0.95" to="0" dur="1.15s" repeatCount="2" />
+                </circle>
+                <circle
+                  cx={pulseTarget.x}
+                  cy={pulseTarget.z}
+                  r={0.22}
+                  fill="rgba(56, 189, 248, 0.45)"
+                  stroke="#e0f2fe"
+                  strokeWidth={1.6}
+                  vectorEffect="non-scaling-stroke"
+                >
+                  <animate attributeName="opacity" values="1;0.35;1;0" dur="2.3s" repeatCount="1" fill="freeze" />
+                </circle>
+              </g>
+            )}
           </g>
         </svg>
 
