@@ -7,7 +7,9 @@ import {
 } from "@aquaponics/ui";
 import {
   Bot,
+  Check,
   CheckCircle2,
+  Link2,
   LogOut,
   MessageSquarePlus,
   Send,
@@ -39,9 +41,21 @@ export default function App() {
   const [loadingSessionDetail, setLoadingSessionDetail] = useState(false);
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [isOwner, setIsOwner] = useState(true);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [telemetryInfo, setTelemetryInfo] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const syncUrlSessionId = useCallback((sessionId: string | null) => {
+    const url = new URL(window.location.href);
+    if (sessionId) {
+      url.searchParams.set("session", sessionId);
+    } else {
+      url.searchParams.delete("session");
+    }
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
 
   const authFetch = useCallback(
     async (path: string, init?: RequestInit) => {
@@ -77,38 +91,69 @@ export default function App() {
     }
   }, [auth.isAuthenticated, authFetch]);
 
+  const selectSession = useCallback(
+    async (sessionId: string) => {
+      setErrorMsg("");
+      setQuickReplies([]);
+      setLoadingSessionDetail(true);
+      try {
+        const data = (await authFetch(`/api/sessions/${sessionId}`)) as {
+          session: ProcurementSessionSummary;
+          messages: ProcurementMessageRecord[];
+          isOwner?: boolean;
+        };
+        setActiveSession(data.session);
+        setMessages(data.messages ?? []);
+        setIsOwner(data.isOwner !== false);
+        syncUrlSessionId(data.session.id);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoadingSessionDetail(false);
+      }
+    },
+    [authFetch, syncUrlSessionId],
+  );
+
   useEffect(() => {
     void loadSessions();
   }, [loadSessions]);
+
+  // 登录后若 URL 带有 ?session=<id>，自动打开对应会话便于同事查看分享链接
+  useEffect(() => {
+    if (!auth.isAuthenticated) return;
+    const urlSessionId = new URLSearchParams(window.location.search).get("session");
+    if (urlSessionId && activeSession?.id !== urlSessionId) {
+      void selectSession(urlSessionId);
+    }
+    // 仅在登录态就绪时触发一次初始 URL 会话恢复
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.isAuthenticated]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
 
-  const selectSession = async (sessionId: string) => {
-    setErrorMsg("");
-    setQuickReplies([]);
-    setLoadingSessionDetail(true);
-    try {
-      const data = (await authFetch(`/api/sessions/${sessionId}`)) as {
-        session: ProcurementSessionSummary;
-        messages: ProcurementMessageRecord[];
-      };
-      setActiveSession(data.session);
-      setMessages(data.messages ?? []);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoadingSessionDetail(false);
-    }
-  };
-
   const handleNewSession = () => {
     setActiveSession(null);
     setMessages([]);
     setQuickReplies([]);
+    setIsOwner(true);
     setErrorMsg("");
     setTelemetryInfo("");
+    syncUrlSessionId(null);
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!activeSession) return;
+    const shareUrl = `${window.location.origin}/?session=${encodeURIComponent(activeSession.id)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setErrorMsg(`请手动复制链接：${shareUrl}`);
+    }
   };
 
   const sendMessage = async (text: string) => {
@@ -154,6 +199,8 @@ export default function App() {
       setActiveSession(data.session);
       setMessages(data.messages ?? []);
       setQuickReplies(data.quickReplies ?? []);
+      setIsOwner(true);
+      syncUrlSessionId(data.session.id);
       if (data.telemetry) {
         setTelemetryInfo(
           `判别: ${data.telemetry.decisionModel} (${data.telemetry.decisionEngine}) · 澄清: ${data.telemetry.interactionModel} (${data.telemetry.interactionEngine})`,
@@ -225,6 +272,16 @@ export default function App() {
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-600">
+          {activeSession && (
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink()}
+              className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-medium text-emerald-700 transition hover:bg-emerald-100"
+            >
+              {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+              {copiedLink ? "已复制会话链接" : "复制分享链接"}
+            </button>
+          )}
           <span>当前用户：{auth.userName}</span>
           <button
             type="button"
@@ -382,7 +439,9 @@ export default function App() {
           {/* 快捷回复 + 输入框 */}
           <div className="border-t border-slate-200 bg-white p-4">
             <div className="mx-auto max-w-2xl">
-              {quickReplies.length > 0 && activeSession?.status !== "confirmed_for_inquiry" && (
+              {quickReplies.length > 0 &&
+                isOwner &&
+                activeSession?.status !== "confirmed_for_inquiry" && (
                 <div className="mb-2.5 flex flex-wrap gap-1.5">
                   {quickReplies.map((qr, i) => (
                     <button
@@ -397,36 +456,42 @@ export default function App() {
                   ))}
                 </div>
               )}
-              <form onSubmit={handleSubmit} className="flex gap-2">
-                <input
-                  type="text"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  disabled={sending || activeSession?.status === "confirmed_for_inquiry"}
-                  placeholder={
-                    activeSession?.status === "confirmed_for_inquiry"
-                      ? "本会话已确认入队，请点击左侧发起新采购澄清"
-                      : "输入你想采购的物料或回答顾问的追问（如：24V DC，需要专票，买 2 台）"
-                  }
-                  className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100 disabled:opacity-50"
-                />
-                <button
-                  type="submit"
-                  disabled={
-                    sending ||
-                    !inputText.trim() ||
-                    activeSession?.status === "confirmed_for_inquiry"
-                  }
-                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  {sending ? (
-                    <LoadingSpinner size="sm" className="text-white" />
-                  ) : (
-                    <Send className="h-4 w-4" />
-                  )}
-                  {sending ? "分析中" : "发送"}
-                </button>
-              </form>
+              {!isOwner && activeSession ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center text-xs text-slate-500">
+                  当前正在查看同事「{activeSession.requesterName}」分享的采购澄清记录（只读参考）；如需修改请点击左侧“发起新采购澄清”。
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    disabled={sending || activeSession?.status === "confirmed_for_inquiry"}
+                    placeholder={
+                      activeSession?.status === "confirmed_for_inquiry"
+                        ? "本会话已确认入队，请点击左侧发起新采购澄清"
+                        : "输入你想采购的物料或回答顾问的追问（如：24V DC，需要专票，买 2 台）"
+                    }
+                    className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100 disabled:opacity-50"
+                  />
+                  <button
+                    type="submit"
+                    disabled={
+                      sending ||
+                      !inputText.trim() ||
+                      activeSession?.status === "confirmed_for_inquiry"
+                    }
+                    className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {sending ? (
+                      <LoadingSpinner size="sm" className="text-white" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                    {sending ? "分析中" : "发送"}
+                  </button>
+                </form>
+              )}
             </div>
           </div>
         </main>
@@ -436,6 +501,7 @@ export default function App() {
           <SpecPanel
             session={activeSession}
             loading={loadingSessionDetail}
+            readOnly={!isOwner}
             confirming={confirming}
             onConfirm={handleConfirm}
           />

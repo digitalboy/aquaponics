@@ -30,6 +30,7 @@ const INVOICE_LABELS: Record<string, string> = {
 interface SpecPanelProps {
   session: ProcurementSessionSummary | null;
   loading?: boolean;
+  readOnly?: boolean;
   confirming: boolean;
   onConfirm: (overrideConflict: boolean, overrideReason: string) => Promise<void>;
 }
@@ -37,6 +38,7 @@ interface SpecPanelProps {
 export function SpecPanel({
   session,
   loading = false,
+  readOnly = false,
   confirming,
   onConfirm,
 }: SpecPanelProps) {
@@ -252,6 +254,11 @@ export function SpecPanel({
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             已确认规格书并写入 D1 待询价队列（二期 N100 将消费此任务）。
+          </div>
+        ) : readOnly ? (
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+            <Lock className="h-4 w-4 shrink-0 text-slate-400" />
+            只读参考视图：仅会话发起人可确认提交入队。
           </div>
         ) : (
           <>

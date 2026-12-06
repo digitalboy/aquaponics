@@ -246,14 +246,14 @@ export default {
         return jsonResponse({ session, messages: [], quickReplies: [] }, 201);
       }
 
-      // GET /api/sessions/:id
+      // GET /api/sessions/:id (已登录内部同事均可通过分享链接查看详情)
       const sessionMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)$/);
       if (sessionMatch && request.method === "GET") {
         const sessionId = sessionMatch[1];
         const row = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM proc_sessions WHERE id = ? AND requester_open_id = ?`,
+          `SELECT * FROM proc_sessions WHERE id = ?`,
         )
-          .bind(sessionId, user.openId)
+          .bind(sessionId)
           .first<Record<string, unknown>>();
         if (!row) {
           return jsonResponse({ error: "会话不存在" }, 404);
@@ -263,9 +263,11 @@ export default {
         )
           .bind(sessionId)
           .all<Record<string, unknown>>();
+        const session = mapSessionRow(row);
         return jsonResponse({
-          session: mapSessionRow(row),
+          session,
           messages: (msgRows.results ?? []).map(mapMessageRow),
+          isOwner: session.requesterOpenId === user.openId,
         });
       }
 
