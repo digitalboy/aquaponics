@@ -1,15 +1,34 @@
 import { type AiGatewayConfig, createGeminiClient, runDecision, runInteraction } from "@aquaponics/ai";
 import { getEngineeringContext } from "./ssot-context";
-import type {
-  ClarificationTurnResult,
-  DecisionEvaluation,
-  DiscoveredAssetAction,
-  DraftProcurementSpec,
-  Env,
-  ExistingAssetSummary,
-  ProcurementCategory,
-  ProcurementMessageRecord,
+import {
+  type AssetCategoryCode,
+  type ClarificationTurnResult,
+  type DecisionEvaluation,
+  type DiscoveredAssetAction,
+  type DraftProcurementSpec,
+  type Env,
+  type ExistingAssetSummary,
+  type ProcurementCategory,
+  type ProcurementMessageRecord,
 } from "./types";
+
+const VALID_ASSET_CATEGORIES: AssetCategoryCode[] = [
+  "power_ctrl",
+  "lab_instrument",
+  "hand_tool",
+  "consumable",
+  "office_facility",
+];
+
+function normalizeAssetCategory(raw: unknown): AssetCategoryCode {
+  const s = String(raw ?? "").trim() as AssetCategoryCode;
+  if (VALID_ASSET_CATEGORIES.includes(s)) return s;
+  if (s === ("A" as unknown)) return "power_ctrl";
+  if (s === ("B" as unknown)) return "lab_instrument";
+  if (s === ("D" as unknown)) return "consumable";
+  if (s === ("E" as unknown)) return "office_facility";
+  return "hand_tool";
+}
 
 const VALID_CATEGORIES: ProcurementCategory[] = [
   "electrical_plc",
@@ -219,7 +238,8 @@ export async function generateClarificationTurn(
             action: "create_if_absent | update_quantity",
             matchAssetId: "若是 update_quantity 填已有资产 id，否则为 null",
             name: "标准化资产名称（如：网线压线钳）",
-            category: "A(动力电气) | B(化验仪器) | C(5S工器具) | D(易耗品) | E(行政设施)",
+            category:
+              "power_ctrl(动力电气) | lab_instrument(化验仪器) | hand_tool(工具工器具) | consumable(耗材配件) | office_facility(行政设施)",
             quantity: 1,
             note: "简短来源说明（如：用户称已有但无切断刀片）",
           },
@@ -308,7 +328,10 @@ export async function generateClarificationTurn(
               action: { type: "string", enum: ["create_if_absent", "update_quantity"] },
               matchAssetId: { type: ["string", "null"] },
               name: { type: "string" },
-              category: { type: "string", enum: ["A", "B", "C", "D", "E"] },
+              category: {
+                type: "string",
+                enum: ["power_ctrl", "lab_instrument", "hand_tool", "consumable", "office_facility"],
+              },
               quantity: { type: "integer" },
               note: { type: "string" },
             },
@@ -397,14 +420,7 @@ export async function generateClarificationTurn(
           action: a.action === "update_quantity" ? "update_quantity" : "create_if_absent",
           matchAssetId: a.matchAssetId ? String(a.matchAssetId) : null,
           name: String(a.name).trim(),
-          category:
-            a.category === "A" ||
-            a.category === "B" ||
-            a.category === "C" ||
-            a.category === "D" ||
-            a.category === "E"
-              ? a.category
-              : "C",
+          category: normalizeAssetCategory(a.category),
           quantity:
             a.quantity !== undefined && Number.isFinite(Number(a.quantity)) && Number(a.quantity) > 0
               ? Math.round(Number(a.quantity))
@@ -424,7 +440,7 @@ export async function generateClarificationTurn(
         `用户输入：${params.userMessage}`,
         `AI 回复：${String(parsed.replyMarkdown ?? "")}`,
         `已有台账：${JSON.stringify(params.existingAssets)}`,
-        '返回 JSON 数组：[{"action":"create_if_absent"|"update_quantity","matchAssetId":string|null,"name":string,"category":"A"|"B"|"C"|"D"|"E","quantity":number,"note":string}]',
+        '返回 JSON 数组：[{"action":"create_if_absent"|"update_quantity","matchAssetId":string|null,"name":string,"category":"power_ctrl"|"lab_instrument"|"hand_tool"|"consumable"|"office_facility","quantity":number,"note":string}]',
       ].join("\n");
       const extractResp = await ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
@@ -441,14 +457,7 @@ export async function generateClarificationTurn(
             action: a.action === "update_quantity" ? "update_quantity" : "create_if_absent",
             matchAssetId: a.matchAssetId ? String(a.matchAssetId) : null,
             name: String(a.name).trim(),
-            category:
-              a.category === "A" ||
-              a.category === "B" ||
-              a.category === "C" ||
-              a.category === "D" ||
-              a.category === "E"
-                ? a.category
-                : "C",
+            category: normalizeAssetCategory(a.category),
             quantity:
               a.quantity !== undefined && Number.isFinite(Number(a.quantity)) && Number(a.quantity) > 0
                 ? Math.round(Number(a.quantity))

@@ -1,6 +1,8 @@
 import { evaluateProcurementRequirement, generateClarificationTurn } from "./ai";
 import { authenticateRequest } from "./auth";
 import {
+  ASSET_CATEGORY_META,
+  type AssetCategoryCode,
   type AssetEventNotice,
   type AssetLifecycleStatus,
   type AuthUser,
@@ -59,7 +61,7 @@ function mapMessageRow(row: Record<string, unknown>): ProcurementMessageRecord {
 
 async function loadExistingAssets(env: Env): Promise<ExistingAssetSummary[]> {
   const rows = await env.PROCUREMENT_DB.prepare(
-    `SELECT id, name, category, quantity, completeness_status, lifecycle_status, status_note, source_note
+    `SELECT id, name, category, category_label, quantity, completeness_status, lifecycle_status, status_note, source_note
      FROM assets
      ORDER BY updated_at_utc DESC
      LIMIT 80`,
@@ -67,13 +69,35 @@ async function loadExistingAssets(env: Env): Promise<ExistingAssetSummary[]> {
   return (rows.results ?? []).map((r) => ({
     id: String(r.id),
     name: String(r.name),
-    category: String(r.category ?? "C"),
+    category: String(r.category ?? "hand_tool"),
+    categoryLabel: String(r.category_label ?? "工具工器具"),
     quantity: Number(r.quantity ?? 1),
     completenessStatus: String(r.completeness_status ?? "draft_discovered"),
     lifecycleStatus: String(r.lifecycle_status ?? "in_use") as AssetLifecycleStatus,
     statusNote: r.status_note ? String(r.status_note) : null,
     sourceNote: r.source_note ? String(r.source_note) : null,
   }));
+}
+
+async function nextSemanticAssetId(env: Env, category: AssetCategoryCode): Promise<string> {
+  const meta = ASSET_CATEGORY_META[category] ?? ASSET_CATEGORY_META.hand_tool;
+  const now = new Date();
+  const yymm = `${String(now.getUTCFullYear()).slice(-2)}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const prefix = `GM01-${meta.idPrefix}-${yymm}-`;
+  const row = await env.PROCUREMENT_DB.prepare(
+    `SELECT id FROM assets WHERE id LIKE ? ORDER BY id DESC LIMIT 1`,
+  )
+    .bind(`${prefix}%`)
+    .first<{ id: string }>();
+  let nextSeq = 1;
+  if (row?.id) {
+    const tail = row.id.slice(prefix.length);
+    const num = Number.parseInt(tail, 10);
+    if (Number.isFinite(num) && num >= 1) {
+      nextSeq = num + 1;
+    }
+  }
+  return `${prefix}${String(nextSeq).padStart(3, "0")}`;
 }
 
 async function applyDiscoveredAssets(
@@ -112,16 +136,18 @@ async function applyDiscoveredAssets(
       .first<{ id: string }>();
 
     if (!existing) {
-      const assetId = `AUTO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+      const meta = ASSET_CATEGORY_META[item.category] ?? ASSET_CATEGORY_META.hand_tool;
+      const assetId = await nextSemanticAssetId(env, item.category);
       await env.PROCUREMENT_DB.prepare(
         `INSERT INTO assets
-           (id, name, category, quantity, completeness_status, lifecycle_status, source_session_id, source_note, reported_by_open_id, reported_by_name, created_at_utc, updated_at_utc)
-         VALUES (?, ?, ?, ?, 'draft_discovered', 'in_use', ?, ?, ?, ?, ?, ?)`,
+           (id, name, category, category_label, quantity, completeness_status, lifecycle_status, source_session_id, source_note, reported_by_open_id, reported_by_name, created_at_utc, updated_at_utc)
+         VALUES (?, ?, ?, ?, ?, 'draft_discovered', 'in_use', ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           assetId,
           item.name,
           item.category,
+          meta.label,
           item.quantity,
           session.id,
           item.note || "采购对话中自动发现",
