@@ -460,6 +460,7 @@ export async function softDeleteLaborLog(
   env: Env,
   user: AuthUser,
   logId: string,
+  confirmWorkerName: string,
   reason = "删除误填记录",
 ): Promise<void> {
   const existingRow = await env.CORE_DB.prepare(
@@ -471,6 +472,13 @@ export async function softDeleteLaborLog(
     throw new BusinessError("未找到对应的用工记录。", 404);
   }
   const existing = mapWorkLogRow(existingRow);
+
+  if (confirmWorkerName.trim() !== existing.workerName) {
+    throw new BusinessError(
+      `删除失败：必须手工输入员工姓名「${existing.workerName}」，一字不能错。`,
+      400,
+    );
+  }
 
   const dateCheck = checkWritableDate(existing.workDate, user);
   if (!dateCheck.ok) {

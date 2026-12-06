@@ -193,7 +193,17 @@ export default {
         }
 
         if (logMatch && method === "DELETE") {
-          await softDeleteLaborLog(env, user, logMatch[1], "前台列表删除");
+          const body = (await request.json().catch(() => ({}))) as {
+            confirmWorkerName?: string;
+            reason?: string;
+          };
+          await softDeleteLaborLog(
+            env,
+            user,
+            logMatch[1],
+            body.confirmWorkerName ?? "",
+            body.reason || "前台列表删除",
+          );
           return jsonResponse({ ok: true });
         }
 

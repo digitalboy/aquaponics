@@ -1,4 +1,14 @@
-import { Badge, Button, Card, Input } from "@aquaponics/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Input,
+} from "@aquaponics/ui";
 import { Calendar, Lock, Pencil, RefreshCw, Trash2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { DurationMode, LaborDailyPlanRow, LaborWorkLogRow, UserRole } from "../types";
@@ -46,6 +56,9 @@ export function LaborLedgerPanel({
   const [editTask, setEditTask] = useState("");
   const [editMode, setEditMode] = useState<DurationMode>("full_day");
   const [editHours, setEditHours] = useState(8);
+  const [deleteTarget, setDeleteTarget] = useState<LaborWorkLogRow | null>(null);
+  const [confirmDeleteName, setConfirmDeleteName] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -112,16 +125,31 @@ export function LaborLedgerPanel({
     }
   };
 
-  const handleDelete = async (logId: string) => {
-    if (!window.confirm("确认删除这条用工记录吗？")) return;
+  const openDeleteDialog = (log: LaborWorkLogRow) => {
+    setDeleteTarget(log);
+    setConfirmDeleteName("");
+    setError("");
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || confirmDeleteName.trim() !== deleteTarget.workerName) return;
+    setDeleting(true);
     setError("");
     try {
-      const res = await fetch(`/api/labor/logs/${logId}`, { method: "DELETE" });
+      const res = await fetch(`/api/labor/logs/${deleteTarget.id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmWorkerName: confirmDeleteName.trim() }),
+      });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || "删除失败");
+      setDeleteTarget(null);
+      setConfirmDeleteName("");
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -349,7 +377,7 @@ export function LaborLedgerPanel({
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleDelete(log.id)}
+                          onClick={() => openDeleteDialog(log)}
                           className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-red-600 hover:bg-red-50"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -369,6 +397,83 @@ export function LaborLedgerPanel({
           );
         })}
       </div>
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTarget(null);
+            setConfirmDeleteName("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-red-700">谨慎删除用工记录</DialogTitle>
+            <DialogDescription>
+              删除用工记录将直接影响临时工工资核算！请确认以下记录无误，并手工输入员工姓名后方可删除。
+            </DialogDescription>
+          </DialogHeader>
+          {deleteTarget && (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+                <div>
+                  <span className="text-slate-500">员工姓名：</span>
+                  <span className="font-semibold text-slate-900">{deleteTarget.workerName}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">用工日期：</span>
+                  <span>{deleteTarget.workDate}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">区域与内容：</span>
+                  <span>
+                    {deleteTarget.zone} · {deleteTarget.taskDesc}（{deleteTarget.workUnits}工 /{" "}
+                    {deleteTarget.hours}h）
+                  </span>
+                </div>
+              </div>
+              <div>
+                <div className="mb-1.5 font-medium text-slate-700">
+                  请手工输入「<span className="text-red-600">{deleteTarget.workerName}</span>
+                  」（一字不能错，禁止粘贴）：
+                </div>
+                <Input
+                  value={confirmDeleteName}
+                  onPaste={(e) => e.preventDefault()}
+                  onChange={(e) => setConfirmDeleteName(e.target.value)}
+                  placeholder={`请输入 ${deleteTarget.workerName}`}
+                  className="h-9 text-sm"
+                />
+              </div>
+            </div>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setDeleteTarget(null);
+                setConfirmDeleteName("");
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={
+                deleting ||
+                !deleteTarget ||
+                confirmDeleteName.trim() !== deleteTarget.workerName
+              }
+              onClick={() => void confirmDelete()}
+            >
+              {deleting ? "正在删除..." : "确认删除"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
