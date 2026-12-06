@@ -316,6 +316,17 @@
       "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
     },
     {
+      "object_id": "B3-TROUGH-AP-CTRL-BRANCH",
+      "building_id": "B3",
+      "kind": "cable_trough",
+      "material": "pvc",
+      "name": "B3 中央控制柜至南缘线槽连通 PVC 支线槽 (10×6cm)",
+      "pose": { "x_m": 33.06, "y_m": 0, "z_m": 35.318, "yaw_deg": 90, "status": "confirmed", "note": "居中对齐 AP-CTRL 中心线(X=33.06m)，北起控制柜南缘(35.055m)，南至透水砖南缘地面线槽北缘(35.58m)" },
+      "length_m": { "value_m": 0.525, "status": "confirmed", "note": "Z: 35.055m ~ 35.58m" },
+      "width_m": { "value_m": 0.1, "status": "confirmed", "note": "实测线槽宽 10cm" },
+      "height_m": { "value_m": 0.06, "status": "confirmed", "note": "实测线槽高 6cm" }
+    },
+    {
       "object_id": "B3-HYDRO-NW-01",
       "building_id": "B3",
       "kind": "hydro_raceway",
