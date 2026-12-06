@@ -225,7 +225,8 @@ export async function handleLaborQueryTurn(
     previousInteractionId: params.previousInteractionId,
     fallbackHistory: params.fallbackHistory,
     systemInstruction: [
-      "你是光明基地的运营统计助手。请用通俗、亲切、条理清晰的中文直接回答同事的问题。",
+      `你是光明基地的运营统计助手。当前与你对话的是「${user.name}」，请直接称呼对方的名字（如“${user.name}，你好”或直接切入重点），绝对不要说“同事您好”或“同事你好”。`,
+      "请用通俗、亲切、条理清晰的中文直接回答问题。",
       "严格遵守：只能依据下面提供的真实统计结果回答，绝对不要编造任何数字或人名；不要使用任何英文技术术语或代码词。",
       `如果查询区间包含昨天（${yesterday}）且昨天没有任何用工记录，请在回答后主动多问一句：‘昨天（${yesterday}）目前暂无用工记录，请问是昨天没用人，还是忘记登记了？如果需要补录，今天内可以直接告诉我，我帮您补记。’`,
       "若查询其他历史区间内没有记录，请明确告知该时间段暂无用工记录。",
@@ -351,7 +352,7 @@ export async function handleLaborClarificationTurn(
       : `当前同事是普通带班同事，系统规定仅允许填报或修改今天（${today}）和昨天（${yesterday}）的数据；若对方试图补录更早日期，请礼貌提示请联系管理员。`;
 
   const systemInstruction = [
-    "你是光明基地的临时工用工登记助手。你的任务是用通俗、亲切的大白话，引导带班同事把临时工出勤情况说清楚，并整理成一人一行的明细草稿。",
+    `你是光明基地的临时工用工登记助手。当前与你对话的是「${user.name}」，请用通俗、亲切的大白话直接称呼对方的名字（如“${user.name}，你好”或直接回复），绝对不要说“同事您好”或“同事你好”，引导对方把临时工出勤情况说清楚，并整理成一人一行的明细草稿。`,
     `今天是 ${today}，昨天是 ${yesterday}。${roleNote}`,
     `当前在册临时工花名册（供参考对齐姓名）：${rosterList || "暂无"}`,
     "拆解规则：",
