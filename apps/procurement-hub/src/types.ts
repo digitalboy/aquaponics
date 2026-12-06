@@ -1,3 +1,20 @@
+import type {
+  AssetEventNotice,
+  AssetLifecycleStatus,
+  DiscoveredAssetAction,
+  DiscoveredAssetCategoryCode as AssetCategoryCode,
+  ExistingAssetSummary,
+} from "@aquaponics/assets";
+
+export type {
+  AssetCategoryCode,
+  AssetEventNotice,
+  AssetLifecycleStatus,
+  DiscoveredAssetAction,
+  ExistingAssetSummary,
+};
+export { ASSET_CATEGORY_META } from "@aquaponics/assets";
+
 export type ProcurementCategory =
   | "electrical_plc"
   | "hydraulic_pump_pipe"
@@ -68,59 +85,6 @@ export interface DraftProcurementSpec {
   missingItems: string[];
   conflictWarnings: string[];
   measurementNotices: string[];
-}
-
-export type AssetLifecycleStatus =
-  | "in_use"
-  | "idle"
-  | "repairing"
-  | "lost"
-  | "retired"
-  | "returned";
-
-export type AssetCategoryCode =
-  | "power_ctrl"
-  | "lab_instrument"
-  | "hand_tool"
-  | "consumable"
-  | "office_facility";
-
-export const ASSET_CATEGORY_META: Record<
-  AssetCategoryCode,
-  { idPrefix: string; label: string }
-> = {
-  power_ctrl: { idPrefix: "ELEC", label: "动力电气" },
-  lab_instrument: { idPrefix: "LAB", label: "化验仪器" },
-  hand_tool: { idPrefix: "TOOL", label: "工具工器具" },
-  consumable: { idPrefix: "CONS", label: "耗材配件" },
-  office_facility: { idPrefix: "FAC", label: "行政设施" },
-};
-
-export interface ExistingAssetSummary {
-  id: string;
-  name: string;
-  category: string;
-  categoryLabel: string;
-  quantity: number;
-  completenessStatus: string;
-  lifecycleStatus: AssetLifecycleStatus;
-  statusNote: string | null;
-  sourceNote: string | null;
-}
-
-export interface DiscoveredAssetAction {
-  action: "create_if_absent" | "update_quantity";
-  matchAssetId: string | null;
-  name: string;
-  category: AssetCategoryCode;
-  quantity: number;
-  note: string;
-}
-
-export interface AssetEventNotice {
-  type: "created" | "updated";
-  name: string;
-  quantity: number;
 }
 
 export interface ClarificationTurnResult {

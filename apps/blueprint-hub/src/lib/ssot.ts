@@ -1,3 +1,4 @@
+import { ENGINEERING_CATEGORY_LABELS } from "@aquaponics/assets";
 import type { PanelAssembly, WeakCurrentTopology } from "@aquaponics/schema/electrical";
 import type {
   AssetRegistry,
@@ -102,13 +103,4 @@ export function getAssetStatus(asset: AssetRegistryEntry): "confirmed" | "estima
   return sp.pose.status === "confirmed" ? "confirmed" : "estimated";
 }
 
-export const CATEGORY_LABELS: Record<string, string> = {
-  fish_tank: "养殖鱼池",
-  hydro_raceway: "水培菜池",
-  water_treatment: "水处理与调理设施",
-  water_source: "水源设施",
-  equipment: "动设备 (风机/水泵)",
-  facility: "厂房功能区",
-  cabinet: "电气控制柜",
-  camera: "视频监控机位",
-};
+export const CATEGORY_LABELS: Record<string, string> = ENGINEERING_CATEGORY_LABELS;

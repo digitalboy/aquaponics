@@ -1,15 +1,16 @@
+import {
+  applyDiscoveredAssets,
+  listAssets,
+  loadExistingAssetSummaries,
+} from "@aquaponics/assets/server";
+import type { AssetLifecycleStatus, AssetScope } from "@aquaponics/assets";
 import { evaluateProcurementRequirement, generateClarificationTurn } from "./ai";
 import { authenticateRequest } from "./auth";
 import {
-  ASSET_CATEGORY_META,
-  type AssetCategoryCode,
-  type AssetEventNotice,
-  type AssetLifecycleStatus,
   type AuthUser,
   type DecisionEvaluation,
   type DraftProcurementSpec,
   type Env,
-  type ExistingAssetSummary,
   type ProcurementCategory,
   type ProcurementMessageRecord,
   type ProcurementSessionSummary,
@@ -59,110 +60,6 @@ function mapMessageRow(row: Record<string, unknown>): ProcurementMessageRecord {
   };
 }
 
-async function loadExistingAssets(env: Env): Promise<ExistingAssetSummary[]> {
-  const rows = await env.PROCUREMENT_DB.prepare(
-    `SELECT id, name, category, category_label, quantity, completeness_status, lifecycle_status, status_note, source_note
-     FROM assets
-     ORDER BY updated_at_utc DESC
-     LIMIT 80`,
-  ).all<Record<string, unknown>>();
-  return (rows.results ?? []).map((r) => ({
-    id: String(r.id),
-    name: String(r.name),
-    category: String(r.category ?? "hand_tool"),
-    categoryLabel: String(r.category_label ?? "工具工器具"),
-    quantity: Number(r.quantity ?? 1),
-    completenessStatus: String(r.completeness_status ?? "draft_discovered"),
-    lifecycleStatus: String(r.lifecycle_status ?? "in_use") as AssetLifecycleStatus,
-    statusNote: r.status_note ? String(r.status_note) : null,
-    sourceNote: r.source_note ? String(r.source_note) : null,
-  }));
-}
-
-async function nextSemanticAssetId(env: Env, category: AssetCategoryCode): Promise<string> {
-  const meta = ASSET_CATEGORY_META[category] ?? ASSET_CATEGORY_META.hand_tool;
-  const now = new Date();
-  const yymm = `${String(now.getUTCFullYear()).slice(-2)}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  const prefix = `GM01-${meta.idPrefix}-${yymm}-`;
-  const row = await env.PROCUREMENT_DB.prepare(
-    `SELECT id FROM assets WHERE id LIKE ? ORDER BY id DESC LIMIT 1`,
-  )
-    .bind(`${prefix}%`)
-    .first<{ id: string }>();
-  let nextSeq = 1;
-  if (row?.id) {
-    const tail = row.id.slice(prefix.length);
-    const num = Number.parseInt(tail, 10);
-    if (Number.isFinite(num) && num >= 1) {
-      nextSeq = num + 1;
-    }
-  }
-  return `${prefix}${String(nextSeq).padStart(3, "0")}`;
-}
-
-async function applyDiscoveredAssets(
-  env: Env,
-  session: ProcurementSessionSummary,
-  user: AuthUser,
-  discovered: Awaited<ReturnType<typeof generateClarificationTurn>>["discoveredAssets"],
-): Promise<AssetEventNotice[]> {
-  const events: AssetEventNotice[] = [];
-  if (!discovered.length) return events;
-
-  const now = nowIsoUtc();
-  for (const item of discovered) {
-    if (item.action === "update_quantity" && item.matchAssetId) {
-      await env.PROCUREMENT_DB.prepare(
-        `UPDATE assets
-         SET quantity = ?,
-             source_note = COALESCE(?, source_note),
-             updated_at_utc = ?
-         WHERE id = ?`,
-      )
-        .bind(item.quantity, item.note || null, now, item.matchAssetId)
-        .run();
-      events.push({ type: "updated", name: item.name, quantity: item.quantity });
-      continue;
-    }
-
-    // 二次防重校验：只有数据库里确实不存在处于可用/在修状态的同类资产时才自动插入（已丢失/已报废的不拦阻新登记）
-    const existing = await env.PROCUREMENT_DB.prepare(
-      `SELECT id FROM assets
-       WHERE lifecycle_status IN ('in_use', 'idle', 'repairing')
-         AND (lower(name) = lower(?) OR name LIKE ?)
-       LIMIT 1`,
-    )
-      .bind(item.name, `%${item.name}%`)
-      .first<{ id: string }>();
-
-    if (!existing) {
-      const meta = ASSET_CATEGORY_META[item.category] ?? ASSET_CATEGORY_META.hand_tool;
-      const assetId = await nextSemanticAssetId(env, item.category);
-      await env.PROCUREMENT_DB.prepare(
-        `INSERT INTO assets
-           (id, name, category, category_label, quantity, completeness_status, lifecycle_status, source_session_id, source_note, reported_by_open_id, reported_by_name, created_at_utc, updated_at_utc)
-         VALUES (?, ?, ?, ?, ?, 'draft_discovered', 'in_use', ?, ?, ?, ?, ?, ?)`,
-      )
-        .bind(
-          assetId,
-          item.name,
-          item.category,
-          meta.label,
-          item.quantity,
-          session.id,
-          item.note || "采购对话中自动发现",
-          user.openId,
-          user.name,
-          now,
-          now,
-        )
-        .run();
-      events.push({ type: "created", name: item.name, quantity: item.quantity });
-    }
-  }
-  return events;
-}
-
 async function processUserMessageTurn(
   env: Env,
   session: ProcurementSessionSummary,
@@ -200,7 +97,7 @@ async function processUserMessageTurn(
   });
 
   // 读取全厂共享 assets 台账用于比对是否已有同类资产
-  const existingAssets = await loadExistingAssets(env);
+  const existingAssets = await loadExistingAssetSummaries(env.PROCUREMENT_DB);
 
   // 2) Interactions API (gemini-3.5-flash-lite) 多轮澄清与规格书更新
   const turn = await generateClarificationTurn(env, {
@@ -214,12 +111,12 @@ async function processUserMessageTurn(
     sessionId: session.id,
   });
 
-  const assetEvents = await applyDiscoveredAssets(
-    env,
-    session,
-    user,
-    turn.discoveredAssets,
-  );
+  const assetEvents = await applyDiscoveredAssets(env.PROCUREMENT_DB, {
+    sessionId: session.id,
+    reporterOpenId: user.openId,
+    reporterName: user.name,
+    discovered: turn.discoveredAssets,
+  });
 
   const assistantMsgId = crypto.randomUUID();
   const assistantTs = nowIsoUtc();
@@ -423,14 +320,20 @@ export default {
         return jsonResponse(result);
       }
 
-      // GET /api/assets (预留给后续单独的资产补录页面使用)
+      // GET /api/assets (统一通过 @aquaponics/assets 查询全厂共享资产主表)
       if (url.pathname === "/api/assets" && request.method === "GET") {
-        const rows = await env.PROCUREMENT_DB.prepare(
-          `SELECT * FROM assets ORDER BY updated_at_utc DESC LIMIT 100`,
-        ).all<Record<string, unknown>>();
-        return jsonResponse({
-          assets: rows.results ?? [],
+        const assets = await listAssets(env.PROCUREMENT_DB, {
+          siteCode: url.searchParams.get("site_code") ?? undefined,
+          scope: (url.searchParams.get("scope") as AssetScope | null) ?? undefined,
+          category: url.searchParams.get("category") ?? undefined,
+          lifecycleStatus:
+            (url.searchParams.get("lifecycle_status") as AssetLifecycleStatus | null) ??
+            undefined,
+          spatialObjectId: url.searchParams.get("spatial_object_id") ?? undefined,
+          parentAssetId: url.searchParams.get("parent_asset_id") ?? undefined,
+          search: url.searchParams.get("search") ?? undefined,
         });
+        return jsonResponse({ assets });
       }
 
       // POST /api/sessions/:id/confirm

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@aquaponics/ai": "workspace:*",
+    "@aquaponics/assets": "workspace:*",
     "@aquaponics/auth": "workspace:*",
     "@aquaponics/ui": "workspace:*",
     "lucide-react": "^1.76.0",

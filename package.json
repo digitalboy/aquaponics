@@ -8,6 +8,7 @@
     "build": "turbo run build",
     "check": "turbo run check",
     "docs:check": "python tools/audit_docs.py",
+    "assets:sync": "node tools/sync_assets.mjs",
     "db:migrate:list": "cf d1 migrations list e16dddc5-ad63-4dd6-8f79-82af5bac37ff --dir migrations",
     "db:migrate:apply": "cf d1 migrations apply e16dddc5-ad63-4dd6-8f79-82af5bac37ff --dir migrations",
     "lint": "turbo run lint",

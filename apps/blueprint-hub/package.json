@@ -12,6 +12,7 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
+    "@aquaponics/assets": "workspace:*",
     "@aquaponics/auth": "workspace:*",
     "@aquaponics/schema": "workspace:*",
     "@aquaponics/ui": "workspace:*",
