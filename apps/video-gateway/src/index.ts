@@ -1,3 +1,4 @@
+import { isAllowedGuoshuOrigin, verifyAuthHubSession } from "@aquaponics/auth/server";
 import {
   cleanupExpiredMediaRows,
   dispatchAlertNotifications,
@@ -29,25 +30,47 @@ async function isAuthorizedInternal(request: Request, env: Env, url?: URL): Prom
   const auth = request.headers.get("Authorization") ?? "";
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   const token = bearer || (url?.searchParams.get("token") ?? "").trim();
-  if (!token) return false;
 
-  const expectedKey = env.INTERNAL_API_KEY?.trim();
-  if (expectedKey && token === expectedKey) return true;
+  if (token) {
+    const expectedKey = env.INTERNAL_API_KEY?.trim();
+    if (expectedKey && token === expectedKey) return true;
 
-  const signingSecret = (env.SIGNING_SECRET || expectedKey || "").trim();
-  if (signingSecret) {
-    return verifyAdminToken(token, signingSecret);
+    const signingSecret = (env.SIGNING_SECRET || expectedKey || "").trim();
+    if (signingSecret && (await verifyAdminToken(token, signingSecret))) {
+      return true;
+    }
   }
-  return false;
+
+  // 统一通过 auth.guoshu.dev 校验 .guoshu.dev Cookie (gs_session) 或 Bearer Token
+  const hubUser = await verifyAuthHubSession(request, { url });
+  return Boolean(hubUser);
+}
+
+function withGuoshuCors(request: Request, response: Response): Response {
+  const allowedOrigin = isAllowedGuoshuOrigin(request.headers.get("Origin"));
+  if (!allowedOrigin || response.status >= 300 && response.status < 400) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", allowedOrigin);
+  headers.set("Access-Control-Allow-Credentials", "true");
+  headers.set("Vary", "Origin");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
+      const allowedOrigin = isAllowedGuoshuOrigin(request.headers.get("Origin"));
       return new Response(null, {
         status: 204,
         headers: {
-          "Access-Control-Allow-Origin": env.ALLOWED_ORIGINS || "*",
+          "Access-Control-Allow-Origin": allowedOrigin || env.ALLOWED_ORIGINS || "*",
+          ...(allowedOrigin ? { "Access-Control-Allow-Credentials": "true", "Vary": "Origin" } : {}),
           "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
           "Access-Control-Allow-Headers":
             "Content-Type, Authorization, X-Site-Id, X-Timestamp, X-Signature",
@@ -55,7 +78,8 @@ export default {
       });
     }
 
-    const url = new URL(request.url);
+    const response = await (async (): Promise<Response> => {
+      const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
       return jsonResponse(
@@ -71,23 +95,10 @@ export default {
 
     try {
       if (url.pathname === "/api/auth/feishu/login" && request.method === "GET") {
-        const appId = env.FEISHU_APP_ID?.trim();
-        if (!appId) {
-          return jsonResponse({ error: "FEISHU_APP_ID is not configured" }, 500, env.ALLOWED_ORIGINS);
-        }
-        const callbackUrl = `${url.origin}/api/auth/feishu/callback`;
         const redirectTarget = url.searchParams.get("redirect") || "https://video.guoshu.dev";
-        const signingSecret = (env.SIGNING_SECRET || env.INTERNAL_API_KEY || appId).trim();
-        const stateToken = await signAdminToken(signingSecret, 600, {
-          open_id: redirectTarget,
-          name: "oauth_state",
-        });
-        const authUrl = new URL("https://accounts.feishu.cn/open-apis/authen/v1/authorize");
-        authUrl.searchParams.set("client_id", appId);
-        authUrl.searchParams.set("response_type", "code");
-        authUrl.searchParams.set("redirect_uri", callbackUrl);
-        authUrl.searchParams.set("state", stateToken);
-        return Response.redirect(authUrl.toString(), 302);
+        const authHubUrl = new URL("https://auth.guoshu.dev/api/auth/login");
+        authHubUrl.searchParams.set("redirect", redirectTarget);
+        return Response.redirect(authHubUrl.toString(), 302);
       }
 
       if (url.pathname === "/api/auth/feishu/callback" && request.method === "GET") {
@@ -178,6 +189,23 @@ export default {
       }
 
       if (url.pathname === "/api/internal/admin/me" && request.method === "GET") {
+        const hubUser = await verifyAuthHubSession(request, { url });
+        if (hubUser) {
+          return jsonResponse(
+            {
+              ok: true,
+              user: {
+                name: hubUser.name,
+                open_id: hubUser.open_id,
+                avatar_url: hubUser.avatar_url,
+                role: hubUser.role,
+                department_names: hubUser.department_names,
+              },
+            },
+            200,
+            env.ALLOWED_ORIGINS,
+          );
+        }
         if (!(await isAuthorizedInternal(request, env, url))) {
           return jsonResponse({ error: "Unauthorized" }, 401, env.ALLOWED_ORIGINS);
         }
@@ -282,6 +310,9 @@ export default {
       const message = err instanceof Error ? err.message : "Internal Server Error";
       return jsonResponse({ error: message }, 500, env.ALLOWED_ORIGINS);
     }
+    })();
+
+    return withGuoshuCors(request, response);
   },
 
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {

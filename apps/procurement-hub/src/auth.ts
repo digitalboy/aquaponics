@@ -1,41 +1,37 @@
+import { verifyAuthHubSession } from "@aquaponics/auth/server";
 import type { AuthUser, Env } from "./types";
 
-const TOKEN_CACHE = new Map<string, { user: AuthUser; expiresAtMs: number }>();
-const CACHE_TTL_MS = 5 * 60 * 1000;
-
 /**
- * 复用 video-gw.guoshu.dev 的飞书 OAuth 鉴权端点验证 Bearer Token；
- * 附带 5 分钟 Worker 实例内内存缓存，降低重复跨服务往返。
+ * 统一通过 auth.guoshu.dev 校验 Cookie (gs_session) 或 Bearer Token，
+ * 确保仅本公司在职员工可访问采购与资产接口；保留对旧版口令 token 的兜底兼容。
  */
 export async function authenticateRequest(request: Request, env: Env): Promise<AuthUser | null> {
+  const hubUser = await verifyAuthHubSession(request);
+  if (hubUser) {
+    return {
+      openId: hubUser.open_id,
+      name: hubUser.name,
+    };
+  }
+
+  // 兜底兼容：若使用旧版口令登录生成的 Bearer token，则回退校验 video-gw
   const authHeader = request.headers.get("Authorization") ?? "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   if (!token) return null;
-
-  const now = Date.now();
-  const cached = TOKEN_CACHE.get(token);
-  if (cached && cached.expiresAtMs > now) {
-    return cached.user;
-  }
 
   const gatewayUrl = (env.VIDEO_GATEWAY_URL || "https://video-gw.guoshu.dev").replace(/\/+$/, "");
   try {
     const res = await fetch(`${gatewayUrl}/api/internal/admin/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) {
-      TOKEN_CACHE.delete(token);
-      return null;
-    }
+    if (!res.ok) return null;
     const data = (await res.json()) as {
       user?: { open_id?: string; name?: string };
     };
-    const user: AuthUser = {
+    return {
       openId: data.user?.open_id?.trim() || "internal_admin",
       name: data.user?.name?.trim() || "内部工程师",
     };
-    TOKEN_CACHE.set(token, { user, expiresAtMs: now + CACHE_TTL_MS });
-    return user;
   } catch {
     return null;
   }

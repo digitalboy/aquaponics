@@ -1,4 +1,5 @@
 import { judgeIntelArticle, summarizeIntelArticle } from "./ai";
+import { hasDepartmentAccess, verifyAuthHubSession } from "@aquaponics/auth/server";
 import { sendIntelCardToFeishu } from "./feishu";
 import {
   runGm01DailySummary,
@@ -63,11 +64,14 @@ function getBeijingDateUtcRange(dateStr: string): { startUtc: string; endUtc: st
   };
 }
 
-function isAuthorizedInternal(request: Request, env: Env): boolean {
+async function isAuthorizedInternal(request: Request, env: Env): Promise<boolean> {
   const expected = env.INTERNAL_API_KEY?.trim();
-  if (!expected) return false;
   const auth = request.headers.get("Authorization") ?? "";
-  return auth === `Bearer ${expected}`;
+  if (expected && auth === `Bearer ${expected}`) {
+    return true;
+  }
+  const user = await verifyAuthHubSession(request);
+  return hasDepartmentAccess(user, ["农艺部", "IT部", "管理中心"]);
 }
 
 function parseEditionParam(raw: string | null): IntelEdition {
@@ -230,7 +234,7 @@ export default {
     if (laborRes) return laborRes;
 
     if (url.pathname === "/api/internal/run" && request.method === "POST") {
-      if (!isAuthorizedInternal(request, env)) {
+      if (!(await isAuthorizedInternal(request, env))) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
       const edition = parseEditionParam(url.searchParams.get("edition"));
@@ -239,7 +243,7 @@ export default {
     }
 
     if (url.pathname === "/api/internal/gm01-daily-summary" && request.method === "POST") {
-      if (!isAuthorizedInternal(request, env)) {
+      if (!(await isAuthorizedInternal(request, env))) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
       const result = await runGm01DailySummary(env, true);
@@ -247,7 +251,7 @@ export default {
     }
 
     if (url.pathname === "/api/internal/gm01-veg-rollover" && request.method === "POST") {
-      if (!isAuthorizedInternal(request, env)) {
+      if (!(await isAuthorizedInternal(request, env))) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
       const result = await runGm01VegBaselineRollover(env, true);
@@ -255,7 +259,7 @@ export default {
     }
 
     if (url.pathname === "/api/internal/gm01-morning-dispatch" && request.method === "POST") {
-      if (!isAuthorizedInternal(request, env)) {
+      if (!(await isAuthorizedInternal(request, env))) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
       const result = await runGm01MorningDispatch(env, true);
@@ -263,7 +267,7 @@ export default {
     }
 
     if (url.pathname === "/api/internal/gm01-weekly-labor" && request.method === "POST") {
-      if (!isAuthorizedInternal(request, env)) {
+      if (!(await isAuthorizedInternal(request, env))) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
       const result = await runGm01WeeklyLaborReport(env, true);
@@ -271,7 +275,7 @@ export default {
     }
 
     if (url.pathname === "/api/internal/articles" && request.method === "GET") {
-      if (!isAuthorizedInternal(request, env)) {
+      if (!(await isAuthorizedInternal(request, env))) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
       const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? "20"), 1), 100);

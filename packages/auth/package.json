@@ -1,0 +1,22 @@
+{
+  "name": "@aquaponics/auth",
+  "version": "1.0.0",
+  "private": true,
+  "description": "国数统一飞书 SSO (auth.guoshu.dev) 前后端共享鉴权与部门权限包",
+  "type": "module",
+  "exports": {
+    "./server": "./src/server.ts",
+    "./react": "./src/react.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@aquaponics/tsconfig": "workspace:*",
+    "@types/react": "^19.3.0",
+    "typescript": "^7.0.2"
+  }
+}

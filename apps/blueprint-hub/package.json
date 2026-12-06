@@ -12,6 +12,7 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
+    "@aquaponics/auth": "workspace:*",
     "@aquaponics/schema": "workspace:*",
     "@aquaponics/ui": "workspace:*",
     "lucide-react": "^1.76.0",

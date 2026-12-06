@@ -115,7 +115,7 @@ export function AdminFacePanel({
 }) {
   const [token, setToken] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
-    const feishuToken = params.get("feishu_token");
+    const feishuToken = params.get("token") || params.get("feishu_token");
     if (feishuToken) {
       localStorage.setItem(ADMIN_TOKEN_KEY, feishuToken);
       window.history.replaceState(null, "", `${window.location.pathname}#admin`);
@@ -124,6 +124,7 @@ export function AdminFacePanel({
     return localStorage.getItem(ADMIN_TOKEN_KEY) || "";
   });
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [sessionReady, setSessionReady] = useState(Boolean(token));
   const [showPasswordLogin, setShowPasswordLogin] = useState(false);
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState(() => {
@@ -163,30 +164,61 @@ export function AdminFacePanel({
 
   const mediaUrl = useCallback(
     (r2Key: string) =>
-      `${gatewayUrl}/api/internal/faces/media?key=${encodeURIComponent(r2Key)}&token=${encodeURIComponent(token)}`,
+      `${gatewayUrl}/api/internal/faces/media?key=${encodeURIComponent(r2Key)}${token ? `&token=${encodeURIComponent(token)}` : ""}`,
     [gatewayUrl, token],
   );
 
+  const authHeaders = useCallback((): Record<string, string> => {
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }, [token]);
+
+  useEffect(() => {
+    if (token) {
+      setSessionReady(true);
+      return;
+    }
+    let cancelled = false;
+    fetch("https://auth.guoshu.dev/api/auth/me", { credentials: "include" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { user?: AdminUser };
+          if (data.user) {
+            setAdminUser(data.user);
+            setSessionReady(true);
+          }
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
   const fetchAll = useCallback(async () => {
-    if (!token) return;
+    if (!sessionReady && !token) return;
     setLoading(true);
     setErrorMsg("");
     try {
-      const headers = { Authorization: `Bearer ${token}` };
+      const headers = authHeaders();
       const eventsQuery = new URLSearchParams({ limit: "100", month: calendarMonth });
       if (selectedDate) eventsQuery.set("date", selectedDate);
 
       const [facesRes, eventsRes, meRes] = await Promise.all([
-        fetch(`${gatewayUrl}/api/internal/faces`, { headers }),
-        fetch(`${gatewayUrl}/api/internal/events/night-ai?${eventsQuery.toString()}`, { headers }),
-        fetch(`${gatewayUrl}/api/internal/admin/me`, { headers }),
+        fetch(`${gatewayUrl}/api/internal/faces`, { headers, credentials: "include" }),
+        fetch(`${gatewayUrl}/api/internal/events/night-ai?${eventsQuery.toString()}`, {
+          headers,
+          credentials: "include",
+        }),
+        fetch(`${gatewayUrl}/api/internal/admin/me`, { headers, credentials: "include" }),
       ]);
 
       if (facesRes.status === 401 || eventsRes.status === 401) {
         localStorage.removeItem(ADMIN_TOKEN_KEY);
         setToken("");
+        setSessionReady(false);
         setAdminUser(null);
-        setErrorMsg("登录会话已过期（超过 30 天），请重新飞书扫码登录");
+        setErrorMsg("登录已过期，请重新使用飞书登录");
         return;
       }
 
@@ -255,9 +287,14 @@ export function AdminFacePanel({
   function handleLogout() {
     localStorage.removeItem(ADMIN_TOKEN_KEY);
     setToken("");
+    setSessionReady(false);
     setAdminUser(null);
     setStaff([]);
     setEvents([]);
+    fetch("https://auth.guoshu.dev/api/auth/logout", {
+      method: "POST",
+      credentials: "include",
+    }).catch(() => undefined);
   }
 
   async function handleUploadPhotos(e: React.FormEvent) {
@@ -276,7 +313,8 @@ export function AdminFacePanel({
         form.append("file", file);
         const res = await fetch(`${gatewayUrl}/api/internal/faces/upload-sample`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
+          headers: authHeaders(),
+          credentials: "include",
           body: form,
         });
         if (res.ok) okCount += 1;
@@ -298,9 +336,10 @@ export function AdminFacePanel({
     await fetch(`${gatewayUrl}/api/internal/faces/status`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...authHeaders(),
         "Content-Type": "application/json",
       },
+      credentials: "include",
       body: JSON.stringify({ person_id: item.person_id, status: next }),
     });
     await fetchAll();
@@ -310,14 +349,15 @@ export function AdminFacePanel({
     if (!deleteTarget) return;
     await fetch(`${gatewayUrl}/api/internal/faces/${encodeURIComponent(deleteTarget.person_id)}`, {
       method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: authHeaders(),
+      credentials: "include",
     });
     setDeleteTarget(null);
     await fetchAll();
   }
 
-  if (!token) {
-    const feishuLoginUrl = `${gatewayUrl}/api/auth/feishu/login?redirect=${encodeURIComponent(window.location.origin)}`;
+  if (!sessionReady && !token) {
+    const feishuLoginUrl = `https://auth.guoshu.dev/api/auth/login?redirect=${encodeURIComponent(window.location.href)}`;
     return (
       <Card className="mx-auto mt-10 max-w-md">
         <CardHeader className="justify-start gap-3 py-4">

@@ -12,6 +12,9 @@
     "db:migrate:local": "cf d1 migrations apply 872bd8e2-012e-4922-bc43-8b48314e87f2 --local",
     "db:migrate:remote": "cf d1 migrations apply 872bd8e2-012e-4922-bc43-8b48314e87f2"
   },
+  "dependencies": {
+    "@aquaponics/auth": "workspace:*"
+  },
   "devDependencies": {
     "@aquaponics/tsconfig": "workspace:*",
     "@cloudflare/workers-types": "^5.20261119.1",
