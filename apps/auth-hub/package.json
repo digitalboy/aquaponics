@@ -1,0 +1,21 @@
+{
+  "name": "@aquaponics/auth-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "国数统一飞书身份认证与组织架构同步微服务 (auth.guoshu.dev)",
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "tsc --noEmit && cf build",
+    "deploy": "pnpm build && cf deploy",
+    "check": "tsc --noEmit",
+    "db:migrate": "cf d1 migrations apply --dir ./migrations"
+  },
+  "devDependencies": {
+    "@aquaponics/tsconfig": "workspace:*",
+    "@cloudflare/workers-types": "^5.20261119.1",
+    "cf": "1.0.0-rc.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.165.0"
+  }
+}

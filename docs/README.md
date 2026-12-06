@@ -41,7 +41,8 @@ docs/
 │   ├── 10_全厂实物资产台账与5S定置管理数据契约规范_Asset_and_5S_Ledger_Schema.md # 📋 五层资产分治、5S影子板形迹管理、飞书Base五大分表Schema与Zod数据契约
 │   ├── 11_设施物理拓扑与多作物排产数据契约规范_Facility_and_Agronomy_Schema.md # 🌾 大棚物理拓扑、多作物档案与动态排产契约
 │   ├── 12_全厂飞书通知中台与交互卡片数据契约规范_Feishu_Notification_Contract.md # 🔔 飞书自建应用机器人、一应用多群路由、告警分级与电费/传感器推送契约
-│   └── 14_工程图纸与资产二维码门户架构规范.md         # 📐 工程图纸中心 (blueprints.guoshu.dev)、星型SSOT对齐、扫码权限分级与A4保命卡打印
+│   ├── 14_工程图纸与资产二维码门户架构规范.md         # 📐 工程图纸中心 (blueprints.guoshu.dev)、星型SSOT对齐、扫码权限分级与A4保命卡打印
+│   └── 15_统一飞书认证与组织架构同步规范.md           # 🔐 统一飞书 SSO (auth.guoshu.dev)、企业 tenant_key 隔离与 30 分钟组织同步
 │
 ├── 04_subsystems/                                     # 📌 04. 九大自治子系统 (专属模块化目录体系)
     ├── 01_aquaculture/                                # 🐟 01. 水产养殖子系统
