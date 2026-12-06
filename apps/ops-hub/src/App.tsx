@@ -228,7 +228,7 @@ export default function App() {
   }
 
   if (!user) {
-    const loginHref = `https://auth.guoshu.dev/?redirect=${encodeURIComponent(window.location.href)}`;
+    const loginHref = `https://auth.guoshu.dev/api/auth/login?redirect=${encodeURIComponent(window.location.href)}`;
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
         <Card className="w-full max-w-md p-6 text-center shadow-sm">
