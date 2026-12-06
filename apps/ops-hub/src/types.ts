@@ -63,6 +63,7 @@ export interface LaborDailyPlanRow {
   planDate: string;
   plannedHeadcount: number;
   planNote: string;
+  plannedWorkers: string[];
   recorderOpenId: string;
   recorderName: string;
   createdAtUtc: string;
@@ -87,6 +88,7 @@ export interface DraftTomorrowPlan {
   planDate: string;
   plannedHeadcount: number;
   planNote: string;
+  plannedWorkers: string[];
 }
 
 export interface DraftLaborPayload {

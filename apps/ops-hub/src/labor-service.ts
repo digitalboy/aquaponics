@@ -101,12 +101,24 @@ function mapWorkLogRow(row: Record<string, unknown>): LaborWorkLogRow {
 }
 
 function mapPlanRow(row: Record<string, unknown>): LaborDailyPlanRow {
+  let plannedWorkers: string[] = [];
+  if (typeof row.planned_workers_json === "string" && row.planned_workers_json.trim()) {
+    try {
+      const parsed = JSON.parse(row.planned_workers_json) as unknown;
+      if (Array.isArray(parsed)) {
+        plannedWorkers = parsed.map((x) => String(x).trim()).filter(Boolean);
+      }
+    } catch {
+      plannedWorkers = [];
+    }
+  }
   return {
     id: String(row.id),
     siteCode: String(row.site_code),
     planDate: String(row.plan_date),
     plannedHeadcount: Number(row.planned_headcount ?? 0),
     planNote: String(row.plan_note ?? ""),
+    plannedWorkers,
     recorderOpenId: String(row.recorder_open_id),
     recorderName: String(row.recorder_name),
     createdAtUtc: String(row.created_at_utc),
@@ -331,18 +343,33 @@ export async function submitLaborDraft(
     const planId = `lp_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     const headcount = Math.max(0, Math.round(draft.tomorrowPlan.plannedHeadcount));
     const planNote = draft.tomorrowPlan.planNote?.trim() || "";
+    const plannedWorkers = (draft.tomorrowPlan.plannedWorkers ?? [])
+      .map((w) => w.trim())
+      .filter(Boolean);
 
     await env.CORE_DB.prepare(
       `INSERT INTO labor_daily_plans
-        (id, site_code, plan_date, planned_headcount, plan_note, recorder_open_id, recorder_name, created_at_utc, updated_at_utc)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, site_code, plan_date, planned_headcount, plan_note, planned_workers_json, recorder_open_id, recorder_name, created_at_utc, updated_at_utc)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (site_code, plan_date, recorder_open_id) DO UPDATE SET
          planned_headcount = excluded.planned_headcount,
          plan_note = excluded.plan_note,
+         planned_workers_json = excluded.planned_workers_json,
          recorder_name = excluded.recorder_name,
          updated_at_utc = excluded.updated_at_utc`,
     )
-      .bind(planId, siteCode, planDate, headcount, planNote, user.openId, user.name, now, now)
+      .bind(
+        planId,
+        siteCode,
+        planDate,
+        headcount,
+        planNote,
+        JSON.stringify(plannedWorkers),
+        user.openId,
+        user.name,
+        now,
+        now,
+      )
       .run();
 
     savedPlan = {
@@ -351,6 +378,7 @@ export async function submitLaborDraft(
       planDate,
       plannedHeadcount: headcount,
       planNote,
+      plannedWorkers,
       recorderOpenId: user.openId,
       recorderName: user.name,
       createdAtUtc: now,

@@ -881,18 +881,39 @@ export async function runGm01MorningDispatch(
 
   try {
     const planRes = await env.INTEL_DB.prepare(
-      `SELECT planned_headcount, plan_note, recorder_name
+      `SELECT planned_headcount, plan_note, planned_workers_json, recorder_name
        FROM labor_daily_plans
        WHERE site_code = 'GM01' AND plan_date = ?1`,
     )
       .bind(todayStr)
-      .all<{ planned_headcount: number; plan_note: string; recorder_name: string }>();
+      .all<{
+        planned_headcount: number;
+        plan_note: string;
+        planned_workers_json?: string | null;
+        recorder_name: string;
+      }>();
 
     const plans = planRes.results ?? [];
     const totalPlanned = plans.reduce((s, p) => s + Number(p.planned_headcount || 0), 0);
     const planNotes = plans.map((p) => p.plan_note).filter(Boolean);
+    const namedWorkers: string[] = [];
+    for (const p of plans) {
+      if (p.planned_workers_json) {
+        try {
+          const arr = JSON.parse(p.planned_workers_json) as unknown;
+          if (Array.isArray(arr)) {
+            for (const w of arr) {
+              const s = String(w).trim();
+              if (s && !namedWorkers.includes(s)) namedWorkers.push(s);
+            }
+          }
+        } catch {
+          // ignore malformed json
+        }
+      }
+    }
 
-    const isExplicitZero = plans.length > 0 && totalPlanned === 0 && planNotes.length === 0;
+    const isExplicitZero = plans.length > 0 && totalPlanned === 0 && namedWorkers.length === 0;
     const isMissingPlan = plans.length === 0;
 
     const cardPayload = isExplicitZero
@@ -965,7 +986,7 @@ export async function runGm01MorningDispatch(
                   tag: "div",
                   text: {
                     tag: "lark_md",
-                    content: `• **预计用工**：**${totalPlanned} 人**\n• **今日工作内容**：${planNotes.join("；") || "按现场分工推进"}\n\n请现场带班按此分工推进，下午 **17:00** 对照验收并登记实际出勤与明日计划。`,
+                    content: `• **预计用工**：**${totalPlanned} 人**${namedWorkers.length > 0 ? `\n• **拟派人员**：${namedWorkers.join("、")}` : ""}\n• **今日工作内容**：${planNotes.join("；") || "按现场分工推进"}\n\n请现场带班按此分工推进，下午 **17:00** 对照验收并登记实际出勤与明日计划。`,
                   },
                 },
               ],

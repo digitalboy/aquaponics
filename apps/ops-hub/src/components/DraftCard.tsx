@@ -215,11 +215,20 @@ export function DraftCard({
 
       {draft.tomorrowPlan && (
         <div className="mt-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
-          <span className="font-medium text-emerald-700">
-            明日用工计划（{draft.tomorrowPlan.planDate}）：
-          </span>
-          预计 {draft.tomorrowPlan.plannedHeadcount} 人
-          {draft.tomorrowPlan.planNote ? ` — ${draft.tomorrowPlan.planNote}` : ""}
+          <div>
+            <span className="font-medium text-emerald-700">
+              明日用工计划（{draft.tomorrowPlan.planDate}）：
+            </span>
+            {draft.tomorrowPlan.plannedHeadcount === 0
+              ? "明日暂不安排临时工（0 人）"
+              : `预计 ${draft.tomorrowPlan.plannedHeadcount} 人${draft.tomorrowPlan.planNote ? ` — ${draft.tomorrowPlan.planNote}` : ""}`}
+          </div>
+          {draft.tomorrowPlan.plannedWorkers && draft.tomorrowPlan.plannedWorkers.length > 0 && (
+            <div className="mt-1 text-slate-600">
+              <span className="font-medium">拟派人员：</span>
+              {draft.tomorrowPlan.plannedWorkers.join("、")}
+            </div>
+          )}
         </div>
       )}
 

@@ -271,6 +271,7 @@ export function LaborLedgerPanel({
           {plans.map((p) => (
             <div key={p.id} className="mt-0.5 text-slate-700">
               {p.recorderName}：{p.plannedHeadcount} 人 {p.planNote ? `— ${p.planNote}` : ""}
+              {p.plannedWorkers.length > 0 ? `（拟派：${p.plannedWorkers.join("、")}）` : ""}
             </div>
           ))}
         </div>
