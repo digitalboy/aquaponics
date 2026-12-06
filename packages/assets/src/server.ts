@@ -44,6 +44,10 @@ function mapAssetRow(r: Record<string, unknown>): SharedAssetRecord {
       r.acquisition_cost !== null && r.acquisition_cost !== undefined
         ? Number(r.acquisition_cost)
         : null,
+    depreciationMonths:
+      r.depreciation_months !== null && r.depreciation_months !== undefined
+        ? Number(r.depreciation_months)
+        : null,
     completenessStatus: String(r.completeness_status ?? "draft_discovered"),
     lifecycleStatus: String(r.lifecycle_status ?? "in_use") as AssetLifecycleStatus,
     statusChangedAtUtc: r.status_changed_at_utc ? String(r.status_changed_at_utc) : null,

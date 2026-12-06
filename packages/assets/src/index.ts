@@ -147,6 +147,7 @@ export interface SharedAssetRecord {
   model: string | null;
   purchasedAtUtc: string | null;
   acquisitionCost: number | null;
+  depreciationMonths: number | null;
   completenessStatus: string;
   lifecycleStatus: AssetLifecycleStatus;
   statusChangedAtUtc: string | null;
