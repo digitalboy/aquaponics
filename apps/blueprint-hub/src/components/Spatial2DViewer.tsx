@@ -766,8 +766,8 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                           y={-netW / 2}
                           width={len}
                           height={netW}
-                          fill="rgba(217, 119, 6, 0.32)"
-                          stroke={isSel ? "#ffffff" : sty.stroke}
+                          fill="rgba(148, 163, 184, 0.28)"
+                          stroke={isSel ? "#ffffff" : statusStyle(obj.pose.status, "#94a3b8").stroke}
                           strokeWidth={isSel ? 2.4 : sty.width}
                           strokeDasharray={sty.dash}
                           vectorEffect="non-scaling-stroke"
@@ -785,7 +785,7 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                           <text
                             x={obj.object_id === "B3-WALKWAY-MAIN" ? 6 : 0}
                             y={0.3}
-                            fill="#fed7aa"
+                            fill="#e2e8f0"
                             fontSize={fontSizeFor(0.8)}
                             textAnchor="middle"
                             pointerEvents="none"
