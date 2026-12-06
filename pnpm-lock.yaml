@@ -17,6 +17,9 @@ importers:
 
   apps/agri-intel:
     dependencies:
+      '@aquaponics/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@aquaponics/auth':
         specifier: workspace:*
         version: link:../../packages/auth

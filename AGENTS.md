@@ -32,3 +32,10 @@
 * **面向非 IT 同事设计界面文案**：基地系统的使用者多为采购、水产、种植、电工等一线同事，**严禁**在 Web 界面、按钮、提示语或加载文案中暴露内部技术术语（如模型代号 `gemini-decision-1`/`gemini-3.6-flash`、数据库名 `guoshu-core-db`/`D1`、架构词 `SSOT`/`SSO`/`OAuth`/`API`、内部服务域名或机器代号 `N100` 等）。
 * **只写通俗人话**：界面引导应简明直观地告诉用户“怎么用、当前卡在哪里、需要注意什么、下一步点哪里”。
 
+## 7. 公共包优先复用纪律 (`packages/` 禁止重复造轮子)
+* **先查 `packages/` 再写代码**：仓库根目录 `packages/` 已沉淀全栈公共能力，任何新功能或重构**必须优先复用**，严禁在各 `apps/*` 中重复手写同类逻辑：
+  * **`@aquaponics/ai`**：统一封装 Cloudflare AI Gateway (`beike`)、Decisions API (`runDecision`)、Interactions API (`runInteraction`) 及全量 Token/费用审计 (`recordAiUsage` → `ai_usage_logs`)，禁止在子应用中直接手写 `fetch(.../v1beta/decisions)` 或裸调 `new GoogleGenAI(...)`。
+  * **`@aquaponics/auth`**：统一接入 `auth.guoshu.dev` (`verifyAuthHubSession`) 校验 `gs_session` 与在职状态/角色权限。
+  * **`@aquaponics/ui`**：统一 UI 基础组件与加载状态（`LoadingState`、`LoadingOverlay`、`LoadingSpinner`、`SkeletonBlock`、`Button`、`Card`、`Dialog`、`MarkdownView` 等）。凡涉及身份校验、数据库读写或 AI 推理的交互，**必须**使用其中的加载状态组件。
+  * **`@aquaponics/schema` / `@aquaponics/video-player` / `@aquaponics/tsconfig`**：空间/资产/电气契约、监控播放器与 TS 基线配置统一从此引用。
+
