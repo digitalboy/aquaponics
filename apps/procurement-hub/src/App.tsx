@@ -1,8 +1,13 @@
-import { MarkdownView } from "@aquaponics/ui";
+import {
+  LoadingOverlay,
+  LoadingSpinner,
+  LoadingState,
+  MarkdownView,
+  SkeletonBlock,
+} from "@aquaponics/ui";
 import {
   Bot,
   CheckCircle2,
-  Loader2,
   LogOut,
   MessageSquarePlus,
   Send,
@@ -31,6 +36,7 @@ export default function App() {
   const [quickReplies, setQuickReplies] = useState<string[]>([]);
   const [inputText, setInputText] = useState("");
   const [loadingSessions, setLoadingSessions] = useState(false);
+  const [loadingSessionDetail, setLoadingSessionDetail] = useState(false);
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -82,6 +88,7 @@ export default function App() {
   const selectSession = async (sessionId: string) => {
     setErrorMsg("");
     setQuickReplies([]);
+    setLoadingSessionDetail(true);
     try {
       const data = (await authFetch(`/api/sessions/${sessionId}`)) as {
         session: ProcurementSessionSummary;
@@ -91,6 +98,8 @@ export default function App() {
       setMessages(data.messages ?? []);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoadingSessionDetail(false);
     }
   };
 
@@ -184,10 +193,12 @@ export default function App() {
 
   if (auth.checking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-        正在校验飞书登录状态...
-      </div>
+      <LoadingState
+        scene="auth"
+        variant="fullscreen"
+        label="正在校验飞书企业登录状态..."
+        description="正在连接 video-gw.guoshu.dev 验证内部身份令牌"
+      />
     );
   }
 
@@ -241,8 +252,17 @@ export default function App() {
             </button>
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto px-2 pb-3">
-            {loadingSessions && sessions.length === 0 && (
-              <div className="p-3 text-xs text-slate-400">加载历史会话中...</div>
+            {loadingSessions && sessions.length === 0 ? (
+              <div className="space-y-2 p-2">
+                <LoadingState scene="db-read" label="读取历史会话..." />
+                <SkeletonBlock lines={4} />
+              </div>
+            ) : (
+              loadingSessions && (
+                <div className="px-2 py-1">
+                  <LoadingState scene="db-read" size="sm" label="正在同步会话列表..." />
+                </div>
+              )
             )}
             {sessions.map((s) => (
               <button
@@ -274,7 +294,13 @@ export default function App() {
         </aside>
 
         {/* 中栏：多轮澄清对话 */}
-        <main className="flex min-w-0 flex-1 flex-col bg-slate-50">
+        <main className="relative flex min-w-0 flex-1 flex-col bg-slate-50">
+          <LoadingOverlay
+            visible={loadingSessionDetail}
+            scene="db-read"
+            label="正在从 guoshu-core-db 加载会话..."
+            description="正在读取历史对话与最新规格书"
+          />
           <div className="flex-1 overflow-y-auto p-5">
             {messages.length === 0 ? (
               <div className="mx-auto mt-10 max-w-xl text-center">
@@ -330,9 +356,16 @@ export default function App() {
                   </div>
                 ))}
                 {sending && (
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
-                    双引擎分析中（Decisions 判别门禁 → 基地 SSOT 校验 → Gemini 3.6 Flash 澄清）...
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                      <Bot className="h-4 w-4" />
+                    </div>
+                    <LoadingState
+                      scene="ai"
+                      variant="card"
+                      label="双引擎正在分析您的采购需求..."
+                      description="Decisions API 概率判别门禁 → 基地 SSOT 规范校验 → Gemini 3.6 Flash 生成追问并写入数据库"
+                    />
                   </div>
                 )}
                 <div ref={messagesEndRef} />
@@ -386,8 +419,12 @@ export default function App() {
                   }
                   className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  <Send className="h-4 w-4" />
-                  发送
+                  {sending ? (
+                    <LoadingSpinner size="sm" className="text-white" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  {sending ? "分析中" : "发送"}
                 </button>
               </form>
             </div>
@@ -398,6 +435,7 @@ export default function App() {
         <aside className="hidden w-96 shrink-0 border-l border-slate-200 bg-white lg:block">
           <SpecPanel
             session={activeSession}
+            loading={loadingSessionDetail}
             confirming={confirming}
             onConfirm={handleConfirm}
           />

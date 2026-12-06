@@ -1,3 +1,4 @@
+import { LoadingOverlay, LoadingSpinner } from "@aquaponics/ui";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -28,11 +29,17 @@ const INVOICE_LABELS: Record<string, string> = {
 
 interface SpecPanelProps {
   session: ProcurementSessionSummary | null;
+  loading?: boolean;
   confirming: boolean;
   onConfirm: (overrideConflict: boolean, overrideReason: string) => Promise<void>;
 }
 
-export function SpecPanel({ session, confirming, onConfirm }: SpecPanelProps) {
+export function SpecPanel({
+  session,
+  loading = false,
+  confirming,
+  onConfirm,
+}: SpecPanelProps) {
   const [overrideChecked, setOverrideChecked] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
 
@@ -57,7 +64,18 @@ export function SpecPanel({ session, confirming, onConfirm }: SpecPanelProps) {
     (isReady || (isConflict && overrideChecked && overrideReason.trim().length >= 2));
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto p-5">
+    <div className="relative flex h-full flex-col overflow-y-auto p-5">
+      <LoadingOverlay
+        visible={confirming}
+        scene="db-write"
+        label="正在写入 guoshu-core-db..."
+        description="正在保存确认规格并写入待询价队列"
+      />
+      <LoadingOverlay
+        visible={loading && !confirming}
+        scene="db-read"
+        label="正在加载规格书..."
+      />
       <div className="mb-4 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
           <Sparkles className="h-4 w-4 text-emerald-600" />
@@ -270,7 +288,9 @@ export function SpecPanel({ session, confirming, onConfirm }: SpecPanelProps) {
                   : "cursor-not-allowed bg-slate-200 text-slate-500"
               }`}
             >
-              {canConfirm ? (
+              {confirming ? (
+                <LoadingSpinner size="sm" className="text-white" />
+              ) : canConfirm ? (
                 <CheckCircle2 className="h-4 w-4" />
               ) : (
                 <Lock className="h-4 w-4" />
