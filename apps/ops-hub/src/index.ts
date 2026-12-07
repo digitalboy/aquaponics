@@ -21,6 +21,7 @@ import {
   type DurationMode,
   type Env,
   type OpsMessageRecord,
+  type OpsRetryItem,
   type OpsSessionSummary,
   addDaysToDateStr,
   getBeijingDateStr,
@@ -126,6 +127,167 @@ async function appendMessage(
     interactionId: params.interactionId ?? null,
     createdAtUtc: now,
   };
+}
+
+async function loadPendingRetries(env: Env, sessionId: string): Promise<OpsRetryItem[]> {
+  const res = await env.CORE_DB.prepare(
+    `SELECT * FROM ops_retry_queue
+     WHERE session_id = ? AND status IN ('pending', 'processing')
+     ORDER BY created_at_utc ASC`,
+  )
+    .bind(sessionId)
+    .all<Record<string, unknown>>();
+  return (res.results ?? []).map((r) => ({
+    id: String(r.id),
+    sessionId: String(r.session_id),
+    content: String(r.content),
+    status: String(r.status) as OpsRetryItem["status"],
+    attemptCount: Number(r.attempt_count ?? 1),
+    maxAttempts: Number(r.max_attempts ?? 5),
+    nextRetryAtUtc: String(r.next_retry_at_utc),
+    lastError: r.last_error ? String(r.last_error) : null,
+  }));
+}
+
+async function processSessionTurn(
+  env: Env,
+  user: AuthUser,
+  session: OpsSessionSummary,
+  content: string,
+  options?: { skipAppendUserMessage?: boolean },
+): Promise<{
+  session: OpsSessionSummary | null;
+  messages: OpsMessageRecord[];
+  submittedResult: Awaited<ReturnType<typeof submitLaborDraft>> | null;
+}> {
+  const prevMessages = await loadSessionMessages(env, session.id);
+  const fallbackHistory: ConversationMessage[] = [
+    ...prevMessages.slice(-9).map((m) => ({
+      role: m.role,
+      content: m.content,
+    })),
+    ...(options?.skipAppendUserMessage ? [] : [{ role: "user" as const, content }]),
+  ];
+  const transcriptText = [
+    ...prevMessages
+      .slice(-7)
+      .map((m) => `${m.role === "user" ? "同事" : "助手"}：${m.content}`),
+    ...(options?.skipAppendUserMessage ? [] : [`同事：${content}`]),
+  ].join("\n");
+
+  const decision = await evaluateOpsIntent(env, user, {
+    sessionId: session.id,
+    latestUserMessage: content,
+    transcriptText,
+    currentDraft: session.draftPayload,
+  });
+
+  let assistantReply = "";
+  let nextDraft: DraftLaborPayload | null = session.draftPayload;
+  let nextStatus: OpsSessionSummary["status"] = session.status;
+  let nextInteractionId = session.lastInteractionId;
+  let submittedResult: Awaited<ReturnType<typeof submitLaborDraft>> | null = null;
+
+  if (
+    (decision.intent === "confirm_submit" || decision.userConfirmedSubmit) &&
+    session.draftPayload &&
+    session.draftPayload.entries.length > 0 &&
+    session.draftPayload.missingItems.length === 0
+  ) {
+    submittedResult = await submitLaborDraft(
+      env,
+      user,
+      session.draftPayload,
+      "对话确认由AI代提交",
+    );
+    nextStatus = "submitted";
+    assistantReply = [
+      `好的，已为您把 ${session.draftPayload.workDate} 的 ${submittedResult.savedLogs.length} 条用工记录记入台账！`,
+      submittedResult.newlyCreatedWorkers.length > 0
+        ? `同时已将新临时工加入花名册：${submittedResult.newlyCreatedWorkers.join("、")}。`
+        : "",
+      submittedResult.savedPlan
+        ? `明日（${submittedResult.savedPlan.planDate}）计划人数已记录为 ${submittedResult.savedPlan.plannedHeadcount} 人。`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  } else if (decision.intent === "query_labor") {
+    const qRes = await handleLaborQueryTurn(env, user, {
+      sessionId: session.id,
+      latestUserMessage: content,
+      previousInteractionId: session.lastInteractionId,
+      fallbackHistory,
+    });
+    assistantReply = qRes.reply;
+    nextInteractionId = qRes.interactionId ?? nextInteractionId;
+    if (session.status !== "submitted") {
+      nextStatus = "query_only";
+    }
+  } else {
+    const today = getBeijingDateStr(0);
+    const yesterday = getBeijingDateStr(-1);
+    const [workers, recentLogs] = await Promise.all([
+      listActiveWorkers(env),
+      queryLaborLogs(env, { startDate: yesterday, endDate: today, limit: 30 }),
+    ]);
+
+    const cRes = await handleLaborClarificationTurn(env, user, {
+      sessionId: session.id,
+      latestUserMessage: content,
+      previousInteractionId: session.lastInteractionId,
+      fallbackHistory,
+      currentDraft: session.status === "submitted" ? null : session.draftPayload,
+      workers,
+      recentLogs,
+    });
+    assistantReply = cRes.reply;
+    nextDraft = cRes.draft;
+    nextStatus = cRes.draftStatus;
+    nextInteractionId = cRes.interactionId ?? nextInteractionId;
+  }
+
+  if (!options?.skipAppendUserMessage) {
+    await appendMessage(env, {
+      sessionId: session.id,
+      role: "user",
+      content,
+    });
+  }
+
+  await appendMessage(env, {
+    sessionId: session.id,
+    role: "assistant",
+    content: assistantReply,
+    draftSnapshot: nextDraft,
+    interactionId: nextInteractionId,
+  });
+
+  const nextTitle =
+    session.title.includes("用工登记与查询") && content.length >= 2
+      ? content.slice(0, 22)
+      : session.title;
+
+  await env.CORE_DB.prepare(
+    `UPDATE ops_sessions
+     SET title = ?, status = ?, last_interaction_id = ?, draft_payload_json = ?, updated_at_utc = ?
+     WHERE id = ?`,
+  )
+    .bind(
+      nextTitle,
+      nextStatus,
+      nextInteractionId,
+      nextDraft ? JSON.stringify(nextDraft) : null,
+      nowIsoUtc(),
+      session.id,
+    )
+    .run();
+
+  const [updatedSession, messages] = await Promise.all([
+    loadSession(env, session.id, user),
+    loadSessionMessages(env, session.id),
+  ]);
+  return { session: updatedSession, messages, submittedResult };
 }
 
 export default {
@@ -239,8 +401,11 @@ export default {
         if (sessionMatch && method === "GET") {
           const session = await loadSession(env, sessionMatch[1], user);
           if (!session) return jsonResponse({ error: "未找到该会话。" }, 404);
-          const messages = await loadSessionMessages(env, session.id);
-          return jsonResponse({ session, messages });
+          const [messages, pendingRetries] = await Promise.all([
+            loadSessionMessages(env, session.id),
+            loadPendingRetries(env, session.id),
+          ]);
+          return jsonResponse({ session, messages, pendingRetries });
         }
 
         const draftMatch = path.match(/^\/api\/sessions\/([^/]+)\/draft$/);
@@ -306,6 +471,58 @@ export default {
           return jsonResponse({ session: updatedSession, messages, submittedResult });
         }
 
+        const retryMatch = path.match(/^\/api\/sessions\/([^/]+)\/retry-now$/);
+        if (retryMatch && method === "POST") {
+          const session = await loadSession(env, retryMatch[1], user);
+          if (!session) return jsonResponse({ error: "未找到该会话。" }, 404);
+          const pending = await loadPendingRetries(env, session.id);
+          const item = pending[0];
+          if (!item) {
+            const [messages, pendingRetries] = await Promise.all([
+              loadSessionMessages(env, session.id),
+              loadPendingRetries(env, session.id),
+            ]);
+            return jsonResponse({ session, messages, pendingRetries });
+          }
+
+          await env.CORE_DB.prepare(
+            `UPDATE ops_retry_queue SET status = 'processing', updated_at_utc = ? WHERE id = ?`,
+          )
+            .bind(nowIsoUtc(), item.id)
+            .run();
+
+          try {
+            const turnRes = await processSessionTurn(env, user, session, item.content, {
+              skipAppendUserMessage: true,
+            });
+            await env.CORE_DB.prepare(
+              `UPDATE ops_retry_queue SET status = 'succeeded', updated_at_utc = ? WHERE id = ?`,
+            )
+              .bind(nowIsoUtc(), item.id)
+              .run();
+            const pendingRetries = await loadPendingRetries(env, session.id);
+            return jsonResponse({ ...turnRes, pendingRetries });
+          } catch (err) {
+            const classified = classifyAiError(err);
+            const nextRetryAt = new Date(Date.now() + 60_000).toISOString();
+            await env.CORE_DB.prepare(
+              `UPDATE ops_retry_queue
+               SET status = 'pending', attempt_count = attempt_count + 1, next_retry_at_utc = ?, last_error = ?, updated_at_utc = ?
+               WHERE id = ?`,
+            )
+              .bind(nextRetryAt, classified.userMessage, nowIsoUtc(), item.id)
+              .run();
+            const [messages, pendingRetries] = await Promise.all([
+              loadSessionMessages(env, session.id),
+              loadPendingRetries(env, session.id),
+            ]);
+            return jsonResponse(
+              { session, messages, pendingRetries, queuedRetry: pendingRetries[0] ?? null },
+              202,
+            );
+          }
+        }
+
         const msgMatch = path.match(/^\/api\/sessions\/([^/]+)\/messages$/);
         if (msgMatch && method === "POST") {
           const session = await loadSession(env, msgMatch[1], user);
@@ -317,132 +534,60 @@ export default {
             return jsonResponse({ error: "请输入内容后再发送。" }, 400);
           }
 
-          const prevMessages = await loadSessionMessages(env, session.id);
-          const fallbackHistory: ConversationMessage[] = [
-            ...prevMessages.slice(-9).map((m) => ({
-              role: m.role,
-              content: m.content,
-            })),
-            { role: "user", content },
-          ];
-          const transcriptText = [
-            ...prevMessages
-              .slice(-7)
-              .map((m) => `${m.role === "user" ? "同事" : "助手"}：${m.content}`),
-            `同事：${content}`,
-          ].join("\n");
+          try {
+            const turnRes = await processSessionTurn(env, user, session, content);
+            const pendingRetries = await loadPendingRetries(env, session.id);
+            return jsonResponse({ ...turnRes, pendingRetries });
+          } catch (err) {
+            if (err instanceof BusinessError) throw err;
+            const classified = classifyAiError(err);
+            if (!classified.retryable) throw err;
 
-          const decision = await evaluateOpsIntent(env, user, {
-            sessionId: session.id,
-            latestUserMessage: content,
-            transcriptText,
-            currentDraft: session.draftPayload,
-          });
+            // 经验备注：遇到 AI 网关跨区限制或临时限流时，先落库用户消息并入队 ops_retry_queue（60秒后 Cron 自动重发），
+            // 确保用户即使关闭手机页面，后台也能反复自动重试直至成功。
+            const now = nowIsoUtc();
+            const nextRetryAt = new Date(Date.now() + 60_000).toISOString();
+            const retryId = `or_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
-          let assistantReply = "";
-          let nextDraft: DraftLaborPayload | null = session.draftPayload;
-          let nextStatus: OpsSessionSummary["status"] = session.status;
-          let nextInteractionId = session.lastInteractionId;
-          let submittedResult: Awaited<ReturnType<typeof submitLaborDraft>> | null = null;
-
-          if (
-            (decision.intent === "confirm_submit" || decision.userConfirmedSubmit) &&
-            session.draftPayload &&
-            session.draftPayload.entries.length > 0 &&
-            session.draftPayload.missingItems.length === 0
-          ) {
-            submittedResult = await submitLaborDraft(
-              env,
-              user,
-              session.draftPayload,
-              "对话确认由AI代提交",
-            );
-            nextStatus = "submitted";
-            assistantReply = [
-              `好的，已为您把 ${session.draftPayload.workDate} 的 ${submittedResult.savedLogs.length} 条用工记录记入台账！`,
-              submittedResult.newlyCreatedWorkers.length > 0
-                ? `同时已将新临时工加入花名册：${submittedResult.newlyCreatedWorkers.join("、")}。`
-                : "",
-              submittedResult.savedPlan
-                ? `明日（${submittedResult.savedPlan.planDate}）计划人数已记录为 ${submittedResult.savedPlan.plannedHeadcount} 人。`
-                : "",
-            ]
-              .filter(Boolean)
-              .join("\n");
-          } else if (decision.intent === "query_labor") {
-            const qRes = await handleLaborQueryTurn(env, user, {
+            await appendMessage(env, {
               sessionId: session.id,
-              latestUserMessage: content,
-              previousInteractionId: session.lastInteractionId,
-              fallbackHistory,
+              role: "user",
+              content,
             });
-            assistantReply = qRes.reply;
-            nextInteractionId = qRes.interactionId ?? nextInteractionId;
-            if (session.status !== "submitted") {
-              nextStatus = "query_only";
-            }
-          } else {
-            const today = getBeijingDateStr(0);
-            const yesterday = getBeijingDateStr(-1);
-            const [workers, recentLogs] = await Promise.all([
-              listActiveWorkers(env),
-              queryLaborLogs(env, { startDate: yesterday, endDate: today, limit: 30 }),
-            ]);
-
-            const cRes = await handleLaborClarificationTurn(env, user, {
-              sessionId: session.id,
-              latestUserMessage: content,
-              previousInteractionId: session.lastInteractionId,
-              fallbackHistory,
-              currentDraft: session.status === "submitted" ? null : session.draftPayload,
-              workers,
-              recentLogs,
-            });
-            assistantReply = cRes.reply;
-            nextDraft = cRes.draft;
-            nextStatus = cRes.draftStatus;
-            nextInteractionId = cRes.interactionId ?? nextInteractionId;
-          }
-
-          await appendMessage(env, {
-            sessionId: session.id,
-            role: "user",
-            content,
-          });
-
-          await appendMessage(env, {
-            sessionId: session.id,
-            role: "assistant",
-            content: assistantReply,
-            draftSnapshot: nextDraft,
-            interactionId: nextInteractionId,
-          });
-
-          const nextTitle =
-            session.title.includes("用工登记与查询") && content.length >= 2
-              ? content.slice(0, 22)
-              : session.title;
-
-          await env.CORE_DB.prepare(
-            `UPDATE ops_sessions
-             SET title = ?, status = ?, last_interaction_id = ?, draft_payload_json = ?, updated_at_utc = ?
-             WHERE id = ?`,
-          )
-            .bind(
-              nextTitle,
-              nextStatus,
-              nextInteractionId,
-              nextDraft ? JSON.stringify(nextDraft) : null,
-              nowIsoUtc(),
-              session.id,
+            await env.CORE_DB.prepare(
+              `INSERT INTO ops_retry_queue
+                (id, session_id, operator_open_id, operator_name, operator_role, content, status, attempt_count, max_attempts, next_retry_at_utc, last_error, created_at_utc, updated_at_utc)
+               VALUES (?, ?, ?, ?, ?, ?, 'pending', 1, 5, ?, ?, ?, ?)`,
             )
-            .run();
+              .bind(
+                retryId,
+                session.id,
+                user.openId,
+                user.name,
+                user.role,
+                content,
+                nextRetryAt,
+                classified.userMessage,
+                now,
+                now,
+              )
+              .run();
 
-          const [updatedSession, messages] = await Promise.all([
-            loadSession(env, session.id, user),
-            loadSessionMessages(env, session.id),
-          ]);
-          return jsonResponse({ session: updatedSession, messages, submittedResult });
+            const [updatedSession, messages, pendingRetries] = await Promise.all([
+              loadSession(env, session.id, user),
+              loadSessionMessages(env, session.id),
+              loadPendingRetries(env, session.id),
+            ]);
+            return jsonResponse(
+              {
+                session: updatedSession,
+                messages,
+                pendingRetries,
+                queuedRetry: pendingRetries[0] ?? null,
+              },
+              202,
+            );
+          }
         }
 
         return jsonResponse({ error: "接口不存在。" }, 404);
@@ -459,5 +604,83 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    const now = nowIsoUtc();
+    const dueRes = await env.CORE_DB.prepare(
+      `SELECT * FROM ops_retry_queue
+       WHERE status = 'pending' AND next_retry_at_utc <= ?
+       ORDER BY next_retry_at_utc ASC
+       LIMIT 5`,
+    )
+      .bind(now)
+      .all<Record<string, unknown>>();
+
+    for (const row of dueRes.results ?? []) {
+      const retryId = String(row.id);
+      const sessionId = String(row.session_id);
+      const attemptCount = Number(row.attempt_count ?? 1);
+      const maxAttempts = Number(row.max_attempts ?? 5);
+      const content = String(row.content);
+      const user: AuthUser = {
+        openId: String(row.operator_open_id),
+        name: String(row.operator_name),
+        role: (String(row.operator_role) || "member") as AuthUser["role"],
+        departmentNames: [],
+      };
+
+      await env.CORE_DB.prepare(
+        `UPDATE ops_retry_queue SET status = 'processing', updated_at_utc = ? WHERE id = ?`,
+      )
+        .bind(nowIsoUtc(), retryId)
+        .run();
+
+      const sessionRow = await env.CORE_DB.prepare(`SELECT * FROM ops_sessions WHERE id = ? LIMIT 1`)
+        .bind(sessionId)
+        .first<Record<string, unknown>>();
+      if (!sessionRow) {
+        await env.CORE_DB.prepare(
+          `UPDATE ops_retry_queue SET status = 'failed', last_error = '会话不存在', updated_at_utc = ? WHERE id = ?`,
+        )
+          .bind(nowIsoUtc(), retryId)
+          .run();
+        continue;
+      }
+
+      try {
+        await processSessionTurn(env, user, mapSessionRow(sessionRow), content, {
+          skipAppendUserMessage: true,
+        });
+        await env.CORE_DB.prepare(
+          `UPDATE ops_retry_queue SET status = 'succeeded', updated_at_utc = ? WHERE id = ?`,
+        )
+          .bind(nowIsoUtc(), retryId)
+          .run();
+      } catch (err) {
+        const classified = classifyAiError(err);
+        if (attemptCount < maxAttempts && classified.retryable) {
+          const nextRetryAt = new Date(Date.now() + 60_000).toISOString();
+          await env.CORE_DB.prepare(
+            `UPDATE ops_retry_queue
+             SET status = 'pending', attempt_count = ?, next_retry_at_utc = ?, last_error = ?, updated_at_utc = ?
+             WHERE id = ?`,
+          )
+            .bind(attemptCount + 1, nextRetryAt, classified.userMessage, nowIsoUtc(), retryId)
+            .run();
+        } else {
+          await env.CORE_DB.prepare(
+            `UPDATE ops_retry_queue SET status = 'failed', last_error = ?, updated_at_utc = ? WHERE id = ?`,
+          )
+            .bind(classified.userMessage, nowIsoUtc(), retryId)
+            .run();
+          await appendMessage(env, {
+            sessionId,
+            role: "assistant",
+            content: `${user.name}，刚才后台自动重发了 ${attemptCount} 次仍未能连上，请稍等几分钟后再发一次或点击重发。`,
+          });
+        }
+      }
+    }
   },
 };

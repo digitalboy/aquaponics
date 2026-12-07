@@ -14,7 +14,13 @@ import { Bot, MessageSquarePlus, RefreshCw, Send, Sparkles, User } from "lucide-
 import { useEffect, useRef, useState } from "react";
 import { DraftCard } from "./components/DraftCard";
 import { LaborLedgerPanel } from "./components/LaborLedgerPanel";
-import type { AuthUser, DraftLaborPayload, OpsMessageRecord, OpsSessionSummary } from "./types";
+import type {
+  AuthUser,
+  DraftLaborPayload,
+  OpsMessageRecord,
+  OpsRetryItem,
+  OpsSessionSummary,
+} from "./types";
 
 const QUICK_PROMPTS = [
   "记录今天用工：黄翰斌在B2大棚焊接算1天，何翔宇和莫振强搬沙石各算半天",
@@ -53,6 +59,8 @@ export default function App() {
   const [creatingSession, setCreatingSession] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [failedRetryText, setFailedRetryText] = useState("");
+  const [pendingRetries, setPendingRetries] = useState<OpsRetryItem[]>([]);
+  const [retryingNow, setRetryingNow] = useState(false);
   const [ledgerRefresh, setLedgerRefresh] = useState(0);
   const [mobileTab, setMobileTab] = useState<"chat" | "ledger">("chat");
 
@@ -78,10 +86,12 @@ export default function App() {
       const data = (await res.json()) as {
         session: OpsSessionSummary;
         messages: OpsMessageRecord[];
+        pendingRetries?: OpsRetryItem[];
       };
       setActiveSession(data.session);
       setMessages(data.messages ?? []);
       setDraft(data.session.draftPayload ?? null);
+      setPendingRetries(data.pendingRetries ?? []);
     } finally {
       setLoadingSession(false);
     }
@@ -145,6 +155,33 @@ export default function App() {
     })();
   }, []);
 
+  // 当存在后台自动重试队列时，每 10 秒静默刷新一次会话，用户不关页面也能自动看到结果
+  useEffect(() => {
+    if (!activeSession || pendingRetries.length === 0) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await fetch(`/api/sessions/${activeSession.id}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          session: OpsSessionSummary;
+          messages: OpsMessageRecord[];
+          pendingRetries?: OpsRetryItem[];
+        };
+        setActiveSession(data.session);
+        setMessages(data.messages ?? []);
+        setDraft(data.session.draftPayload ?? null);
+        setPendingRetries(data.pendingRetries ?? []);
+        if ((data.pendingRetries ?? []).length === 0) {
+          setLedgerRefresh((n) => n + 1);
+          void loadSessions();
+        }
+      } catch {
+        // ignore transient polling error
+      }
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [activeSession?.id, pendingRetries.length]);
+
   const sendMessage = async (textOverride?: string) => {
     const content = (textOverride ?? input).trim();
     if (!content || sending) return;
@@ -184,6 +221,7 @@ export default function App() {
       const data = (await res.json()) as {
         session?: OpsSessionSummary;
         messages?: OpsMessageRecord[];
+        pendingRetries?: OpsRetryItem[];
         submittedResult?: unknown;
         error?: string;
         retryable?: boolean;
@@ -199,6 +237,7 @@ export default function App() {
         setDraft(data.session.draftPayload ?? null);
       }
       if (data.messages) setMessages(data.messages);
+      setPendingRetries(data.pendingRetries ?? []);
       if (data.submittedResult) {
         setLedgerRefresh((n) => n + 1);
       }
@@ -212,6 +251,32 @@ export default function App() {
       }
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleRetryNow = async () => {
+    if (!activeSession || retryingNow) return;
+    setRetryingNow(true);
+    try {
+      const res = await fetch(`/api/sessions/${activeSession.id}/retry-now`, { method: "POST" });
+      const data = (await res.json()) as {
+        session?: OpsSessionSummary;
+        messages?: OpsMessageRecord[];
+        pendingRetries?: OpsRetryItem[];
+        submittedResult?: unknown;
+      };
+      if (data.session) {
+        setActiveSession(data.session);
+        setDraft(data.session.draftPayload ?? null);
+      }
+      if (data.messages) setMessages(data.messages);
+      setPendingRetries(data.pendingRetries ?? []);
+      if (data.submittedResult) {
+        setLedgerRefresh((n) => n + 1);
+      }
+      await loadSessions();
+    } finally {
+      setRetryingNow(false);
     }
   };
 
@@ -475,6 +540,34 @@ export default function App() {
 
             <div ref={chatEndRef} />
           </div>
+
+          {pendingRetries.length > 0 && (
+            <div className="mx-4 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-900 dark:text-emerald-200">
+              <div className="min-w-0 flex-1 leading-relaxed">
+                <span className="font-semibold">您刚才的话我已记下！</span>
+                当前网络节点临时繁忙，系统将在 60 秒后自动重新发送（第 {pendingRetries[0].attemptCount}/
+                {pendingRetries[0].maxAttempts} 次）。
+                <span className="font-medium">
+                  即使您现在关闭页面，后台也会反复帮您自动发送处理，不用再操心。
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={retryingNow}
+                onClick={() => void handleRetryNow()}
+                className="h-7 shrink-0 border-emerald-600/40 bg-white px-3 text-xs text-emerald-800 hover:bg-emerald-50"
+              >
+                {retryingNow ? (
+                  <LoadingSpinner size="sm" className="mr-1" />
+                ) : (
+                  <RefreshCw className="mr-1 h-3 w-3" />
+                )}
+                {retryingNow ? "重试中..." : "立即再试"}
+              </Button>
+            </div>
+          )}
 
           {errorMsg && (
             <div className="mx-4 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200">

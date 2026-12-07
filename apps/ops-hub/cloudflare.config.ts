@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -6,6 +6,11 @@ export default defineConfig({
     compatibilityDate: "2026-11-17",
     entrypoint: "src/index.ts",
     domains: ["ops.guoshu.dev"],
+    triggers: [
+      triggers.scheduled({
+        schedule: "* * * * *",
+      }),
+    ],
     assets: {
       notFoundHandling: "single-page-application",
     },

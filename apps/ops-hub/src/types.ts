@@ -123,6 +123,17 @@ export interface OpsMessageRecord {
   createdAtUtc: string;
 }
 
+export interface OpsRetryItem {
+  id: string;
+  sessionId: string;
+  content: string;
+  status: "pending" | "processing" | "succeeded" | "failed";
+  attemptCount: number;
+  maxAttempts: number;
+  nextRetryAtUtc: string;
+  lastError: string | null;
+}
+
 export function nowIsoUtc(): string {
   return new Date().toISOString();
 }
