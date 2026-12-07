@@ -30,6 +30,11 @@ export {
 } from "./decisions";
 
 export {
+  type FriendlyAiError,
+  classifyAiError,
+} from "./errors";
+
+export {
   type ConversationMessage,
   type RunInteractionParams,
   type RunInteractionResult,

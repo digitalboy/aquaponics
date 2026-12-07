@@ -10,7 +10,7 @@ import {
   MarkdownView,
   ThemeToggle,
 } from "@aquaponics/ui";
-import { Bot, MessageSquarePlus, Send, Sparkles, User } from "lucide-react";
+import { Bot, MessageSquarePlus, RefreshCw, Send, Sparkles, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DraftCard } from "./components/DraftCard";
 import { LaborLedgerPanel } from "./components/LaborLedgerPanel";
@@ -52,6 +52,7 @@ export default function App() {
   const [loadingSession, setLoadingSession] = useState(false);
   const [creatingSession, setCreatingSession] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [failedRetryText, setFailedRetryText] = useState("");
   const [ledgerRefresh, setLedgerRefresh] = useState(0);
   const [mobileTab, setMobileTab] = useState<"chat" | "ledger">("chat");
 
@@ -149,6 +150,7 @@ export default function App() {
     if (!content || sending) return;
 
     setErrorMsg("");
+    setFailedRetryText("");
     setSending(true);
     if (!textOverride) setInput("");
 
@@ -161,8 +163,9 @@ export default function App() {
       }
     }
 
+    const optimisticId = `local_${Date.now()}`;
     const optimisticUserMsg: OpsMessageRecord = {
-      id: `local_${Date.now()}`,
+      id: optimisticId,
       sessionId: targetSession.id,
       role: "user",
       content,
@@ -183,8 +186,13 @@ export default function App() {
         messages?: OpsMessageRecord[];
         submittedResult?: unknown;
         error?: string;
+        retryable?: boolean;
       };
-      if (!res.ok) throw new Error(data.error || "发送失败");
+      if (!res.ok) {
+        const err = new Error(data.error || "发送失败，请稍后重试。");
+        (err as Error & { retryable?: boolean }).retryable = data.retryable !== false;
+        throw err;
+      }
 
       if (data.session) {
         setActiveSession(data.session);
@@ -196,7 +204,12 @@ export default function App() {
       }
       await loadSessions();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "对话处理出错，请稍后重试。");
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+      const msg = err instanceof Error ? err.message : "对话处理出错，请稍等 1～2 分钟后重试。";
+      setErrorMsg(msg);
+      if ((err as Error & { retryable?: boolean })?.retryable !== false) {
+        setFailedRetryText(content);
+      }
     } finally {
       setSending(false);
     }
@@ -464,8 +477,20 @@ export default function App() {
           </div>
 
           {errorMsg && (
-            <div className="mx-4 mb-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {errorMsg}
+            <div className="mx-4 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+              <div className="min-w-0 flex-1 leading-relaxed">{errorMsg}</div>
+              {failedRetryText && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={sending}
+                  onClick={() => void sendMessage(failedRetryText)}
+                  className="h-7 shrink-0 bg-amber-600 px-3 text-xs text-white hover:bg-amber-700"
+                >
+                  <RefreshCw className="mr-1 h-3 w-3" />
+                  重新发送
+                </Button>
+              )}
             </div>
           )}
 

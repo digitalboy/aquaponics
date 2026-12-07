@@ -1,4 +1,4 @@
-import type { ConversationMessage } from "@aquaponics/ai";
+import { type ConversationMessage, classifyAiError } from "@aquaponics/ai";
 import {
   evaluateOpsIntent,
   handleLaborClarificationTurn,
@@ -317,21 +317,20 @@ export default {
             return jsonResponse({ error: "请输入内容后再发送。" }, 400);
           }
 
-          await appendMessage(env, {
-            sessionId: session.id,
-            role: "user",
-            content,
-          });
-
           const prevMessages = await loadSessionMessages(env, session.id);
-          const fallbackHistory: ConversationMessage[] = prevMessages.slice(-10).map((m) => ({
-            role: m.role,
-            content: m.content,
-          }));
-          const transcriptText = prevMessages
-            .slice(-8)
-            .map((m) => `${m.role === "user" ? "同事" : "助手"}：${m.content}`)
-            .join("\n");
+          const fallbackHistory: ConversationMessage[] = [
+            ...prevMessages.slice(-9).map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+            { role: "user", content },
+          ];
+          const transcriptText = [
+            ...prevMessages
+              .slice(-7)
+              .map((m) => `${m.role === "user" ? "同事" : "助手"}：${m.content}`),
+            `同事：${content}`,
+          ].join("\n");
 
           const decision = await evaluateOpsIntent(env, user, {
             sessionId: session.id,
@@ -407,6 +406,12 @@ export default {
 
           await appendMessage(env, {
             sessionId: session.id,
+            role: "user",
+            content,
+          });
+
+          await appendMessage(env, {
+            sessionId: session.id,
             role: "assistant",
             content: assistantReply,
             draftSnapshot: nextDraft,
@@ -443,10 +448,13 @@ export default {
         return jsonResponse({ error: "接口不存在。" }, 404);
       } catch (err) {
         if (err instanceof BusinessError) {
-          return jsonResponse({ error: err.message }, err.status);
+          return jsonResponse({ error: err.message, retryable: false }, err.status);
         }
-        const message = err instanceof Error ? err.message : "服务内部错误";
-        return jsonResponse({ error: message }, 500);
+        const classified = classifyAiError(err);
+        return jsonResponse(
+          { error: classified.userMessage, retryable: classified.retryable },
+          503,
+        );
       }
     }
 
