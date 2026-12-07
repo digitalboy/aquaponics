@@ -155,6 +155,55 @@ export function addDaysToDateStr(dateStr: string, days: number): string {
   return new Date(ms + days * 86400 * 1000).toISOString().slice(0, 10);
 }
 
+const WEEKDAY_NAMES_ZH = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"] as const;
+
+export interface BeijingTimeContext {
+  timezoneLabel: string;
+  nowDateTimeStr: string;
+  today: string;
+  yesterday: string;
+  weekdayName: string;
+  thisWeekStart: string;
+  thisWeekEnd: string;
+  lastWeekStart: string;
+  lastWeekEnd: string;
+  twoWeeksAgoStart: string;
+  twoWeeksAgoEnd: string;
+}
+
+/**
+ * 计算基地所在北京时间 (UTC+8, Asia/Shanghai) 的精确当前时间与自然周边界（每周从周一开始、周日结束）。
+ */
+export function getBeijingTimeContext(): BeijingTimeContext {
+  const bjtDate = new Date(Date.now() + 8 * 3600 * 1000);
+  const iso = bjtDate.toISOString();
+  const today = iso.slice(0, 10);
+  const nowDateTimeStr = `${today} ${iso.slice(11, 19)}`;
+  const yesterday = addDaysToDateStr(today, -1);
+  const dow = bjtDate.getUTCDay(); // 0=周日, 1=周一, ..., 6=周六
+  const daysSinceMonday = (dow + 6) % 7;
+  const thisWeekStart = addDaysToDateStr(today, -daysSinceMonday);
+  const thisWeekEnd = addDaysToDateStr(thisWeekStart, 6);
+  const lastWeekStart = addDaysToDateStr(thisWeekStart, -7);
+  const lastWeekEnd = addDaysToDateStr(thisWeekStart, -1);
+  const twoWeeksAgoStart = addDaysToDateStr(thisWeekStart, -14);
+  const twoWeeksAgoEnd = addDaysToDateStr(thisWeekStart, -8);
+
+  return {
+    timezoneLabel: "北京时间 (Asia/Shanghai, UTC+8)",
+    nowDateTimeStr,
+    today,
+    yesterday,
+    weekdayName: WEEKDAY_NAMES_ZH[dow],
+    thisWeekStart,
+    thisWeekEnd,
+    lastWeekStart,
+    lastWeekEnd,
+    twoWeeksAgoStart,
+    twoWeeksAgoEnd,
+  };
+}
+
 export function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,

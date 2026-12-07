@@ -24,6 +24,7 @@ import {
   type LaborWorkerRow,
   addDaysToDateStr,
   getBeijingDateStr,
+  getBeijingTimeContext,
 } from "./types";
 
 async function getGatewayConfig(env: Env): Promise<AiGatewayConfig> {
@@ -167,9 +168,24 @@ export async function handleLaborQueryTurn(
     fallbackHistory: ConversationMessage[];
   },
 ): Promise<{ reply: string; interactionId: string | null }> {
-  const today = getBeijingDateStr(0);
-  const yesterday = getBeijingDateStr(-1);
-  const weekAgo = getBeijingDateStr(-6);
+  const ctx = getBeijingTimeContext();
+  const today = ctx.today;
+  const yesterday = ctx.yesterday;
+  const calendarRef = [
+    `用户时区：${ctx.timezoneLabel}`,
+    `当前精确时间：${ctx.nowDateTimeStr}（${ctx.weekdayName}）`,
+    `统计周规则：每周从周一开始，周日结束`,
+    `今天：${ctx.today}（${ctx.weekdayName}）`,
+    `昨天：${ctx.yesterday}`,
+    `本周（周一至周日）：${ctx.thisWeekStart} 至 ${ctx.thisWeekEnd}`,
+    `上周（上周一至上周日）：${ctx.lastWeekStart} 至 ${ctx.lastWeekEnd}`,
+    `上上周（周一至周日）：${ctx.twoWeeksAgoStart} 至 ${ctx.twoWeeksAgoEnd}`,
+  ].join("\n");
+
+  const recentContext = params.fallbackHistory
+    .slice(-6)
+    .map((m) => `${m.role === "user" ? user.name : "助手"}：${m.content}`)
+    .join("\n");
 
   const parseSchema = {
     type: "object",
@@ -189,9 +205,16 @@ export async function handleLaborQueryTurn(
   const parseResult = await runInteraction({
     config: await getGatewayConfig(env),
     profile: "lightweight",
-    input: `今天是 ${today}（昨天 ${yesterday}，近7天起点 ${weekAgo}）。\n在册临时工花名册：${rosterNames || "暂无"}\n请从用户问题中提取查询条件：${params.latestUserMessage}`,
+    input: [
+      calendarRef,
+      `在册临时工花名册：${rosterNames || "暂无"}`,
+      recentContext ? `近期对话上下文：\n${recentContext}` : "",
+      `请结合上下文与日历对照表，提取本次要查询的条件：${params.latestUserMessage}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     systemInstruction:
-      "你是基地用工数据查询条件解析器。请严格输出 JSON，将“今天/昨天/上周/本月/某天”等自然语言转换为 YYYY-MM-DD 日期范围。若未指明日期，默认查询最近 7 天。若用户使用语音输入导致人名出现同音错别字（如“莫振权”对应花名册中的“莫振确”），请自动对齐为花名册中的标准姓名填入 workerName。",
+      "你是基地用工数据查询条件解析器。请严格输出 JSON，直接查用上面日历对照表中的日期范围（严禁自己重新推算“上周/本周”起止日；每周固定从周一开始、周日结束）。若用户用“对/是的/查这个”确认上一轮提到的日期范围，请直接采用该日期范围。若未指明日期，默认查询本周（thisWeekStart 至 today）。若用户语音输入导致人名出现同音错别字（如“莫振权”对应花名册中的“莫振确”），请自动对齐为花名册中的标准姓名填入 workerName。",
     responseFormat: parseSchema,
     temperature: 0.1,
     usageContext: buildUsageContext(env, user, "ops_query_parse", params.sessionId),
@@ -206,7 +229,7 @@ export async function handleLaborQueryTurn(
   }>(parseResult.outputText);
 
   const startDate =
-    parsed?.startDate && isValidDateStr(parsed.startDate) ? parsed.startDate : weekAgo;
+    parsed?.startDate && isValidDateStr(parsed.startDate) ? parsed.startDate : ctx.lastWeekStart;
   const endDate = parsed?.endDate && isValidDateStr(parsed.endDate) ? parsed.endDate : today;
   const workerName = parsed?.workerName?.trim() || undefined;
   const zone = parsed?.zone?.trim() || undefined;
@@ -226,14 +249,16 @@ export async function handleLaborQueryTurn(
     fallbackHistory: params.fallbackHistory,
     systemInstruction: [
       `你是光明基地的运营统计助手。当前与你对话的是「${user.name}」，请直接称呼对方的名字（如“${user.name}，你好”或直接切入重点），绝对不要说“同事您好”或“同事你好”。`,
-      "请用通俗、亲切、条理清晰的中文直接回答问题。",
+      `当前基准时间：${ctx.nowDateTimeStr}（${ctx.weekdayName}，${ctx.timezoneLabel}），统计周固定从周一开始、周日结束。`,
+      "请用通俗、亲切、条理清晰的中文直接回答问题，并在回答中明确写出本次统计的起止日期。",
       "严格遵守：只能依据下面提供的真实统计结果回答，绝对不要编造任何数字或人名；不要使用任何英文技术术语或代码词。",
       `如果查询区间包含昨天（${yesterday}）且昨天没有任何用工记录，请在回答后主动多问一句：‘昨天（${yesterday}）目前暂无用工记录，请问是昨天没用人，还是忘记登记了？如果需要补录，今天内可以直接告诉我，我帮您补记。’`,
       "若查询其他历史区间内没有记录，请明确告知该时间段暂无用工记录。",
     ].join("\n"),
     input: [
+      calendarRef,
       `用户问题：${params.latestUserMessage}`,
-      `查询区间：${startDate} 至 ${endDate}`,
+      `本次实际查询区间：${startDate} 至 ${endDate}`,
       `汇总数据：${JSON.stringify(summary)}`,
       `明日用工计划：${JSON.stringify(todayPlans)}`,
       details.length > 0 ? `明细记录（最多60条）：${JSON.stringify(details)}` : "明细记录：无",
@@ -290,8 +315,9 @@ export async function handleLaborClarificationTurn(
   draftStatus: "clarifying" | "ready";
   interactionId: string | null;
 }> {
-  const today = getBeijingDateStr(0);
-  const yesterday = getBeijingDateStr(-1);
+  const ctx = getBeijingTimeContext();
+  const today = ctx.today;
+  const yesterday = ctx.yesterday;
   const yesterdayHasLogs = params.recentLogs.some((r) => r.workDate === yesterday);
   const rosterList = params.workers
     .map((w) => (w.skillTag && w.skillTag !== "普通" ? `${w.name}(${w.skillTag})` : w.name))
@@ -353,7 +379,7 @@ export async function handleLaborClarificationTurn(
 
   const systemInstruction = [
     `你是光明基地的临时工用工登记助手。当前与你对话的是「${user.name}」，请用通俗、亲切的大白话直接称呼对方的名字（如“${user.name}，你好”或直接回复），绝对不要说“同事您好”或“同事你好”，引导对方把临时工出勤情况说清楚，并整理成一人一行的明细草稿。`,
-    `今天是 ${today}，昨天是 ${yesterday}。${roleNote}`,
+    `当前时间：${ctx.nowDateTimeStr}（${ctx.weekdayName}，${ctx.timezoneLabel}），每周从周一开始、周日结束。今天是 ${today}，昨天是 ${yesterday}。${roleNote}`,
     `当前在册临时工花名册（供参考对齐姓名）：${rosterList || "暂无"}`,
     "拆解规则：",
     "1. 如果同一天不同人干了不同的活、在不同区域或工时不同，必须拆成多条独立的 entries（一人一任务一行）。",

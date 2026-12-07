@@ -36,6 +36,19 @@ function addDays(dateStr: string, offset: number): string {
   return new Date(ms + offset * 86400 * 1000).toISOString().slice(0, 10);
 }
 
+function getWeekBounds(todayStr: string) {
+  const d = new Date(`${todayStr}T00:00:00.000Z`);
+  const dow = d.getUTCDay();
+  const daysSinceMonday = (dow + 6) % 7;
+  const thisWeekStart = addDays(todayStr, -daysSinceMonday);
+  return {
+    thisWeekStart,
+    thisWeekEnd: addDays(thisWeekStart, 6),
+    lastWeekStart: addDays(thisWeekStart, -7),
+    lastWeekEnd: addDays(thisWeekStart, -1),
+  };
+}
+
 export function LaborLedgerPanel({
   today,
   yesterday,
@@ -205,6 +218,41 @@ export function LaborLedgerPanel({
         >
           昨天
         </Button>
+        {(() => {
+          const wb = getWeekBounds(today);
+          return (
+            <>
+              <Button
+                type="button"
+                variant={startDate === wb.thisWeekStart && endDate === today ? "default" : "outline"}
+                size="sm"
+                onClick={() => {
+                  setStartDate(wb.thisWeekStart);
+                  setEndDate(today);
+                }}
+                className="h-7 px-2.5 text-xs"
+              >
+                本周
+              </Button>
+              <Button
+                type="button"
+                variant={
+                  startDate === wb.lastWeekStart && endDate === wb.lastWeekEnd
+                    ? "default"
+                    : "outline"
+                }
+                size="sm"
+                onClick={() => {
+                  setStartDate(wb.lastWeekStart);
+                  setEndDate(wb.lastWeekEnd);
+                }}
+                className="h-7 px-2.5 text-xs"
+              >
+                上周
+              </Button>
+            </>
+          );
+        })()}
         <Button
           type="button"
           variant={startDate === addDays(today, -6) && endDate === today ? "default" : "outline"}
