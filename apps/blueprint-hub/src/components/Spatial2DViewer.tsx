@@ -1150,6 +1150,48 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                       })()
                     ))}
 
+                  {obj.kind === "circulation_fan_row" && (() => {
+                    const count = obj.count;
+                    const spacing = obj.spacing_x_m.value_m || 12;
+                    const r = (obj.fan_diameter_m.value_m || 0.5) / 2;
+                    const startOffset = -((count - 1) * spacing) / 2;
+                    return Array.from({ length: count }).map((_, idx) => {
+                      const cx = px + startOffset + idx * spacing;
+                      const fanAsset = findAssetBySpatial(obj.object_id, { spatialIndex: idx });
+                      return (
+                        <g
+                          key={`${obj.object_id}-${idx}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (didPanRef.current) return;
+                            selectAndCenter({ kind: "object", item: obj });
+                          }}
+                          onMouseEnter={(e) =>
+                            showTip(e, {
+                              code: fanAsset?.asset_id || obj.object_id,
+                              name: fanAsset?.name_zh || obj.name,
+                            })
+                          }
+                          onMouseLeave={() => setHoverInfo(null)}
+                          className="cursor-pointer"
+                        >
+                          <circle
+                            cx={cx}
+                            cy={pz}
+                            r={Math.max(r, 0.35)}
+                            fill="#0ea5e9"
+                            fillOpacity={0.28}
+                            stroke={isSel ? "#ffffff" : "#38bdf8"}
+                            strokeWidth={1.2}
+                            strokeDasharray="2 2"
+                            vectorEffect="non-scaling-stroke"
+                          />
+                          <circle cx={cx} cy={pz} r={0.12} fill="#38bdf8" />
+                        </g>
+                      );
+                    });
+                  })()}
+
                   {obj.kind === "cabinet" && (() => {
                     const w = obj.width_m.value_m || 1.2;
                     const d = obj.depth_m.value_m || 0.6;

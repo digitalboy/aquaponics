@@ -203,6 +203,17 @@ export const SpatialObjectSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     ...BaseSpatialObject,
+    kind: z.literal('circulation_fan_row'),
+    count: z.number().int().positive(),
+    fan_diameter_m: DimensionValueSchema,
+    fan_length_m: DimensionValueSchema,
+    spacing_x_m: DimensionValueSchema,
+    blow_direction: z
+      .enum(['north', 'south', 'east', 'west', 'pending_confirmation'])
+      .default('pending_confirmation'),
+  }),
+  z.object({
+    ...BaseSpatialObject,
     kind: z.literal('utility_zone'),
     length_m: DimensionValueSchema,
     width_m: DimensionValueSchema,
