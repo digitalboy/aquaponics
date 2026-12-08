@@ -331,6 +331,24 @@ export default {
           return jsonResponse(result);
         }
 
+        if (path === "/api/footprints/image" && method === "GET") {
+          const key = (url.searchParams.get("key") || "").trim();
+          if (!key || key.includes("..") || key.startsWith("/")) {
+            return jsonResponse({ error: "图片路径无效。" }, 400);
+          }
+          if (!env.VIDEO_R2) {
+            return jsonResponse({ error: "抓拍存储暂未就绪。" }, 503);
+          }
+          const obj = await env.VIDEO_R2.get(key);
+          if (!obj) {
+            return jsonResponse({ error: "该抓拍图片已超过保存期或不存在。" }, 404);
+          }
+          const headers = new Headers();
+          headers.set("Content-Type", obj.httpMetadata?.contentType || "image/jpeg");
+          headers.set("Cache-Control", "private, max-age=3600");
+          return new Response(obj.body, { status: 200, headers });
+        }
+
         if (path === "/api/labor/logs" && method === "GET") {
           const today = getBeijingDateStr(0);
           const startDate = url.searchParams.get("startDate") || getBeijingDateStr(-1);

@@ -8,6 +8,7 @@ export interface Env {
   AI_GATEWAY_NAME: string;
   DEFAULT_SITE_CODE: string;
   CORE_DB: D1Database;
+  VIDEO_R2?: R2Bucket;
   GEMINI_API_KEY_SECRET: SecretsStoreSecretBinding;
 }
 

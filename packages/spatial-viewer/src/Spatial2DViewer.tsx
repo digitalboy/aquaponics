@@ -1513,33 +1513,67 @@ export function Spatial2DViewer({
             {/* 外部业务叠加层：动态点位标记 */}
             {overlayMarkers?.map((mk) => {
               const color = mk.color || "#22c55e";
+              const isActive = Boolean(mk.active);
               return (
                 <g
                   key={mk.id}
                   className={mk.onClick ? "cursor-pointer" : undefined}
                   onClick={mk.onClick}
                 >
+                  {isActive && (
+                    <circle
+                      cx={mk.x_m}
+                      cy={mk.z_m}
+                      r={0.8}
+                      fill={color}
+                      fillOpacity={0.35}
+                      stroke={color}
+                      strokeWidth={1.5}
+                      vectorEffect="non-scaling-stroke"
+                    >
+                      <animate attributeName="r" values="0.7;2.4;0.7" dur="1.8s" repeatCount="indefinite" />
+                      <animate attributeName="fill-opacity" values="0.45;0.05;0.45" dur="1.8s" repeatCount="indefinite" />
+                    </circle>
+                  )}
                   <circle
                     cx={mk.x_m}
                     cy={mk.z_m}
-                    r={0.45}
+                    r={isActive ? 0.65 : 0.45}
                     fill={color}
-                    fillOpacity={0.25}
-                    stroke={color}
-                    strokeWidth={1.6}
+                    fillOpacity={isActive ? 0.38 : 0.25}
+                    stroke={isActive ? "#ffffff" : color}
+                    strokeWidth={isActive ? 2 : 1.6}
                     vectorEffect="non-scaling-stroke"
                   />
-                  <circle cx={mk.x_m} cy={mk.z_m} r={0.18} fill={color} />
+                  <circle cx={mk.x_m} cy={mk.z_m} r={isActive ? 0.28 : 0.18} fill={color} />
                   <text
                     x={mk.x_m}
-                    y={mk.z_m - 0.65}
-                    fontSize={0.55}
-                    fontWeight={600}
+                    y={mk.z_m - (isActive ? 0.95 : 0.65)}
+                    fontSize={isActive ? 0.72 : 0.55}
+                    fontWeight={700}
                     fill="#f8fafc"
+                    stroke="#020617"
+                    strokeWidth={0.14}
+                    paintOrder="stroke"
                     textAnchor="middle"
                   >
                     {mk.label}
                   </text>
+                  {mk.subLabel && (
+                    <text
+                      x={mk.x_m}
+                      y={mk.z_m + (isActive ? 1.25 : 0.95)}
+                      fontSize={0.48}
+                      fontWeight={500}
+                      fill="#cbd5e1"
+                      stroke="#020617"
+                      strokeWidth={0.1}
+                      paintOrder="stroke"
+                      textAnchor="middle"
+                    >
+                      {mk.subLabel}
+                    </text>
+                  )}
                 </g>
               );
             })}

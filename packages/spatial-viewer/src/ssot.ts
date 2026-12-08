@@ -69,6 +69,7 @@ export interface SpatialOverlayMarker {
   label: string;
   subLabel?: string;
   color?: string;
+  active?: boolean;
   onClick?: () => void;
 }
 
