@@ -34,6 +34,7 @@ import {
 import {
   ArrowLeft,
   CheckCircle2,
+  ClipboardPaste,
   Clock,
   Lock,
   LogOut,
@@ -43,6 +44,7 @@ import {
   Upload,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { type DailySummaryItem, NightAiCalendar } from "./NightAiCalendar";
@@ -181,8 +183,41 @@ export function AdminFacePanel({
   const [uploadTarget, setUploadTarget] = useState<StaffItem | null>(null);
   const [angleInput, setAngleInput] = useState("front");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState("");
+
+  useEffect(() => {
+    const urls = selectedFiles.map((f) => URL.createObjectURL(f));
+    setPreviewUrls(urls);
+    return () => {
+      for (const u of urls) URL.revokeObjectURL(u);
+    };
+  }, [selectedFiles]);
+
+  useEffect(() => {
+    if (!uploadTarget) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const pasted: File[] = [];
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (blob) {
+            const ext = item.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+            pasted.push(new File([blob], `paste-${Date.now()}-${pasted.length}.${ext}`, { type: item.type }));
+          }
+        }
+      }
+      if (pasted.length > 0) {
+        e.preventDefault();
+        setSelectedFiles((prev) => [...prev, ...pasted]);
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [uploadTarget]);
 
   // 事件连拍大图弹窗 & 删除确认弹窗
   const [previewEvent, setPreviewEvent] = useState<NightAiEvent | null>(null);
@@ -763,10 +798,42 @@ export function AdminFacePanel({
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   multiple
-                  onChange={(e) => setSelectedFiles(Array.from(e.target.files ?? []))}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    if (files.length > 0) setSelectedFiles((prev) => [...prev, ...files]);
+                    e.target.value = "";
+                  }}
                   className="cursor-pointer py-1 text-xs file:mr-2 file:rounded file:border-0 file:bg-primary/15 file:px-2 file:py-0.5 file:text-xs file:text-primary"
-                  required
                 />
+                <div
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const dropped = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
+                    if (dropped.length > 0) setSelectedFiles((prev) => [...prev, ...dropped]);
+                  }}
+                  className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-background/40 px-3 py-4 text-center text-xs text-muted-foreground"
+                >
+                  <ClipboardPaste className="size-4 text-primary" />
+                  <span>支持直接按 Ctrl+V 粘贴截图/复制的图片，或将图片拖拽到此处</span>
+                </div>
+                {previewUrls.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {previewUrls.map((url, idx) => (
+                      <div key={url} className="relative size-16 overflow-hidden rounded-md border border-border">
+                        <img src={url} alt={`待上传-${idx + 1}`} className="size-full object-cover" />
+                        <button
+                          type="button"
+                          aria-label="移除照片"
+                          onClick={() => setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))}
+                          className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-black/70 text-white hover:bg-destructive"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {uploadResult && <p className="text-xs text-primary">{uploadResult}</p>}
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="outline" onClick={() => setUploadTarget(null)}>
