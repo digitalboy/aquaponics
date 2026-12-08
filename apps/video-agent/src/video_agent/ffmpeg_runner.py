@@ -2,6 +2,11 @@ import asyncio
 import logging
 import os
 from pathlib import Path
+import threading
+import time
+
+import cv2
+import numpy as np
 
 from .utils import utc_now_iso
 
@@ -223,3 +228,94 @@ class FFmpegRunner:
                 await asyncio.wait_for(proc.wait(), timeout=5.0)
             except asyncio.TimeoutError:
                 proc.kill()
+
+
+class RtspFrameBuffer:
+    """
+    面向门禁高频盯防机位的常驻 RTSP 内存帧缓冲器（零进程冷启动延迟、零 SSD 写入）。
+
+    经验教训备注：
+    1. 每次 fork ffmpeg 拉取一帧需要 ~1.13s 冷启动，极易错过 0.5s 短暂停留；常驻连接可实现 <50ms 取帧。
+    2. 必须设置 rtsp_transport;tcp 防止局域网偶发 UDP 丢包花屏，并通过独立线程持续 cap.grab() 清空
+       FFmpeg 内部接收缓冲，否则读取到的永远是几秒前的积压旧帧。
+    """
+
+    def __init__(self, rtsp_base: str, cam_id: str, prefer_hd: bool = True, refresh_interval_sec: float = 0.15) -> None:
+        self.rtsp_base = rtsp_base.rstrip("/")
+        self.cam_id = cam_id
+        self.prefer_hd = prefer_hd
+        self.refresh_interval_sec = refresh_interval_sec
+        self._lock = threading.Lock()
+        self._latest_jpeg: bytes | None = None
+        self._latest_ts: str = ""
+        self._latest_mono: float = 0.0
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run_loop, name=f"rtsp-buf-{self.cam_id}", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+
+    def get_latest(self, max_age_sec: float = 2.0) -> tuple[bytes, str] | None:
+        with self._lock:
+            if self._latest_jpeg is None:
+                return None
+            if (time.monotonic() - self._latest_mono) > max_age_sec:
+                return None
+            return self._latest_jpeg, self._latest_ts
+
+    def _run_loop(self) -> None:
+        os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
+        streams = [f"{self.cam_id}-HD", self.cam_id] if self.prefer_hd else [self.cam_id]
+        stream_idx = 0
+
+        while not self._stop_event.is_set():
+            stream_name = streams[stream_idx % len(streams)]
+            url = f"{self.rtsp_base}/{stream_name}"
+            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+            if not cap.isOpened():
+                cap.release()
+                stream_idx += 1
+                time.sleep(2.0)
+                continue
+
+            logger.info("RtspFrameBuffer connected: %s", stream_name)
+            last_decode = 0.0
+            fail_streak = 0
+            try:
+                while not self._stop_event.is_set():
+                    ok = cap.grab()
+                    if not ok:
+                        fail_streak += 1
+                        if fail_streak >= 15:
+                            logger.warning("RtspFrameBuffer stream stalled (%s), reconnecting...", stream_name)
+                            break
+                        time.sleep(0.05)
+                        continue
+                    fail_streak = 0
+                    now_mono = time.monotonic()
+                    if (now_mono - last_decode) < self.refresh_interval_sec:
+                        continue
+                    ok_ret, frame = cap.retrieve()
+                    if not ok_ret or frame is None or frame.size == 0:
+                        continue
+                    ok_enc, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+                    if ok_enc and len(buf) >= 8192:
+                        ts = utc_now_iso()
+                        with self._lock:
+                            self._latest_jpeg = buf.tobytes()
+                            self._latest_ts = ts
+                            self._latest_mono = now_mono
+                        last_decode = now_mono
+            except Exception as exc:
+                logger.warning("RtspFrameBuffer error (%s): %s", stream_name, exc)
+            finally:
+                cap.release()
+            time.sleep(1.5)
+

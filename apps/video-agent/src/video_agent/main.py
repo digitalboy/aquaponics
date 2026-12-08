@@ -10,7 +10,7 @@ import httpx
 
 from .config import AgentConfig
 from .face_recognizer import FaceRecognizer, draw_face_boxes
-from .ffmpeg_runner import FFmpegRunner
+from .ffmpeg_runner import FFmpegRunner, RtspFrameBuffer
 from .hik_light import flash_stranger_white_light
 from .person_detector import MotionGateFilter, PersonDetector, draw_person_boxes
 from .sun_schedule import is_night_guard_window
@@ -45,6 +45,19 @@ class VideoAgent:
         self._last_sighting_mono: dict[tuple[str, str], float] = {}
         self._last_gate_mono: dict[tuple[str, str], float] = {}
         self.face_rec: FaceRecognizer | None = self._init_face_recognizer()
+        self.person_detector: PersonDetector | None = self._init_person_detector()
+
+    def _init_person_detector(self) -> PersonDetector | None:
+        if not self.cfg.night_ai_model_path.exists():
+            return None
+        try:
+            return PersonDetector(
+                model_path=self.cfg.night_ai_model_path,
+                conf_threshold=self.cfg.night_ai_conf_threshold,
+            )
+        except Exception as exc:
+            logger.warning("Person detector init failed: %s", exc)
+            return None
 
     def _init_face_recognizer(self) -> FaceRecognizer | None:
         if not (self.cfg.face_det_model_path.exists() and self.cfg.face_rec_model_path.exists()):
@@ -436,6 +449,8 @@ class VideoAgent:
         """定时抓拍循环：在 tmpfs 内存盘完成抓拍与 >=8KB 质检，再原子落入 SSD 持久队列，抗断网且抗断电重启。"""
         while True:
             for cam_id in self.cfg.active_cameras:
+                if cam_id in self.cfg.gate_access_cameras:
+                    continue
                 if self.desired_modes.get(cam_id, "snapshot") == "disabled":
                     continue
                 try:
@@ -530,14 +545,10 @@ class VideoAgent:
         if not self.cfg.night_ai_enabled:
             logger.info("Night AI person guard is disabled by config.")
             return
-        if not self.cfg.night_ai_model_path.exists():
+        detector = self.person_detector
+        if detector is None:
             logger.warning("Night AI model not found at %s; guard loop disabled.", self.cfg.night_ai_model_path)
             return
-
-        detector = PersonDetector(
-            model_path=self.cfg.night_ai_model_path,
-            conf_threshold=self.cfg.night_ai_conf_threshold,
-        )
         face_rec = self.face_rec
 
         logger.info(
@@ -568,8 +579,10 @@ class VideoAgent:
                     motion_gate.reset()
 
             if not is_night:
-                # 白天作业打标模式：不报警不闪灯、不做静态运动过滤（允许工人静止作业），每路最多 5 分钟上传 1 张清晰有人原图
+                # 白天作业打标模式：门禁机位由 gate_guard_loop 高频接管，其余机位按 day_ai_interval_sec 轮询
                 for cam_id in self.cfg.active_cameras:
+                    if cam_id in self.cfg.gate_access_cameras:
+                        continue
                     if self.desired_modes.get(cam_id, "snapshot") == "disabled":
                         continue
                     ram_file: Path | None = None
@@ -630,6 +643,8 @@ class VideoAgent:
                 continue
 
             for cam_id in self.cfg.active_cameras:
+                if cam_id in self.cfg.gate_access_cameras:
+                    continue
                 if self.desired_modes.get(cam_id, "snapshot") == "disabled":
                     continue
                 try:
@@ -801,6 +816,135 @@ class VideoAgent:
 
             await asyncio.sleep(self.cfg.night_ai_interval_sec)
 
+    async def gate_guard_loop(self, client: httpx.AsyncClient) -> None:
+        """
+        正门外门禁高频盯防协程：通过 RtspFrameBuffer 常驻内存抽帧，每 ~0.4s 检测一次，
+        发现人员后连续取 3 帧优选最清晰人脸并立即上报，解决 0.5s 短暂停留漏抓问题。
+        """
+        detector = self.person_detector
+        face_rec = self.face_rec
+        gate_cams = [c for c in self.cfg.gate_access_cameras if c in self.cfg.active_cameras]
+        if not gate_cams or detector is None or face_rec is None:
+            return
+
+        buffers: dict[str, RtspFrameBuffer] = {}
+        for cam_id in gate_cams:
+            buf = RtspFrameBuffer(self.cfg.mediamtx_rtsp_base, cam_id, prefer_hd=self.cfg.snapshot_use_hd)
+            buf.start()
+            buffers[cam_id] = buf
+
+        motion_gate = MotionGateFilter()
+        last_stranger_flash_mono: dict[str, float] = {}
+        logger.info("Gate high-freq guard started for %s (poll=%.2fs)", gate_cams, self.cfg.gate_poll_interval_sec)
+
+        while True:
+            is_night, _ = is_night_guard_window(
+                datetime.now(timezone.utc),
+                lat=self.cfg.site_lat,
+                lon=self.cfg.site_lon,
+                margin_minutes=self.cfg.night_sun_margin_min,
+            )
+            for cam_id, buf in buffers.items():
+                if self.desired_modes.get(cam_id, "snapshot") == "disabled":
+                    continue
+                snap = buf.get_latest()
+                if snap is None:
+                    continue
+                frame_bytes, frame_ts = snap
+                try:
+                    raw_boxes = await asyncio.to_thread(detector.detect_bytes, frame_bytes)
+                    conf_thres = self.cfg.night_ai_conf_threshold if is_night else self.cfg.day_ai_conf_threshold
+                    boxes = [b for b in raw_boxes if b.confidence >= conf_thres]
+                    if is_night:
+                        boxes = motion_gate.filter_moving_boxes(cam_id, frame_bytes, boxes)
+                    if not boxes:
+                        continue
+
+                    # 检测到人后，连续取最多 3 帧（间隔 0.2s），择优挑选正脸清晰帧
+                    candidates: list[tuple[bytes, str, list, list]] = []
+                    first_matches = await asyncio.to_thread(face_rec.identify_bytes, frame_bytes, boxes)
+                    candidates.append((frame_bytes, frame_ts, boxes, first_matches))
+
+                    if not any(m.name for m in first_matches):
+                        for _ in range(2):
+                            await asyncio.sleep(0.20)
+                            nxt = buf.get_latest()
+                            if nxt is None or nxt[1] == candidates[-1][1]:
+                                continue
+                            nxt_bytes, nxt_ts = nxt
+                            nxt_raw = await asyncio.to_thread(detector.detect_bytes, nxt_bytes)
+                            nxt_boxes = [b for b in nxt_raw if b.confidence >= conf_thres]
+                            if not nxt_boxes:
+                                continue
+                            nxt_matches = await asyncio.to_thread(face_rec.identify_bytes, nxt_bytes, nxt_boxes)
+                            candidates.append((nxt_bytes, nxt_ts, nxt_boxes, nxt_matches))
+                            if any(m.name for m in nxt_matches):
+                                break
+
+                    with_faces = [c for c in candidates if c[3]]
+                    if not with_faces:
+                        continue
+
+                    def _score_candidate(item: tuple[bytes, str, list, list]) -> tuple[int, float, int]:
+                        matches = item[3]
+                        known_sims = [m.similarity for m in matches if m.name]
+                        if known_sims:
+                            return (1, max(known_sims), 0)
+                        max_area = max((m.x2 - m.x1) * (m.y2 - m.y1) for m in matches)
+                        return (0, max(m.similarity for m in matches), max_area)
+
+                    best_bytes, best_ts, _best_boxes, best_matches = max(with_faces, key=_score_candidate)
+
+                    # 提前判断是否在冷却期内，避免冷却期内无谓上传 R2
+                    now_mono = time.monotonic()
+                    has_active = any(
+                        (now_mono - self._last_gate_mono.get((cam_id, m.name if m.name else "__unknown__"), 0.0))
+                        >= self.cfg.gate_access_cooldown_sec
+                        for m in best_matches
+                    )
+                    if not has_active:
+                        continue
+
+                    date_path = best_ts[:10].replace("-", "/")
+                    cand_key = f"events/{self.cfg.site_id}/{cam_id}/{date_path}/GATE-{int(time.time())}-{cam_id}.jpg"
+                    boxed = await asyncio.to_thread(draw_face_boxes, best_bytes, best_matches)
+                    up_path = f"/api/internal/agent/upload/{quote(cand_key, safe='/')}"
+                    up_res = await self._signed_request(client, "PUT", up_path, boxed, content_type="image/jpeg")
+                    face_r2_key = cand_key if up_res.status_code == 200 else None
+
+                    await self._record_face_sightings_and_gate(
+                        client,
+                        cam_id,
+                        best_ts,
+                        best_matches,
+                        r2_key=face_r2_key,
+                        event_kind="gate_access",
+                    )
+
+                    if (
+                        is_night
+                        and self.cfg.night_stranger_flash_enabled
+                        and not any(m.name for m in best_matches)
+                        and self.cfg.hik_pass
+                        and cam_id in self.cfg.cam_ip_map
+                        and (now_mono - last_stranger_flash_mono.get(cam_id, 0.0)) >= 30.0
+                    ):
+                        last_stranger_flash_mono[cam_id] = now_mono
+                        asyncio.create_task(
+                            flash_stranger_white_light(
+                                cam_id=cam_id,
+                                cam_ip=self.cfg.cam_ip_map[cam_id],
+                                user=self.cfg.hik_user,
+                                password=self.cfg.hik_pass,
+                                cycles=3,
+                                interval_sec=1.0,
+                            )
+                        )
+                except Exception as exc:
+                    logger.warning("Gate guard error (%s): %s", cam_id, exc)
+
+            await asyncio.sleep(self.cfg.gate_poll_interval_sec)
+
     async def serve(self) -> None:
         self.cfg.hls_ram_dir.mkdir(parents=True, exist_ok=True)
         self.cfg.snapshot_spool_dir.mkdir(parents=True, exist_ok=True)
@@ -812,6 +956,7 @@ class VideoAgent:
                 self.snapshot_upload_loop(client),
                 self.hls_upload_loop(client),
                 self.night_person_guard_loop(client),
+                self.gate_guard_loop(client),
             )
 
 

@@ -56,6 +56,7 @@ class AgentConfig:
     gate_access_cameras: list[str]
     gate_access_webhook_url: str
     gate_access_cooldown_sec: int
+    gate_poll_interval_sec: float
     hik_user: str
     hik_pass: str
     cam_ip_map: dict[str, str]
@@ -107,14 +108,14 @@ class AgentConfig:
             night_ai_confirm_frames=int(os.getenv("NIGHT_AI_CONFIRM_FRAMES", "2")),
             night_ai_cooldown_sec=int(os.getenv("NIGHT_AI_COOLDOWN_SEC", "300")),
             night_ai_model_path=Path(os.getenv("NIGHT_AI_MODEL_PATH", "/opt/aquaponics/models/yolo26n.onnx")),
-            day_ai_interval_sec=int(os.getenv("DAY_AI_INTERVAL_SEC", "60")),
+            day_ai_interval_sec=int(os.getenv("DAY_AI_INTERVAL_SEC", "10")),
             day_ai_conf_threshold=float(os.getenv("DAY_AI_CONF_THRESHOLD", "0.45")),
             day_person_upload_cooldown_sec=int(os.getenv("DAY_PERSON_UPLOAD_COOLDOWN_SEC", "300")),
-            face_det_model_path=Path(os.getenv("FACE_DET_MODEL_PATH", "/opt/aquaponics/models/det_10g.onnx")),
-            face_rec_model_path=Path(os.getenv("FACE_REC_MODEL_PATH", "/opt/aquaponics/models/w600k_r50.onnx")),
+            face_det_model_path=Path(os.getenv("FACE_DET_MODEL_PATH", "/opt/aquaponics/models/det_500m.onnx")),
+            face_rec_model_path=Path(os.getenv("FACE_REC_MODEL_PATH", "/opt/aquaponics/models/w600k_mbf.onnx")),
             face_gallery_path=Path(os.getenv("FACE_GALLERY_PATH", "/opt/aquaponics/faces/gallery.json")),
             face_cos_threshold=float(os.getenv("FACE_COS_THRESHOLD", "0.38")),
-            face_sighting_cooldown_sec=int(os.getenv("FACE_SIGHTING_COOLDOWN_SEC", "60")),
+            face_sighting_cooldown_sec=int(os.getenv("FACE_SIGHTING_COOLDOWN_SEC", "55")),
             gate_access_cameras=[
                 c.strip()
                 for c in os.getenv("GATE_ACCESS_CAMERAS", "B3-CAM-GATE-OUT-01").split(",")
@@ -122,6 +123,7 @@ class AgentConfig:
             ],
             gate_access_webhook_url=os.getenv("GATE_ACCESS_WEBHOOK_URL", "").strip(),
             gate_access_cooldown_sec=int(os.getenv("GATE_ACCESS_COOLDOWN_SEC", "10")),
+            gate_poll_interval_sec=float(os.getenv("GATE_POLL_INTERVAL_SEC", "0.4")),
             hik_user=os.getenv("HIK_USER", "admin"),
             hik_pass=os.getenv("HIK_PASS", ""),
             cam_ip_map=cam_ip_map,
