@@ -1,14 +1,21 @@
 import { ExternalLink, Maximize2, Focus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type WheelEvent } from "react";
 import {
+  defaultSiteSpatial,
+  ENGINEERING_KINDS,
   findAssetBySpatial,
   getEquipmentsByLocation,
   panelsById,
-  siteSpatial,
   SURFACE_LABELS,
+  type SiteSpatialModel,
   type SpatialBuilding,
   type SpatialObject,
-} from "../lib/ssot";
+  type SpatialOverlayMarker,
+  type SpatialOverlayPath,
+  type SpatialOverlayPoint,
+} from "./ssot";
+
+export type { SpatialOverlayMarker, SpatialOverlayPath, SpatialOverlayPoint };
 
 interface HoverInfo {
   code: string;
@@ -22,9 +29,15 @@ interface HoverInfo {
   y: number;
 }
 
-interface Spatial2DViewerProps {
+export interface Spatial2DViewerProps {
   initialAssetId?: string | null;
-  onNavigate: (path: string) => void;
+  spatialModel?: SiteSpatialModel;
+  /** 是否显示电气控制柜、风机、井与机电点位等工程设施层（默认 false，面向普通员工与运营视图隐藏） */
+  showEngineeringLayers?: boolean;
+  overlayPaths?: SpatialOverlayPath[];
+  overlayMarkers?: SpatialOverlayMarker[];
+  onNavigate?: (path: string) => void;
+  onSelectCamera?: (camId: string) => void;
 }
 
 function statusStyle(status: string, baseColor?: string) {
@@ -50,7 +63,16 @@ function computeFocusViewBox(obj: SpatialObject) {
   return { x: cx - w / 2, y: cz - h / 2, w, h };
 }
 
-export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerProps) {
+export function Spatial2DViewer({
+  initialAssetId,
+  spatialModel,
+  showEngineeringLayers = false,
+  overlayPaths,
+  overlayMarkers,
+  onNavigate,
+  onSelectCamera,
+}: Spatial2DViewerProps) {
+  const siteSpatial = spatialModel ?? defaultSiteSpatial;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const initialObj = useMemo(
     () => (initialAssetId ? siteSpatial.objects.find((o) => o.object_id === initialAssetId) ?? null : null),
@@ -756,6 +778,7 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
           <g>
             {siteSpatial.objects.map((obj) => {
               if (obj.kind === "camera_mount" && !showCams) return null;
+              if (!showEngineeringLayers && ENGINEERING_KINDS.has(obj.kind)) return null;
               const px = obj.pose.x_m;
               const pz = obj.pose.z_m;
               if (px === null || pz === null || px === undefined || pz === undefined) return null;
@@ -1453,6 +1476,73 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                 </circle>
               </g>
             )}
+
+            {/* 外部业务叠加层：员工行走轨迹折线 */}
+            {overlayPaths?.map((path) => {
+              if (path.points.length < 2) return null;
+              const color = path.color || "#38bdf8";
+              const pts = path.points.map((p) => `${p.x_m},${p.z_m}`).join(" ");
+              return (
+                <g key={path.id} pointerEvents="none">
+                  <polyline
+                    points={pts}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth={2.4}
+                    strokeDasharray={path.dashed ? "6 4" : undefined}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  {path.points.map((pt, idx) => (
+                    <circle
+                      key={`${path.id}-${idx}`}
+                      cx={pt.x_m}
+                      cy={pt.z_m}
+                      r={0.28}
+                      fill={color}
+                      stroke="#0f172a"
+                      strokeWidth={1.2}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                </g>
+              );
+            })}
+
+            {/* 外部业务叠加层：动态点位标记 */}
+            {overlayMarkers?.map((mk) => {
+              const color = mk.color || "#22c55e";
+              return (
+                <g
+                  key={mk.id}
+                  className={mk.onClick ? "cursor-pointer" : undefined}
+                  onClick={mk.onClick}
+                >
+                  <circle
+                    cx={mk.x_m}
+                    cy={mk.z_m}
+                    r={0.45}
+                    fill={color}
+                    fillOpacity={0.25}
+                    stroke={color}
+                    strokeWidth={1.6}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <circle cx={mk.x_m} cy={mk.z_m} r={0.18} fill={color} />
+                  <text
+                    x={mk.x_m}
+                    y={mk.z_m - 0.65}
+                    fontSize={0.55}
+                    fontWeight={600}
+                    fill="#f8fafc"
+                    textAnchor="middle"
+                  >
+                    {mk.label}
+                  </text>
+                </g>
+              );
+            })}
           </g>
         </svg>
 
@@ -1581,17 +1671,29 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                 </div>
               )}
 
+              {selected.kind === "object" && selected.item.kind === "camera_mount" && onSelectCamera && (
+                <button
+                  type="button"
+                  onClick={() => onSelectCamera((selected.item as { cam_id: string }).cam_id)}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-medium text-white hover:bg-sky-500"
+                >
+                  查看摄像头实时画面 ({(selected.item as { cam_id: string }).cam_id})
+                </button>
+              )}
+
               {selectedAsset && (
                 <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(`/a/${selectedAsset.asset_id}`)}
-                    className="flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    打开资产详情与二维码 ({selectedAsset.asset_id})
-                  </button>
-                  {selectedAsset.panel_id && (
+                  {onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/a/${selectedAsset.asset_id}`)}
+                      className="flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      打开资产详情与二维码 ({selectedAsset.asset_id})
+                    </button>
+                  )}
+                  {showEngineeringLayers && onNavigate && selectedAsset.panel_id && (
                     <button
                       type="button"
                       onClick={() => onNavigate(`/cabinets/${selectedAsset.panel_id}`)}
@@ -1612,7 +1714,10 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
           {/* 全部设施速选（显示 ID + 俗语名称 + 是否已确定尺寸） */}
           <div className="mt-4 border-t border-border pt-3">
             <div className="mb-2 text-xs font-semibold text-sky-400">
-              全部设施速选 ({siteSpatial.buildings.length + siteSpatial.objects.length})
+              全部设施速选 (
+              {siteSpatial.buildings.length +
+                siteSpatial.objects.filter((o) => showEngineeringLayers || !ENGINEERING_KINDS.has(o.kind)).length}
+              )
             </div>
             <div className="space-y-1.5">
               {siteSpatial.buildings.map((b) => {
@@ -1644,7 +1749,9 @@ export function Spatial2DViewer({ initialAssetId, onNavigate }: Spatial2DViewerP
                   </button>
                 );
               })}
-              {siteSpatial.objects.map((o) => {
+              {siteSpatial.objects
+                .filter((o) => showEngineeringLayers || !ENGINEERING_KINDS.has(o.kind))
+                .map((o) => {
                 const isConfirmed = o.pose.status === "confirmed";
                 return (
                   <button

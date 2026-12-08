@@ -1,0 +1,31 @@
+{
+  "name": "@aquaponics/spatial-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "国数数字农业大棚公共 2D / 3D 空间平面图组件包（支持运营视图与工程视图图层隔离）",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aquaponics/schema": "workspace:*",
+    "lucide-react": "1.76.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@aquaponics/tsconfig": "workspace:*",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2"
+  }
+}

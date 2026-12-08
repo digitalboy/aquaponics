@@ -15,6 +15,7 @@
     "@aquaponics/assets": "workspace:*",
     "@aquaponics/auth": "workspace:*",
     "@aquaponics/schema": "workspace:*",
+    "@aquaponics/spatial-viewer": "workspace:*",
     "@aquaponics/ui": "workspace:*",
     "lucide-react": "^1.76.0",
     "qrcode": "^1.5.4",

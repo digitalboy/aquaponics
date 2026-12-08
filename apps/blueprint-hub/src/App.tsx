@@ -5,7 +5,7 @@ import { AssetLandingPage } from "./components/AssetLandingPage";
 import { CabinetDetailView } from "./components/CabinetDetailView";
 import { LoginGate } from "./components/LoginGate";
 import { OverviewPage } from "./components/OverviewPage";
-import { Spatial2DViewer } from "./components/Spatial2DViewer";
+import { Spatial2DViewer } from "@aquaponics/spatial-viewer";
 import { TopologyView } from "./components/TopologyView";
 import { useAuth } from "./lib/auth";
 
@@ -132,6 +132,7 @@ export function App() {
         ) : isPlan2D ? (
           <Spatial2DViewer
             initialAssetId={searchParams.get("asset")}
+            showEngineeringLayers={true}
             onNavigate={navigate}
           />
         ) : isTopology ? (
