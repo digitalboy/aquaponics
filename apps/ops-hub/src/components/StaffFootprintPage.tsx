@@ -6,7 +6,7 @@ import {
   type SpatialOverlayPath,
 } from "@aquaponics/spatial-viewer";
 import { Badge, Button, Card, LoadingState, ThemeToggle } from "@aquaponics/ui";
-import { ArrowLeft, Calendar, Clock, Footprints, Map as MapIcon, Route, User } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Map as MapIcon, Route, User } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { AuthUser } from "../types";
 
@@ -137,27 +137,12 @@ export function StaffFootprintPage({
     };
   }, [selectedDate]);
 
-  // 为每位员工估算当日行走距离（大棚内按直角走廊曼哈顿距离估算，更贴近实际步行路线）
   const employeeStats = useMemo(() => {
-    return employees.map((emp, idx) => {
-      let distanceMeters = 0;
-      const validPoints: CameraCoord[] = [];
-      for (const seg of emp.segments) {
-        const coord = cameraMap.get(seg.camId);
-        if (coord) validPoints.push(coord);
-      }
-      for (let i = 1; i < validPoints.length; i += 1) {
-        const prev = validPoints[i - 1];
-        const curr = validPoints[i];
-        distanceMeters += Math.abs(curr.x_m - prev.x_m) + Math.abs(curr.z_m - prev.z_m);
-      }
-      return {
-        ...emp,
-        distanceMeters: Math.round(distanceMeters),
-        color: ROUTE_COLORS[idx % ROUTE_COLORS.length],
-      };
-    });
-  }, [employees, cameraMap]);
+    return employees.map((emp, idx) => ({
+      ...emp,
+      color: ROUTE_COLORS[idx % ROUTE_COLORS.length],
+    }));
+  }, [employees]);
 
   const selectedEmployee = useMemo(
     () => employeeStats.find((e) => e.personName === selectedPersonName) ?? null,
@@ -251,7 +236,7 @@ export function StaffFootprintPage({
             <div>
               <div className="text-sm font-semibold text-foreground">光明基地 · 园区平面图与员工每日足迹</div>
               <div className="text-[11px] text-muted-foreground">
-                按日期查看每位员工在各区域的行动路线、估算步行距离与在场工作时间
+                按日期查看每位员工在各区域的出现时间与工作跨度
               </div>
             </div>
           </div>
@@ -368,18 +353,14 @@ export function StaffFootprintPage({
                       </div>
 
                       {hasActivity ? (
-                        <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] text-muted-foreground">
+                        <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
                           <div className="flex items-center gap-1">
                             <Clock className="h-3 w-3 text-sky-500" />
                             <span>
                               {formatBeijingTime(emp.firstSeenUtc)} ~ {formatBeijingTime(emp.lastSeenUtc)}
                             </span>
                           </div>
-                          <div className="flex items-center justify-end gap-1 font-medium text-foreground">
-                            <Footprints className="h-3 w-3 text-orange-500" />
-                            <span>约 {emp.distanceMeters} 米</span>
-                          </div>
-                          <div className="col-span-2 text-[11px] text-emerald-600 dark:text-emerald-400">
+                          <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
                             在场跨度：{formatDuration(emp.workMinutes)}
                           </div>
                         </div>
@@ -443,10 +424,6 @@ export function StaffFootprintPage({
                   })}
                 </div>
               )}
-
-              <div className="mt-2 border-t border-border pt-2 text-[10px] leading-relaxed text-muted-foreground">
-                说明：行动距离基于各区域摄像头位置之间的通行路径估算，仅用于日常巡检与工作量参考。
-              </div>
             </Card>
           )}
         </aside>
