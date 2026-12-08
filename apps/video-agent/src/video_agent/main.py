@@ -44,6 +44,7 @@ class VideoAgent:
         self._faces_version: str = ""
         self._last_sighting_mono: dict[tuple[str, str], float] = {}
         self._last_gate_mono: dict[tuple[str, str], float] = {}
+        self._last_gate_unlock_mono: dict[tuple[str, str], float] = {}
         self.face_rec: FaceRecognizer | None = self._init_face_recognizer()
         self.person_detector: PersonDetector | None = self._init_person_detector()
 
@@ -318,10 +319,18 @@ class VideoAgent:
         person_name: str,
         similarity: float,
         detected_at: str,
+        reason: str = "arrival",
     ) -> None:
-        """正门外门禁本地/内网预留触发接口（低延迟开闸，不阻塞巡检主循环）。"""
+        """正门外门禁本地/内网预留触发接口（低延迟开闸，不阻塞巡检主循环；未接硬件时输出模拟开锁日志）。"""
         url = self.cfg.gate_access_webhook_url
         if not url:
+            logger.info(
+                "[GATE-SIM] cam=%s action=OPEN_DOOR person=%s sim=%.4f reason=%s",
+                cam_id,
+                person_name,
+                similarity,
+                reason,
+            )
             return
         try:
             payload = {
@@ -329,13 +338,15 @@ class VideoAgent:
                 "person_name": person_name,
                 "similarity": round(similarity, 4),
                 "action": "open_door",
+                "reason": reason,
                 "detected_at": detected_at,
             }
-            resp = await client.post(url, json=payload, timeout=3.0)
+            resp = await client.post(url, json=payload, timeout=1.5)
             logger.info(
-                "Gate webhook called: cam=%s person=%s status=%s",
+                "Gate webhook called: cam=%s person=%s reason=%s status=%s",
                 cam_id,
                 person_name,
+                reason,
                 resp.status_code,
             )
         except Exception as exc:
@@ -349,6 +360,7 @@ class VideoAgent:
         matches: list,
         r2_key: str | None = None,
         event_kind: str = "sighting",
+        reason: str = "arrival",
     ) -> None:
         """上报全摄像头人脸识别轨迹/考勤流水，并在门禁机位触发门禁预留接口。"""
         if not matches:
@@ -357,7 +369,7 @@ class VideoAgent:
         effective_kind = "gate_access" if is_gate_cam else event_kind
         now_mono = time.monotonic()
 
-        # 同一帧内同一员工保留相似度最高的一条；陌生人仅在门禁或夜间告警时记录一次
+        # 同一帧内同一员工保留相似度最高的一条
         best_by_key: dict[str, object] = {}
         for m in matches:
             key = m.name if m.name else "__unknown__"
@@ -365,18 +377,26 @@ class VideoAgent:
             if prev is None or m.similarity > prev.similarity:
                 best_by_key[key] = m
 
+        # 同行/陪同去噪：同一帧既有已知员工又有陌生人时，视为熟人带访客，不触发陌生人拦截
+        has_known_in_frame = any(k != "__unknown__" for k in best_by_key)
+        if has_known_in_frame and "__unknown__" in best_by_key:
+            best_by_key.pop("__unknown__", None)
+
         items: list[dict[str, object]] = []
         for key, m in best_by_key.items():
             is_known = bool(m.name)
             if is_gate_cam:
+                if is_known:
+                    prev_unlock = self._last_gate_unlock_mono.get((cam_id, key), 0.0)
+                    if prev_unlock == 0.0 or (now_mono - prev_unlock) >= self.cfg.gate_unlock_cooldown_sec:
+                        self._last_gate_unlock_mono[(cam_id, key)] = now_mono
+                        asyncio.create_task(
+                            self._trigger_local_gate_webhook(client, cam_id, m.name, m.similarity, detected_at, reason=reason)
+                        )
                 prev_t = self._last_gate_mono.get((cam_id, key), 0.0)
                 if prev_t > 0 and (now_mono - prev_t) < self.cfg.gate_access_cooldown_sec:
                     continue
                 self._last_gate_mono[(cam_id, key)] = now_mono
-                if is_known and self.cfg.gate_access_webhook_url:
-                    asyncio.create_task(
-                        self._trigger_local_gate_webhook(client, cam_id, m.name, m.similarity, detected_at)
-                    )
             else:
                 prev_t = self._last_sighting_mono.get((cam_id, key), 0.0)
                 if prev_t > 0 and (now_mono - prev_t) < self.cfg.face_sighting_cooldown_sec:
@@ -835,6 +855,9 @@ class VideoAgent:
 
         motion_gate = MotionGateFilter()
         last_stranger_flash_mono: dict[str, float] = {}
+        last_person_seen_mono: dict[str, float] = {}
+        dwelling_since_mono: dict[str, float] = {}
+        absence_reset_sec = 8.0
         logger.info("Gate high-freq guard started for %s (poll=%.2fs)", gate_cams, self.cfg.gate_poll_interval_sec)
 
         while True:
@@ -852,12 +875,26 @@ class VideoAgent:
                     continue
                 frame_bytes, frame_ts = snap
                 try:
+                    now_mono = time.monotonic()
                     raw_boxes = await asyncio.to_thread(detector.detect_bytes, frame_bytes)
                     conf_thres = self.cfg.night_ai_conf_threshold if is_night else self.cfg.day_ai_conf_threshold
                     boxes = [b for b in raw_boxes if b.confidence >= conf_thres]
                     if is_night:
                         boxes = motion_gate.filter_moving_boxes(cam_id, frame_bytes, boxes)
                     if not boxes:
+                        prev_seen = last_person_seen_mono.get(cam_id, 0.0)
+                        if prev_seen > 0 and (now_mono - prev_seen) >= absence_reset_sec:
+                            dwelling_since_mono.pop(cam_id, None)
+                        continue
+
+                    # 连续驻留抑噪（如搬货时门长时间敞开 5~6 分钟，避免连续刷屏或反复打锁）
+                    prev_seen = last_person_seen_mono.get(cam_id, 0.0)
+                    last_person_seen_mono[cam_id] = now_mono
+                    is_re_entry = prev_seen > 0 and (now_mono - prev_seen) >= 2.0 and (now_mono - prev_seen) < absence_reset_sec
+                    if cam_id not in dwelling_since_mono or (prev_seen > 0 and (now_mono - prev_seen) >= absence_reset_sec):
+                        dwelling_since_mono[cam_id] = now_mono
+                    dwelling_sec = now_mono - dwelling_since_mono[cam_id]
+                    if dwelling_sec >= self.cfg.gate_dwelling_suppress_sec:
                         continue
 
                     # 检测到人后，连续取最多 3 帧（间隔 0.2s），择优挑选正脸清晰帧
@@ -895,22 +932,30 @@ class VideoAgent:
 
                     best_bytes, best_ts, _best_boxes, best_matches = max(with_faces, key=_score_candidate)
 
-                    # 提前判断是否在冷却期内，避免冷却期内无谓上传 R2
+                    # 提前判断：是否需要发开锁脉冲（2.5s 冷却，支持 3~4 秒往返），或是否需要发飞书通知（30s 冷却）
                     now_mono = time.monotonic()
-                    has_active = any(
+                    need_unlock = any(
+                        m.name
+                        and (now_mono - self._last_gate_unlock_mono.get((cam_id, m.name), 0.0))
+                        >= self.cfg.gate_unlock_cooldown_sec
+                        for m in best_matches
+                    )
+                    need_notify = any(
                         (now_mono - self._last_gate_mono.get((cam_id, m.name if m.name else "__unknown__"), 0.0))
                         >= self.cfg.gate_access_cooldown_sec
                         for m in best_matches
                     )
-                    if not has_active:
+                    if not need_unlock and not need_notify:
                         continue
 
-                    date_path = best_ts[:10].replace("-", "/")
-                    cand_key = f"events/{self.cfg.site_id}/{cam_id}/{date_path}/GATE-{int(time.time())}-{cam_id}.jpg"
-                    boxed = await asyncio.to_thread(draw_face_boxes, best_bytes, best_matches)
-                    up_path = f"/api/internal/agent/upload/{quote(cand_key, safe='/')}"
-                    up_res = await self._signed_request(client, "PUT", up_path, boxed, content_type="image/jpeg")
-                    face_r2_key = cand_key if up_res.status_code == 200 else None
+                    face_r2_key: str | None = None
+                    if need_notify:
+                        date_path = best_ts[:10].replace("-", "/")
+                        cand_key = f"events/{self.cfg.site_id}/{cam_id}/{date_path}/GATE-{int(time.time())}-{cam_id}.jpg"
+                        boxed = await asyncio.to_thread(draw_face_boxes, best_bytes, best_matches)
+                        up_path = f"/api/internal/agent/upload/{quote(cand_key, safe='/')}"
+                        up_res = await self._signed_request(client, "PUT", up_path, boxed, content_type="image/jpeg")
+                        face_r2_key = cand_key if up_res.status_code == 200 else None
 
                     await self._record_face_sightings_and_gate(
                         client,
@@ -919,6 +964,7 @@ class VideoAgent:
                         best_matches,
                         r2_key=face_r2_key,
                         event_kind="gate_access",
+                        reason="re_entry" if is_re_entry else "arrival",
                     )
 
                     if (
