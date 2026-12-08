@@ -25,6 +25,11 @@ export default defineConfig({
 			SNAPSHOT_STALE_SEC: bindings.text("300"),
 			ALERT_COOLDOWN_SEC: bindings.text("1800"),
 			DIGEST_INTERVAL_SEC: bindings.text("3600"),
+			FEISHU_APP_ID: bindings.text("cli_aa0c554c23b8dcb0"),
+			FEISHU_APP_SECRET: bindings.secretsStoreSecret({
+				storeId: "72dfa4dadd3848fd93c53f7bc359c8f6",
+				secretName: "FEISHU_APP_SECRET",
+			}),
 			VIDEO_DB: bindings.d1({
 				name: "guoshu-core-db",
 				id: "e16dddc5-ad63-4dd6-8f79-82af5bac37ff",

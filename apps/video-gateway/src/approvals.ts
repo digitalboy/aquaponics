@@ -6,7 +6,7 @@ import {
   sendFeishuAlert,
   upsertAlertState,
 } from "./alerts";
-import { type Env, nowIsoUtc } from "./types";
+import { type Env, nowIsoUtc, resolveSecret } from "./types";
 
 const DEFAULT_PURCHASE_APPROVAL_CODE = "53309C16-2FA4-4951-B62D-37E5C0ED8CD4";
 const BJT_OFFSET_MS = 8 * 3600 * 1000;
@@ -276,7 +276,7 @@ export function extractApprovalAmountCny(formRaw: string | undefined): number | 
 /** 调试/体检接口：检查审批权限与采购申请表单结构样本 */
 export async function inspectPurchaseApproval(env: Env, lookbackDays = 30): Promise<Record<string, unknown>> {
   const appId = env.FEISHU_APP_ID?.trim();
-  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
   if (!appId || !appSecret) {
     throw new Error("FEISHU_APP_ID or FEISHU_APP_SECRET not configured");
   }
@@ -328,7 +328,7 @@ export async function runPurchaseApprovalReport(
   force = false,
 ): Promise<ApprovalReportResult> {
   const appId = env.FEISHU_APP_ID?.trim();
-  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
   if (!appId || !appSecret || !hasFeishuTarget(env)) {
     return {
       period,

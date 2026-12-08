@@ -16,7 +16,7 @@ import { decodeAdminToken, signAdminToken, verifyAdminToken } from "./crypto";
 import { handleAgentRoutes } from "./routes/agent";
 import { handleInternalFacesRoutes } from "./routes/faces";
 import { handlePublicRoutes } from "./routes/public";
-import { type Env, jsonResponse, nowIsoUtc } from "./types";
+import { type Env, jsonResponse, nowIsoUtc, resolveSecret } from "./types";
 
 function buildOAuthRedirectUrl(target: string, paramKey: string, paramValue: string): string {
   const u = new URL(target);
@@ -107,7 +107,7 @@ export default {
         const state = url.searchParams.get("state") ?? "";
         const errParam = url.searchParams.get("error") ?? "";
         const appId = env.FEISHU_APP_ID?.trim() ?? "";
-        const appSecret = env.FEISHU_APP_SECRET?.trim() ?? "";
+        const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
         const signingSecret = (env.SIGNING_SECRET || env.INTERNAL_API_KEY || appId).trim();
 
         const statePayload = state ? await decodeAdminToken(state, signingSecret) : null;

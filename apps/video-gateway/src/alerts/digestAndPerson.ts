@@ -1,4 +1,4 @@
-import { type CameraRow, type Env, nowIsoUtc } from "../types";
+import { type CameraRow, type Env, nowIsoUtc, resolveSecret } from "../types";
 import {
   type AlertImageItem,
   type AlertPayload,
@@ -30,7 +30,7 @@ export async function runPeriodicFeishuDigest(
   force = false,
 ): Promise<FeishuDigestResult> {
   const appId = env.FEISHU_APP_ID?.trim();
-  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
   if (!appId || !appSecret || !hasFeishuTarget(env)) {
     return {
       sent: false,
@@ -255,7 +255,7 @@ export async function handlePersonDetectionAlert(
 ): Promise<ChannelResult[]> {
   const images: AlertImageItem[] = [];
   const appId = env.FEISHU_APP_ID?.trim();
-  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
   const frameList: PersonAlertFrame[] =
     input.frames && input.frames.length > 0
       ? input.frames.slice(0, 3)
@@ -362,7 +362,7 @@ export async function handleFaceSightingAlert(
 
   const images: AlertImageItem[] = [];
   const appId = env.FEISHU_APP_ID?.trim();
-  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
   if (input.r2Key && appId && appSecret) {
     try {
       const obj = await env.VIDEO_R2.get(input.r2Key);

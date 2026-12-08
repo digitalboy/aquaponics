@@ -1,4 +1,4 @@
-import { type Env } from "../types";
+import { type Env, resolveSecret } from "../types";
 
 export type AlertSeverity = "critical" | "warning" | "resolved" | "info";
 
@@ -135,7 +135,7 @@ export async function uploadImageToFeishu(
 }
 
 function hasFeishuAppTarget(env: Env): boolean {
-  return Boolean(env.FEISHU_CHAT_ID?.trim() && env.FEISHU_APP_ID?.trim() && env.FEISHU_APP_SECRET?.trim());
+  return Boolean(env.FEISHU_CHAT_ID?.trim() && env.FEISHU_APP_ID?.trim() && env.FEISHU_APP_SECRET);
 }
 
 export function hasFeishuTarget(env: Env): boolean {
@@ -228,9 +228,10 @@ export async function sendFeishuAlert(env: Env, payload: AlertPayload): Promise<
 
   try {
     if (useAppBot) {
+      const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
       const token = await fetchFeishuTenantToken(
         env.FEISHU_APP_ID!.trim(),
-        env.FEISHU_APP_SECRET!.trim(),
+        appSecret,
       );
       const res = await fetch(
         "https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=chat_id",

@@ -1,4 +1,4 @@
-import { type Env, nowIsoUtc } from "../types";
+import { type Env, nowIsoUtc, resolveSecret } from "../types";
 import { fetchFeishuTenantToken } from "./channels";
 import { getAlertState, upsertAlertState } from "./healthCheck";
 
@@ -63,7 +63,7 @@ export async function syncSightingsToFeishuAttendance(
   if (candidates.length === 0) return;
 
   const appId = env.FEISHU_APP_ID?.trim();
-  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
   if (!appId || !appSecret) return;
 
   const { results: enabledRows } = await env.VIDEO_DB.prepare(

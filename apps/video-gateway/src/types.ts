@@ -1,3 +1,14 @@
+export interface SecretBinding {
+  get(): Promise<string>;
+}
+
+export async function resolveSecret(binding: SecretBinding | string | undefined): Promise<string> {
+  if (!binding) return "";
+  if (typeof binding === "string") return binding.trim();
+  const val = await binding.get();
+  return (val ?? "").trim();
+}
+
 export interface SendEmailAddress {
   email: string;
   name: string;
@@ -33,7 +44,7 @@ export interface Env {
   FEISHU_WEBHOOK_URL?: string;
   FEISHU_WEBHOOK_SECRET?: string;
   FEISHU_APP_ID?: string;
-  FEISHU_APP_SECRET?: string;
+  FEISHU_APP_SECRET?: SecretBinding | string;
   FEISHU_CHAT_ID?: string;
   FEISHU_PURCHASE_APPROVAL_CODE?: string;
   ALERT_WEBHOOK_URL?: string;
