@@ -416,5 +416,187 @@ export async function handleInternalFacesRoutes(
     );
   }
 
+  // 查询全摄像头人员行动轨迹与门禁记录
+  if (url.pathname === "/api/internal/faces/sightings" && request.method === "GET") {
+    const targetSite = url.searchParams.get("site_id") || siteId;
+    const personName = url.searchParams.get("person_name")?.trim() || "";
+    const camId = url.searchParams.get("cam_id")?.trim() || "";
+    const eventKind = url.searchParams.get("event_kind")?.trim() || "";
+    const dateParam = url.searchParams.get("date")?.trim() || "";
+    const fromParam = url.searchParams.get("from")?.trim() || "";
+    const toParam = url.searchParams.get("to")?.trim() || "";
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || "100")));
+
+    let startIso = fromParam;
+    let endIso = toParam;
+    if (!startIso && !endIso && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      const startMs = Date.parse(`${dateParam}T00:00:00.000+08:00`);
+      startIso = new Date(startMs).toISOString();
+      endIso = new Date(startMs + 86_400_000).toISOString();
+    }
+
+    const conds: string[] = ["site_id = ?"];
+    const binds: Array<string | number> = [targetSite];
+    if (personName) {
+      conds.push("person_name = ?");
+      binds.push(personName);
+    }
+    if (camId) {
+      conds.push("cam_id = ?");
+      binds.push(camId);
+    }
+    if (eventKind) {
+      conds.push("event_kind = ?");
+      binds.push(eventKind);
+    }
+    if (startIso) {
+      conds.push("detected_at >= ?");
+      binds.push(startIso);
+    }
+    if (endIso) {
+      conds.push("detected_at < ?");
+      binds.push(endIso);
+    }
+    binds.push(limit);
+
+    const { results } = await env.VIDEO_DB.prepare(
+      `SELECT sighting_id, site_id, cam_id, person_id, person_name, similarity, is_known, event_kind, gate_action, r2_key, detected_at
+       FROM face_sightings
+       WHERE ${conds.join(" AND ")}
+       ORDER BY detected_at DESC
+       LIMIT ?`,
+    )
+      .bind(...binds)
+      .all();
+
+    return jsonResponse({ site_id: targetSite, sightings: results }, 200, env.ALLOWED_ORIGINS);
+  }
+
+  // 上班考勤打卡聚合接口：按北京时间自然日统计每位员工首次/末次识别时间与机位
+  if (url.pathname === "/api/internal/faces/attendance" && request.method === "GET") {
+    const targetSite = url.searchParams.get("site_id") || siteId;
+    const dateParam = url.searchParams.get("date")?.trim() || new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      return jsonResponse({ error: "date must be YYYY-MM-DD" }, 400, env.ALLOWED_ORIGINS);
+    }
+
+    const startMs = Date.parse(`${dateParam}T00:00:00.000+08:00`);
+    const startIso = new Date(startMs).toISOString();
+    const endIso = new Date(startMs + 86_400_000).toISOString();
+
+    const { results } = await env.VIDEO_DB.prepare(
+      `SELECT person_id, person_name, cam_id, similarity, event_kind, gate_action, detected_at
+       FROM face_sightings
+       WHERE site_id = ?1 AND is_known = 1 AND person_name IS NOT NULL
+         AND detected_at >= ?2 AND detected_at < ?3
+       ORDER BY detected_at ASC`,
+    )
+      .bind(targetSite, startIso, endIso)
+      .all<{
+        person_id: string | null;
+        person_name: string;
+        cam_id: string;
+        similarity: number;
+        event_kind: string;
+        gate_action: string;
+        detected_at: string;
+      }>();
+
+    const summaryMap = new Map<
+      string,
+      {
+        person_id: string | null;
+        person_name: string;
+        first_seen_at: string;
+        first_cam_id: string;
+        last_seen_at: string;
+        last_cam_id: string;
+        sighting_count: number;
+        gate_grants: number;
+        cameras_visited: string[];
+      }
+    >();
+
+    for (const row of results) {
+      let entry = summaryMap.get(row.person_name);
+      if (!entry) {
+        entry = {
+          person_id: row.person_id,
+          person_name: row.person_name,
+          first_seen_at: row.detected_at,
+          first_cam_id: row.cam_id,
+          last_seen_at: row.detected_at,
+          last_cam_id: row.cam_id,
+          sighting_count: 0,
+          gate_grants: 0,
+          cameras_visited: [],
+        };
+        summaryMap.set(row.person_name, entry);
+      }
+      entry.last_seen_at = row.detected_at;
+      entry.last_cam_id = row.cam_id;
+      entry.sighting_count += 1;
+      if (row.gate_action === "grant") {
+        entry.gate_grants += 1;
+      }
+      if (!entry.cameras_visited.includes(row.cam_id)) {
+        entry.cameras_visited.push(row.cam_id);
+      }
+    }
+
+    return jsonResponse(
+      {
+        site_id: targetSite,
+        date: dateParam,
+        window_utc: { start: startIso, end: endIso },
+        records: Array.from(summaryMap.values()),
+      },
+      200,
+      env.ALLOWED_ORIGINS,
+    );
+  }
+
+  // 一键重新提取所有已有照片样本的人脸特征（升级至 InsightFace 512 维底库时使用）
+  if (url.pathname === "/api/internal/faces/reextract-all" && request.method === "POST") {
+    const targetSite = url.searchParams.get("site_id") || siteId;
+    const { results: samples } = await env.VIDEO_DB.prepare(
+      `SELECT sample_id, person_id, r2_key
+       FROM staff_face_samples
+       WHERE site_id = ?1 AND r2_key IS NOT NULL AND r2_key != ''`,
+    )
+      .bind(targetSite)
+      .all<{ sample_id: string; person_id: string; r2_key: string }>();
+
+    if (samples.length === 0) {
+      return jsonResponse({ ok: true, queued: 0 }, 200, env.ALLOWED_ORIGINS);
+    }
+
+    const now = nowIsoUtc();
+    const expires = new Date(Date.now() + 3600_000).toISOString();
+    const stmts: D1PreparedStatement[] = [];
+    for (const s of samples) {
+      const cmdId = `CMD-FACE-REEXTRACT-${Date.now()}-${s.sample_id}`;
+      stmts.push(
+        env.VIDEO_DB.prepare(
+          `UPDATE staff_face_samples SET status = 'pending', error_message = NULL WHERE sample_id = ?1 AND site_id = ?2`,
+        ).bind(s.sample_id, targetSite),
+      );
+      stmts.push(
+        env.VIDEO_DB.prepare(
+          `INSERT OR IGNORE INTO agent_commands (cmd_id, site_id, cam_id, action, payload_json, status, expires_at, created_at)
+           VALUES (?1, ?2, 'SYSTEM', 'extract_face', ?3, 'pending', ?4, ?5)`,
+        ).bind(
+          cmdId,
+          targetSite,
+          JSON.stringify({ sample_id: s.sample_id, person_id: s.person_id, r2_key: s.r2_key }),
+          expires,
+          now,
+        ),
+      );
+    }
+    await env.VIDEO_DB.batch(stmts);
+    return jsonResponse({ ok: true, queued: samples.length }, 200, env.ALLOWED_ORIGINS);
+  }
+
   return jsonResponse({ error: "Not Found" }, 404, env.ALLOWED_ORIGINS);
 }

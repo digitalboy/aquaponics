@@ -42,6 +42,8 @@ class VideoAgent:
         self._cam_tcp_ok: dict[str, bool] = {c: True for c in cfg.active_cameras}
         self._cam_snap_fail_streak: dict[str, int] = {c: 0 for c in cfg.active_cameras}
         self._faces_version: str = ""
+        self._last_sighting_mono: dict[tuple[str, str], float] = {}
+        self._last_gate_mono: dict[tuple[str, str], float] = {}
         self.face_rec: FaceRecognizer | None = self._init_face_recognizer()
 
     def _init_face_recognizer(self) -> FaceRecognizer | None:
@@ -296,6 +298,108 @@ class VideoAgent:
             return True
         return False
 
+    async def _trigger_local_gate_webhook(
+        self,
+        client: httpx.AsyncClient,
+        cam_id: str,
+        person_name: str,
+        similarity: float,
+        detected_at: str,
+    ) -> None:
+        """正门外门禁本地/内网预留触发接口（低延迟开闸，不阻塞巡检主循环）。"""
+        url = self.cfg.gate_access_webhook_url
+        if not url:
+            return
+        try:
+            payload = {
+                "cam_id": cam_id,
+                "person_name": person_name,
+                "similarity": round(similarity, 4),
+                "action": "open_door",
+                "detected_at": detected_at,
+            }
+            resp = await client.post(url, json=payload, timeout=3.0)
+            logger.info(
+                "Gate webhook called: cam=%s person=%s status=%s",
+                cam_id,
+                person_name,
+                resp.status_code,
+            )
+        except Exception as exc:
+            logger.warning("Gate webhook failed (cam=%s person=%s): %s", cam_id, person_name, exc)
+
+    async def _record_face_sightings_and_gate(
+        self,
+        client: httpx.AsyncClient,
+        cam_id: str,
+        detected_at: str,
+        matches: list,
+        r2_key: str | None = None,
+        event_kind: str = "sighting",
+    ) -> None:
+        """上报全摄像头人脸识别轨迹/考勤流水，并在门禁机位触发门禁预留接口。"""
+        if not matches:
+            return
+        is_gate_cam = cam_id in self.cfg.gate_access_cameras
+        effective_kind = "gate_access" if is_gate_cam else event_kind
+        now_mono = time.monotonic()
+
+        # 同一帧内同一员工保留相似度最高的一条；陌生人仅在门禁或夜间告警时记录一次
+        best_by_key: dict[str, object] = {}
+        for m in matches:
+            key = m.name if m.name else "__unknown__"
+            prev = best_by_key.get(key)
+            if prev is None or m.similarity > prev.similarity:
+                best_by_key[key] = m
+
+        items: list[dict[str, object]] = []
+        for key, m in best_by_key.items():
+            is_known = bool(m.name)
+            if not is_known and not is_gate_cam and event_kind == "sighting":
+                continue
+
+            if is_gate_cam:
+                prev_t = self._last_gate_mono.get((cam_id, key), 0.0)
+                if prev_t > 0 and (now_mono - prev_t) < self.cfg.gate_access_cooldown_sec:
+                    continue
+                self._last_gate_mono[(cam_id, key)] = now_mono
+                if is_known and self.cfg.gate_access_webhook_url:
+                    asyncio.create_task(
+                        self._trigger_local_gate_webhook(client, cam_id, m.name, m.similarity, detected_at)
+                    )
+            else:
+                prev_t = self._last_sighting_mono.get((cam_id, key), 0.0)
+                if prev_t > 0 and (now_mono - prev_t) < self.cfg.face_sighting_cooldown_sec:
+                    continue
+                self._last_sighting_mono[(cam_id, key)] = now_mono
+
+            items.append(
+                {
+                    "cam_id": cam_id,
+                    "person_name": m.name,
+                    "similarity": round(float(m.similarity), 4),
+                    "is_known": is_known,
+                    "event_kind": effective_kind,
+                    "gate_action": ("grant" if is_known else "deny") if is_gate_cam else "none",
+                    "r2_key": r2_key,
+                    "detected_at": detected_at,
+                }
+            )
+
+        if not items:
+            return
+        try:
+            body = json.dumps({"items": items}).encode("utf-8")
+            res = await self._signed_request(client, "POST", "/api/internal/agent/face-sightings", body)
+            if res.status_code != 200:
+                logger.warning("Face sightings report failed (%s): %s", res.status_code, res.text)
+            else:
+                known_names = [str(it["person_name"]) for it in items if it.get("person_name")]
+                if known_names:
+                    logger.info("Face sightings recorded: cam=%s kind=%s names=%s", cam_id, effective_kind, known_names)
+        except Exception as exc:
+            logger.warning("Face sightings report error (%s): %s", cam_id, exc)
+
     async def heartbeat_loop(self, client: httpx.AsyncClient) -> None:
         while True:
             any_live = any(self.runner.is_live_active(c) for c in self.cfg.active_cameras)
@@ -483,6 +587,7 @@ class VideoAgent:
                         day_boxes = [b for b in raw_boxes if b.confidence >= self.cfg.day_ai_conf_threshold]
                         now_mono = time.monotonic()
                         prev_day_up = last_day_person_upload_mono.get(cam_id, 0.0)
+                        uploaded_r2_key: str | None = None
                         if day_boxes and (prev_day_up == 0.0 or (now_mono - prev_day_up) >= self.cfg.day_person_upload_cooldown_sec):
                             date_path = ts_iso[:10].replace("-", "/")
                             r2_key = f"snapshots/{self.cfg.site_id}/{cam_id}/{date_path}/{ram_file.name}"
@@ -496,8 +601,20 @@ class VideoAgent:
                                 person_count=len(day_boxes),
                             )
                             if ok:
+                                uploaded_r2_key = r2_key
                                 last_day_person_upload_mono[cam_id] = now_mono
                                 logger.info("Day work snapshot tagged: cam=%s person_count=%d", cam_id, len(day_boxes))
+                        if day_boxes and face_rec is not None:
+                            day_matches = await asyncio.to_thread(face_rec.identify_bytes, raw_bytes, day_boxes)
+                            if day_matches:
+                                await self._record_face_sightings_and_gate(
+                                    client,
+                                    cam_id,
+                                    ts_iso,
+                                    day_matches,
+                                    r2_key=uploaded_r2_key,
+                                    event_kind="sighting",
+                                )
                     except Exception as exc:
                         logger.warning("Day AI work scan error (%s): %s", cam_id, exc)
                     finally:
@@ -592,6 +709,7 @@ class VideoAgent:
 
                     recognized_names: list[str] = []
                     best_face_sim = 0.0
+                    night_matches: list = []
                     if face_rec is not None:
                         try:
                             hd_snap = await self.runner.capture_snapshot(f"{cam_id}-HD")
@@ -600,10 +718,16 @@ class VideoAgent:
                                 hd_file, _ = hd_snap
                                 hd_bytes = hd_file.read_bytes()
                                 hd_file.unlink(missing_ok=True)
-                            probe_list = [hd_bytes] if hd_bytes else []
-                            probe_list.extend(burst[idx][0] for idx, _ in chosen_indices)
-                            for probe in probe_list:
-                                matches = await asyncio.to_thread(face_rec.identify_bytes, probe)
+                            probe_list: list[tuple[bytes, list | None]] = []
+                            if hd_bytes:
+                                hd_boxes = await asyncio.to_thread(detector.detect_bytes, hd_bytes)
+                                probe_list.append((hd_bytes, hd_boxes or None))
+                            for idx, _ in chosen_indices:
+                                probe_list.append((burst[idx][0], burst[idx][2] or None))
+                            for probe_bytes, probe_boxes in probe_list:
+                                matches = await asyncio.to_thread(face_rec.identify_bytes, probe_bytes, probe_boxes)
+                                if matches:
+                                    night_matches.extend(matches)
                                 for m in matches:
                                     if m.name and m.name not in recognized_names:
                                         recognized_names.append(m.name)
@@ -611,6 +735,15 @@ class VideoAgent:
                                         best_face_sim = m.similarity
                                 if recognized_names:
                                     break
+                            if night_matches:
+                                await self._record_face_sightings_and_gate(
+                                    client,
+                                    cam_id,
+                                    burst[best_idx][1],
+                                    night_matches,
+                                    r2_key=primary_r2_key,
+                                    event_kind="night_alert",
+                                )
                         except Exception as exc:
                             logger.warning("Face recognition error (%s): %s", cam_id, exc)
 

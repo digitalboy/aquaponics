@@ -265,6 +265,114 @@ export async function handleAgentRoutes(
     return jsonResponse({ ok: true, ingested: stmts.length }, 200, env.ALLOWED_ORIGINS);
   }
 
+  if (pathname === "/api/internal/agent/face-sightings" && request.method === "POST") {
+    interface SightingInput {
+      cam_id: string;
+      person_name?: string | null;
+      similarity?: number;
+      is_known?: boolean;
+      event_kind?: "sighting" | "gate_access" | "night_alert";
+      gate_action?: "none" | "grant" | "deny";
+      r2_key?: string | null;
+      detected_at: string;
+    }
+    const body = JSON.parse(rawBody as string) as { items: SightingInput[] };
+    if (!Array.isArray(body.items) || body.items.length === 0) {
+      return jsonResponse({ error: "items must be a non-empty array" }, 400, env.ALLOWED_ORIGINS);
+    }
+
+    const { results: staffRows } = await env.VIDEO_DB.prepare(
+      "SELECT person_id, name FROM staff_faces WHERE site_id = ? AND status = 'active'",
+    )
+      .bind(auth.siteId)
+      .all<{ person_id: string; name: string }>();
+    const nameToPersonId = new Map<string, string>();
+    for (const r of staffRows) {
+      nameToPersonId.set(r.name, r.person_id);
+    }
+
+    const stmts: D1PreparedStatement[] = [];
+    const gateEvents: Array<{
+      cam_id: string;
+      person_id: string | null;
+      person_name: string | null;
+      similarity: number;
+      gate_action: string;
+      detected_at: string;
+      r2_key: string | null;
+    }> = [];
+
+    for (let i = 0; i < body.items.length; i++) {
+      const item = body.items[i]!;
+      if (!item.cam_id || !isStrictIsoUtc(item.detected_at)) {
+        return jsonResponse(
+          { error: `Invalid sighting item at index ${i}: cam_id and strict ISO 8601 UTC detected_at are required` },
+          400,
+          env.ALLOWED_ORIGINS,
+        );
+      }
+      const personName = item.person_name ? String(item.person_name).trim() : null;
+      const personId = personName ? (nameToPersonId.get(personName) ?? null) : null;
+      const isKnown = item.is_known && personName ? 1 : 0;
+      const eventKind =
+        item.event_kind === "gate_access" || item.event_kind === "night_alert" ? item.event_kind : "sighting";
+      const gateAction =
+        item.gate_action === "grant" || item.gate_action === "deny" ? item.gate_action : "none";
+      const similarity = typeof item.similarity === "number" ? item.similarity : 0;
+      const sightingId = `SIGHT-${Date.now()}-${i}-${crypto.randomUUID().slice(0, 8)}`;
+
+      stmts.push(
+        env.VIDEO_DB.prepare(
+          `INSERT INTO face_sightings
+             (sighting_id, site_id, cam_id, person_id, person_name, similarity, is_known, event_kind, gate_action, r2_key, detected_at, created_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+        ).bind(
+          sightingId,
+          auth.siteId,
+          item.cam_id,
+          personId,
+          personName,
+          similarity,
+          isKnown,
+          eventKind,
+          gateAction,
+          item.r2_key ?? null,
+          item.detected_at,
+          now,
+        ),
+      );
+
+      if (eventKind === "gate_access") {
+        gateEvents.push({
+          cam_id: item.cam_id,
+          person_id: personId,
+          person_name: personName,
+          similarity,
+          gate_action: gateAction,
+          detected_at: item.detected_at,
+          r2_key: item.r2_key ?? null,
+        });
+      }
+    }
+
+    if (stmts.length > 0) await env.VIDEO_DB.batch(stmts);
+
+    if (gateEvents.length > 0 && env.GATE_ACCESS_WEBHOOK_URL) {
+      await Promise.allSettled(
+        gateEvents.map((ev) =>
+          fetch(env.GATE_ACCESS_WEBHOOK_URL!, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ site_id: auth.siteId, ...ev }),
+            signal: AbortSignal.timeout(2500),
+          }),
+        ),
+      );
+    }
+
+    return jsonResponse({ ok: true, recorded: stmts.length, gate_events: gateEvents.length }, 200, env.ALLOWED_ORIGINS);
+  }
+
   if (pathname === "/api/internal/agent/person-alert" && request.method === "POST") {
     const body = JSON.parse(rawBody as string) as {
       event_id: string;
