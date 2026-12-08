@@ -1073,6 +1073,9 @@ class VideoAgent:
                             has_known_staff=has_known,
                         )
                     self._maybe_flash_staff_confirm(cam_id, best_matches, is_night=is_night)
+                    # 白天正门外路过行人较多，陌生人不上传 R2 也不弹出飞书卡片（夜间陌生人仍正常报警与亮灯）
+                    if not is_night and not has_known:
+                        continue
 
                     # 提前判断：是否需要发开锁脉冲（2.5s 冷却，支持 3~4 秒往返），或是否需要发飞书通知（30s 冷却）
                     now_mono = time.monotonic()
