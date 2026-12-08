@@ -140,18 +140,29 @@ async def set_stranger_floodlight(
     enable: bool,
     is_night: bool = True,
 ) -> bool:
-    """开启或关闭夜间陌生人持续照明白光灯（关闭时恢复纯红外 irLight 或白天智能模式）。"""
+    """
+    开启或关闭夜间持续照明白光灯（关闭时恢复纯红外 irLight 或白天智能模式）。
+    经验教训：大棚夜间若周围有强路灯/逆光，海康双光机在 IrcutFilterType=auto 下会判定为白天彩色模式
+    并硬件屏蔽 colorVuWhiteLight 输出；因此开启白光前必须强制将 ircutFilter 切为 night，熄灭后再恢复 auto。
+    """
     if not cam_ip or not password:
         return False
     light_url = f"http://{cam_ip}/ISAPI/Image/channels/1/supplementLight"
+    ircut_url = f"http://{cam_ip}/ISAPI/Image/channels/1/ircutFilter"
     auth = httpx.DigestAuth(user, password)
     headers = {"Content-Type": "application/xml"}
     xml_body = _manual_white_light_xml(100) if enable else (_IR_LIGHT_XML if is_night else _EVENT_INTELLIGENCE_XML)
     try:
         async with httpx.AsyncClient(timeout=5.0, auth=auth) as client:
+            if enable:
+                res_ir = await client.put(ircut_url, content=_IRCUT_NIGHT_XML, headers=headers)
+                res_ir.raise_for_status()
+                await asyncio.sleep(0.10)
             res = await client.put(light_url, content=xml_body, headers=headers)
             res.raise_for_status()
-        logger.info("Stranger floodlight %s: cam=%s ip=%s", "ON" if enable else "OFF", cam_id, cam_ip)
+            if not enable:
+                await client.put(ircut_url, content=_IRCUT_AUTO_XML, headers=headers)
+        logger.info("Night floodlight %s: cam=%s ip=%s", "ON" if enable else "OFF", cam_id, cam_ip)
         return True
     except Exception as exc:
         logger.warning("Failed to set floodlight (%s) on %s (%s): %s", enable, cam_id, cam_ip, exc)

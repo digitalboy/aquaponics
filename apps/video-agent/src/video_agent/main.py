@@ -486,9 +486,9 @@ class VideoAgent:
             return
         cam_ip = self.cfg.cam_ip_map[cam_id]
 
+        # 夜间有人即亮灯：保持照明不断档，不再因认出熟人而中途熄灯，统一由 30s 离场超时关闭
         if has_known_staff:
-            # 若原本因暗光未认出而开启陌生人照明，转彩色后认出是熟人，立即撤销照明并交由熟人双闪接管
-            self.night_light_ctrl.on_staff_seen(cam_id)
+            self.night_light_ctrl.on_stranger_seen(cam_id, now_mono)
             return
 
         should_on, should_loiter = self.night_light_ctrl.on_stranger_seen(cam_id, now_mono)
@@ -792,6 +792,30 @@ class VideoAgent:
                     ram_file.unlink(missing_ok=True)
 
                     raw_boxes = await asyncio.to_thread(detector.detect_bytes, raw_bytes)
+                    # 夜间“只要有人就开灯”：先基于 raw_boxes 触发/续期照明，再做移动过滤与告警，
+                    # 确保人员静止干活或处于告警冷却期时也能持续照明与补光。
+                    if raw_boxes and self.cfg.hik_pass and cam_id in self.cfg.cam_ip_map:
+                        should_on, _ = self.night_light_ctrl.on_stranger_seen(cam_id, time.monotonic())
+                        if should_on:
+                            lit_ok = await set_stranger_floodlight(
+                                cam_id=cam_id,
+                                cam_ip=self.cfg.cam_ip_map[cam_id],
+                                user=self.cfg.hik_user,
+                                password=self.cfg.hik_pass,
+                                enable=True,
+                                is_night=True,
+                            )
+                            if lit_ok:
+                                # 等待 0.8s 让白光亮起与曝光稳定，之后重抓一帧用于清晰告警与人脸识别
+                                await asyncio.sleep(0.8)
+                                lit_snap = await self._capture_prefer_hd(cam_id, prefer_hd=self.cfg.snapshot_use_hd)
+                                if lit_snap:
+                                    lit_file, lit_ts = lit_snap
+                                    raw_bytes = lit_file.read_bytes()
+                                    ts_iso = lit_ts
+                                    lit_file.unlink(missing_ok=True)
+                                    raw_boxes = await asyncio.to_thread(detector.detect_bytes, raw_bytes)
+
                     boxes = motion_gate.filter_moving_boxes(cam_id, raw_bytes, raw_boxes)
                     if not boxes:
                         hit_streaks[cam_id] = 0
@@ -892,70 +916,7 @@ class VideoAgent:
                                 if recognized_names:
                                     break
 
-                            # 经验教训：夜间逆光场景下（如鱼池投光灯背光），未开补光灯抓拍的人脸呈全黑剪影，
-                            # 会把熟人误判为陌生人。首次识别未命中时，先临时打开白光补光 1.2s 让曝光稳定后重拍 HD 复核。
-                            if not recognized_names and self.cfg.hik_pass and cam_id in self.cfg.cam_ip_map:
-                                cam_ip = self.cfg.cam_ip_map[cam_id]
-                                lit_ok = await set_stranger_floodlight(
-                                    cam_id=cam_id,
-                                    cam_ip=cam_ip,
-                                    user=self.cfg.hik_user,
-                                    password=self.cfg.hik_pass,
-                                    enable=True,
-                                    is_night=True,
-                                )
-                                if lit_ok:
-                                    await asyncio.sleep(1.2)
-                                    lit_snap = await self.runner.capture_snapshot(f"{cam_id}-HD")
-                                    if lit_snap:
-                                        lit_file, lit_ts = lit_snap
-                                        lit_bytes = lit_file.read_bytes()
-                                        lit_file.unlink(missing_ok=True)
-                                        lit_boxes = await asyncio.to_thread(detector.detect_bytes, lit_bytes)
-                                        lit_matches = await asyncio.to_thread(
-                                            face_rec.identify_bytes, lit_bytes, lit_boxes or None
-                                        )
-                                        if lit_matches:
-                                            night_matches.extend(lit_matches)
-                                            for m in lit_matches:
-                                                if m.name and m.name not in recognized_names:
-                                                    recognized_names.append(m.name)
-                                                if m.name and m.similarity > best_face_sim:
-                                                    best_face_sim = m.similarity
-
-                                        # 将补光后的清晰现场图上传并作为主图（无论熟人轨迹还是陌生人告警，画面更清晰）
-                                        lit_boxed = (
-                                            await asyncio.to_thread(draw_person_boxes, lit_bytes, lit_boxes)
-                                            if lit_boxes
-                                            else lit_bytes
-                                        )
-                                        lit_key = f"events/{self.cfg.site_id}/{cam_id}/{date_path}/{event_id}-lit.jpg"
-                                        lit_up = await self._signed_request(
-                                            client,
-                                            "PUT",
-                                            f"/api/internal/agent/upload/{quote(lit_key, safe='/')}",
-                                            lit_boxed,
-                                            content_type="image/jpeg",
-                                        )
-                                        if lit_up.status_code == 200:
-                                            primary_r2_key = lit_key
-                                            uploaded_frames.insert(
-                                                0, {"label": "夜间补光抓拍", "r2_key": lit_key, "captured_at": lit_ts}
-                                            )
-
-                                    # 若补光后认出是熟人但未开启熟人双闪，需主动熄灭白光恢复纯红外，避免长明灯
-                                    if recognized_names and not self.cfg.staff_flash_enabled:
-                                        await set_stranger_floodlight(
-                                            cam_id=cam_id,
-                                            cam_ip=cam_ip,
-                                            user=self.cfg.hik_user,
-                                            password=self.cfg.hik_pass,
-                                            enable=False,
-                                            is_night=True,
-                                        )
-
                             if night_matches:
-                                self._maybe_flash_staff_confirm(cam_id, night_matches, is_night=True)
                                 await self._record_face_sightings_and_gate(
                                     client,
                                     cam_id,
@@ -1082,6 +1043,20 @@ class VideoAgent:
                     # 连续驻留抑噪（如白天搬货时门长时间敞开）；夜间若陌生人照明中仍需持续续期并在转彩色后复检熟人
                     prev_seen = last_person_seen_mono.get(cam_id, 0.0)
                     last_person_seen_mono[cam_id] = now_mono
+                    # 夜间门口只要检测到有人，立即开灯或续期 30s 照明，确保逆光下也能照亮正脸
+                    if is_night and self.cfg.hik_pass and cam_id in self.cfg.cam_ip_map:
+                        should_on, _ = self.night_light_ctrl.on_stranger_seen(cam_id, now_mono)
+                        if should_on:
+                            asyncio.create_task(
+                                set_stranger_floodlight(
+                                    cam_id=cam_id,
+                                    cam_ip=self.cfg.cam_ip_map[cam_id],
+                                    user=self.cfg.hik_user,
+                                    password=self.cfg.hik_pass,
+                                    enable=True,
+                                    is_night=True,
+                                )
+                            )
                     is_re_entry = prev_seen > 0 and (now_mono - prev_seen) >= 2.0 and (now_mono - prev_seen) < absence_reset_sec
                     if cam_id not in dwelling_since_mono or (prev_seen > 0 and (now_mono - prev_seen) >= absence_reset_sec):
                         dwelling_since_mono[cam_id] = now_mono
@@ -1135,7 +1110,9 @@ class VideoAgent:
                             best_ts,
                             has_known_staff=has_known,
                         )
-                    self._maybe_flash_staff_confirm(cam_id, best_matches, is_night=is_night)
+                    # 夜间保持连续照明（人走 30s 自动关灯），仅白天保留熟人双闪确认
+                    if not is_night:
+                        self._maybe_flash_staff_confirm(cam_id, best_matches, is_night=False)
                     # 白天正门外路过行人较多，陌生人不上传 R2 也不弹出飞书卡片（夜间陌生人仍正常报警与亮灯）
                     if not is_night and not has_known:
                         continue
