@@ -635,21 +635,12 @@ class VideoAgent:
                         if day_boxes and face_rec is not None:
                             day_matches = await asyncio.to_thread(face_rec.identify_bytes, raw_bytes, day_boxes)
                             if day_matches:
-                                face_r2_key = uploaded_r2_key
-                                if not face_r2_key:
-                                    date_path = ts_iso[:10].replace("-", "/")
-                                    cand_key = f"events/{self.cfg.site_id}/{cam_id}/{date_path}/FACE-{int(time.time())}-{cam_id}.jpg"
-                                    boxed = await asyncio.to_thread(draw_face_boxes, raw_bytes, day_matches)
-                                    up_path = f"/api/internal/agent/upload/{quote(cand_key, safe='/')}"
-                                    up_res = await self._signed_request(client, "PUT", up_path, boxed, content_type="image/jpeg")
-                                    if up_res.status_code == 200:
-                                        face_r2_key = cand_key
                                 await self._record_face_sightings_and_gate(
                                     client,
                                     cam_id,
                                     ts_iso,
                                     day_matches,
-                                    r2_key=face_r2_key,
+                                    r2_key=uploaded_r2_key,
                                     event_kind="sighting",
                                 )
                     except Exception as exc:

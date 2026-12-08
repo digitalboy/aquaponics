@@ -353,7 +353,8 @@ export async function handleAgentRoutes(
         ),
       );
 
-      if (eventKind !== "night_alert") {
+      // 仅正门外门禁机位 (gate_access) 弹出飞书卡片；其余机位仅记录轨迹与考勤流水
+      if (eventKind === "gate_access") {
         notifyItems.push({
           sightingId,
           camId: item.cam_id,
