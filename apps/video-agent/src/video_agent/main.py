@@ -469,8 +469,6 @@ class VideoAgent:
         """定时抓拍循环：在 tmpfs 内存盘完成抓拍与 >=8KB 质检，再原子落入 SSD 持久队列，抗断网且抗断电重启。"""
         while True:
             for cam_id in self.cfg.active_cameras:
-                if cam_id in self.cfg.gate_access_cameras:
-                    continue
                 if self.desired_modes.get(cam_id, "snapshot") == "disabled":
                     continue
                 try:
