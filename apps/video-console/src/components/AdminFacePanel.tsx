@@ -50,19 +50,45 @@ import { type DailySummaryItem, NightAiCalendar } from "./NightAiCalendar";
 interface FaceSample {
   sample_id: string;
   r2_key: string | null;
+  angle?: string;
   status: "pending" | "ready" | "failed";
   error_message: string | null;
   created_at: string;
 }
 
+interface OrgUserOption {
+  open_id: string;
+  name: string;
+  avatar_url?: string | null;
+  job_title?: string | null;
+  department_names: string[];
+  role: string;
+}
+
 interface StaffItem {
   person_id: string;
+  open_id?: string;
   name: string;
+  avatar_url?: string | null;
+  job_title?: string | null;
+  department_names?: string[];
   role: string;
   status: "active" | "disabled";
   sample_count: number;
   updated_at: string;
   samples: FaceSample[];
+}
+
+const ANGLE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "front", label: "正面照" },
+  { value: "left", label: "左侧微偏" },
+  { value: "right", label: "右侧微偏" },
+  { value: "topdown", label: "门禁斜俯拍" },
+  { value: "other", label: "其他角度" },
+];
+
+function angleLabel(angle?: string): string {
+  return ANGLE_OPTIONS.find((a) => a.value === angle)?.label ?? "正面照";
 }
 
 interface NightAiEventFrame {
@@ -141,6 +167,7 @@ export function AdminFacePanel({
 
   const [tab, setTab] = useState<"events" | "staff">("events");
   const [staff, setStaff] = useState<StaffItem[]>([]);
+  const [orgUsers, setOrgUsers] = useState<OrgUserOption[]>([]);
   const [events, setEvents] = useState<NightAiEvent[]>([]);
   const [calendarMonth, setCalendarMonth] = useState<string>(() => {
     const cst = new Date(Date.now() + 8 * 3600 * 1000);
@@ -151,10 +178,9 @@ export function AdminFacePanel({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // 上传表单状态
-  const [nameInput, setNameInput] = useState("");
-  const [roleInput, setRoleInput] = useState("员工");
-  const [targetPersonId, setTargetPersonId] = useState("");
+  // 上传表单状态（直接绑定飞书在职员工 open_id 与拍摄角度）
+  const [selectedOpenId, setSelectedOpenId] = useState("");
+  const [angleInput, setAngleInput] = useState("front");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState("");
@@ -229,8 +255,14 @@ export function AdminFacePanel({
       }
 
       if (facesRes.ok) {
-        const data = (await facesRes.json()) as { staff: StaffItem[] };
+        const data = (await facesRes.json()) as { staff: StaffItem[]; org_users?: OrgUserOption[] };
         setStaff(data.staff ?? []);
+        if (Array.isArray(data.org_users)) {
+          setOrgUsers(data.org_users);
+          if (!selectedOpenId && data.org_users.length > 0) {
+            setSelectedOpenId(data.org_users[0]!.open_id);
+          }
+        }
       }
       if (eventsRes.ok) {
         const data = (await eventsRes.json()) as {
@@ -300,17 +332,15 @@ export function AdminFacePanel({
 
   async function handleUploadPhotos(e: React.FormEvent) {
     e.preventDefault();
-    if (!nameInput.trim() || selectedFiles.length === 0) return;
+    if (!selectedOpenId || selectedFiles.length === 0) return;
     setUploading(true);
     setUploadResult("");
     try {
-      const personId = targetPersonId || `STAFF-${Date.now()}`;
       let okCount = 0;
       for (const file of selectedFiles) {
         const form = new FormData();
-        form.append("person_id", personId);
-        form.append("name", nameInput.trim());
-        form.append("role", roleInput.trim() || "员工");
+        form.append("open_id", selectedOpenId);
+        form.append("angle", angleInput);
         form.append("file", file);
         const res = await fetch(`${gatewayUrl}/api/internal/faces/upload-sample`, {
           method: "POST",
@@ -320,9 +350,7 @@ export function AdminFacePanel({
         });
         if (res.ok) okCount += 1;
       }
-      setUploadResult(`已上传 ${okCount} 张照片，正在通知工控机提取人脸特征（约 5~10 秒生效）`);
-      setNameInput("");
-      setTargetPersonId("");
+      setUploadResult(`已上传 ${okCount} 张照片（${angleLabel(angleInput)}），正在通知工控机提取特征（约 5~10 秒生效）`);
       setSelectedFiles([]);
       await fetchAll();
     } catch (err) {
@@ -575,40 +603,43 @@ export function AdminFacePanel({
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <Plus className="size-4 text-primary" />
-                  <CardTitle>
-                    {targetPersonId ? `为「${nameInput}」补充正面照片` : "录入新员工人脸照片"}
-                  </CardTitle>
+                  <CardTitle>上传在职员工多角度人脸照片</CardTitle>
                 </div>
-                {targetPersonId && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setTargetPersonId("");
-                      setNameInput("");
-                    }}
-                  >
-                    取消补充（改为新建）
-                  </Button>
-                )}
+                <CardDescription>
+                  员工名单直接同步自飞书组织架构，离职员工将自动撤回门禁权限
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleUploadPhotos} className="flex flex-col gap-3">
                   <div className="grid gap-3 sm:grid-cols-3">
-                    <Input
-                      type="text"
-                      value={nameInput}
-                      onChange={(e) => setNameInput(e.target.value)}
-                      placeholder="姓名（如：李四）"
+                    <select
+                      value={selectedOpenId}
+                      onChange={(e) => setSelectedOpenId(e.target.value)}
+                      className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                       required
-                    />
-                    <Input
-                      type="text"
-                      value={roleInput}
-                      onChange={(e) => setRoleInput(e.target.value)}
-                      placeholder="身份/岗位（如：技术员）"
-                    />
+                    >
+                      {orgUsers.length === 0 ? (
+                        <option value="">暂无在职飞书员工</option>
+                      ) : (
+                        orgUsers.map((u) => (
+                          <option key={u.open_id} value={u.open_id}>
+                            {u.name}
+                            {u.department_names.length > 0 ? `（${u.department_names.join("、")}）` : ""}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    <select
+                      value={angleInput}
+                      onChange={(e) => setAngleInput(e.target.value)}
+                      className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      {ANGLE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                     <Input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
@@ -620,9 +651,9 @@ export function AdminFacePanel({
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs text-muted-foreground">
-                      建议上传 2~3 张正面及微侧脸清晰照，工控机将在 10 秒内自动提取特征并同步生效
+                      建议补录「正面照 + 左侧/右侧 + 门禁斜俯拍」，工控机将在 10 秒内自动提取特征并同步生效
                     </p>
-                    <Button type="submit" disabled={uploading || !nameInput.trim() || selectedFiles.length === 0}>
+                    <Button type="submit" disabled={uploading || !selectedOpenId || selectedFiles.length === 0}>
                       {uploading ? "上传中..." : `上传照片 (${selectedFiles.length})`}
                     </Button>
                   </div>
@@ -638,7 +669,9 @@ export function AdminFacePanel({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold">{item.name}</span>
-                        <Badge variant="outline">{item.role}</Badge>
+                        {item.department_names && item.department_names.length > 0 && (
+                          <Badge variant="outline">{item.department_names.join("、")}</Badge>
+                        )}
                         <Badge variant={item.status === "active" ? "default" : "secondary"}>
                           {item.status === "active" ? "启用中" : "已停用"}
                         </Badge>
@@ -651,9 +684,7 @@ export function AdminFacePanel({
                           variant="outline"
                           size="sm"
                           onClick={() => {
-                            setTargetPersonId(item.person_id);
-                            setNameInput(item.name);
-                            setRoleInput(item.role);
+                            setSelectedOpenId(item.open_id || item.person_id);
                           }}
                         >
                           + 补充照片
@@ -688,7 +719,8 @@ export function AdminFacePanel({
                                 CLI
                               </div>
                             )}
-                            <div>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-[11px] font-medium text-muted-foreground">{angleLabel(s.angle)}</span>
                               {s.status === "ready" && (
                                 <span className="inline-flex items-center gap-1 text-primary">
                                   <CheckCircle2 className="size-3" />

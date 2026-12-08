@@ -1,3 +1,4 @@
+import { getOrgUserByOpenId, listOrgDepartments, listOrgUsers } from "@aquaponics/auth/server";
 import { type Env, jsonResponse, nowIsoUtc } from "../types";
 
 export interface StaffGalleryPayload {
@@ -6,37 +7,54 @@ export interface StaffGalleryPayload {
   faces: Record<string, number[][]>;
 }
 
-/** 计算当前站点活跃员工人脸底库的版本摘要（供边缘心跳比对增量同步） */
+/** 计算当前站点活跃员工人脸底库的版本摘要（以 org_users 在职状态为唯一真相来源） */
 export async function getSiteFacesVersion(db: D1Database, siteId: string): Promise<string> {
   const row = await db
     .prepare(
       `SELECT
          COUNT(s.sample_id) AS sample_count,
          MAX(f.updated_at) AS max_face_updated,
-         MAX(s.created_at) AS max_sample_created
-       FROM staff_faces f
-       LEFT JOIN staff_face_samples s ON s.person_id = f.person_id AND s.status = 'ready'
-       WHERE f.site_id = ?1 AND f.status = 'active'`,
+         MAX(s.created_at) AS max_sample_created,
+         COUNT(DISTINCT u.open_id) AS active_user_count
+       FROM staff_face_samples s
+       INNER JOIN org_users u ON u.open_id = s.person_id
+       LEFT JOIN staff_faces f ON f.person_id = s.person_id AND f.site_id = s.site_id
+       WHERE s.site_id = ?1
+         AND s.status = 'ready'
+         AND u.is_active = 1
+         AND u.is_resigned = 0
+         AND COALESCE(f.status, 'active') = 'active'`,
     )
     .bind(siteId)
-    .first<{ sample_count: number; max_face_updated: string | null; max_sample_created: string | null }>();
+    .first<{
+      sample_count: number;
+      max_face_updated: string | null;
+      max_sample_created: string | null;
+      active_user_count: number;
+    }>();
 
   const count = row?.sample_count ?? 0;
   const fUp = row?.max_face_updated ?? "none";
   const sUp = row?.max_sample_created ?? "none";
-  return `${count}:${fUp}:${sUp}`;
+  const uCnt = row?.active_user_count ?? 0;
+  return `${count}:${uCnt}:${fUp}:${sUp}`;
 }
 
-/** 导出站点下所有 active 员工姓名 -> 128维特征向量列表 */
+/** 导出站点下所有在职员工姓名 -> 512 维特征向量列表（离职员工自动熔断剔除） */
 export async function exportSiteFacesGallery(db: D1Database, siteId: string): Promise<StaffGalleryPayload> {
   const facesVersion = await getSiteFacesVersion(db, siteId);
   const { results } = await db
     .prepare(
-      `SELECT f.name, s.embedding_json
-       FROM staff_faces f
-       INNER JOIN staff_face_samples s ON s.person_id = f.person_id
-       WHERE f.site_id = ?1 AND f.status = 'active' AND s.status = 'ready'
-       ORDER BY f.name ASC, s.created_at ASC`,
+      `SELECT u.name, s.embedding_json
+       FROM staff_face_samples s
+       INNER JOIN org_users u ON u.open_id = s.person_id
+       LEFT JOIN staff_faces f ON f.person_id = s.person_id AND f.site_id = s.site_id
+       WHERE s.site_id = ?1
+         AND s.status = 'ready'
+         AND u.is_active = 1
+         AND u.is_resigned = 0
+         AND COALESCE(f.status, 'active') = 'active'
+       ORDER BY u.name ASC, s.created_at ASC`,
     )
     .bind(siteId)
     .all<{ name: string; embedding_json: string }>();
@@ -69,77 +87,99 @@ export async function handleInternalFacesRoutes(
   const siteId = url.searchParams.get("site_id") || env.DEFAULT_SITE_ID || "guangming-01";
 
   if (url.pathname === "/api/internal/faces" && request.method === "GET") {
-    const { results: staffRows } = await env.VIDEO_DB.prepare(
-      `SELECT f.person_id, f.site_id, f.name, f.role, f.status, f.created_at, f.updated_at
-       FROM staff_faces f
-       WHERE f.site_id = ?1
-       ORDER BY f.updated_at DESC`,
-    )
-      .bind(siteId)
-      .all<{
-        person_id: string;
-        site_id: string;
-        name: string;
-        role: string;
-        status: string;
-        created_at: string;
-        updated_at: string;
-      }>();
+    const [orgUsers, departments, staffStateRes, samplesRes] = await Promise.all([
+      listOrgUsers(env.VIDEO_DB, { activeOnly: true }),
+      listOrgDepartments(env.VIDEO_DB, { activeOnly: true }),
+      env.VIDEO_DB.prepare(
+        `SELECT person_id, status, updated_at
+         FROM staff_faces
+         WHERE site_id = ?1`,
+      )
+        .bind(siteId)
+        .all<{ person_id: string; status: string; updated_at: string }>(),
+      env.VIDEO_DB.prepare(
+        `SELECT sample_id, person_id, r2_key, COALESCE(angle, 'front') AS angle, status, error_message, created_at
+         FROM staff_face_samples
+         WHERE site_id = ?1
+         ORDER BY created_at DESC`,
+      )
+        .bind(siteId)
+        .all<{
+          sample_id: string;
+          person_id: string;
+          r2_key: string | null;
+          angle: string;
+          status: string;
+          error_message: string | null;
+          created_at: string;
+        }>(),
+    ]);
 
-    const { results: sampleRows } = await env.VIDEO_DB.prepare(
-      `SELECT sample_id, person_id, r2_key, status, error_message, created_at
-       FROM staff_face_samples
-       WHERE site_id = ?1
-       ORDER BY created_at DESC`,
-    )
-      .bind(siteId)
-      .all<{
-        sample_id: string;
-        person_id: string;
-        r2_key: string | null;
-        status: string;
-        error_message: string | null;
-        created_at: string;
-      }>();
+    const stateMap = new Map<string, { status: string; updated_at: string }>();
+    for (const row of staffStateRes.results ?? []) {
+      stateMap.set(row.person_id, { status: row.status, updated_at: row.updated_at });
+    }
 
-    const sampleMap = new Map<string, typeof sampleRows>();
-    for (const s of sampleRows ?? []) {
+    const sampleMap = new Map<string, NonNullable<typeof samplesRes.results>>();
+    for (const s of samplesRes.results ?? []) {
       const list = sampleMap.get(s.person_id) ?? [];
       list.push(s);
       sampleMap.set(s.person_id, list);
     }
 
-    const staff = (staffRows ?? []).map((f) => {
-      const samples = sampleMap.get(f.person_id) ?? [];
-      return {
-        ...f,
-        sample_count: samples.filter((s) => s.status === "ready").length,
-        samples,
-      };
-    });
+    // 仅展示已录入样本的在职飞书员工，同时附带完整 org_users 供前端选人录入
+    const staff = orgUsers
+      .filter((u) => sampleMap.has(u.open_id) || stateMap.has(u.open_id))
+      .map((u) => {
+        const samples = sampleMap.get(u.open_id) ?? [];
+        const st = stateMap.get(u.open_id);
+        return {
+          person_id: u.open_id,
+          open_id: u.open_id,
+          site_id: siteId,
+          name: u.name,
+          avatar_url: u.avatar_url,
+          job_title: u.job_title,
+          department_names: u.department_names,
+          role: u.role,
+          status: st?.status === "disabled" ? "disabled" : "active",
+          updated_at: st?.updated_at ?? u.synced_at,
+          sample_count: samples.filter((s) => s.status === "ready").length,
+          samples,
+        };
+      });
 
     const version = await getSiteFacesVersion(env.VIDEO_DB, siteId);
-    return jsonResponse({ site_id: siteId, faces_version: version, staff }, 200, env.ALLOWED_ORIGINS);
+    return jsonResponse(
+      { site_id: siteId, faces_version: version, staff, org_users: orgUsers, departments },
+      200,
+      env.ALLOWED_ORIGINS,
+    );
   }
 
   if (url.pathname === "/api/internal/faces/upload-sample" && request.method === "POST") {
     const form = await request.formData();
-    const name = String(form.get("name") ?? "").trim();
-    const role = String(form.get("role") ?? "staff").trim() || "staff";
-    const rawPersonId = String(form.get("person_id") ?? "").trim();
+    const openId = String(form.get("open_id") ?? form.get("person_id") ?? "").trim();
+    const rawAngle = String(form.get("angle") ?? "front").trim().toLowerCase();
+    const allowedAngles = new Set(["front", "left", "right", "topdown", "other"]);
+    const angle = allowedAngles.has(rawAngle) ? rawAngle : "front";
     const file = form.get("file");
 
-    if (!name || !(file instanceof File)) {
-      return jsonResponse({ error: "name and photo file are required" }, 400, env.ALLOWED_ORIGINS);
+    if (!openId || !(file instanceof File)) {
+      return jsonResponse({ error: "open_id and photo file are required" }, 400, env.ALLOWED_ORIGINS);
     }
     if (file.size === 0 || file.size > 10 * 1024 * 1024) {
       return jsonResponse({ error: "Photo size must be between 1B and 10MB" }, 400, env.ALLOWED_ORIGINS);
     }
 
+    const orgUser = await getOrgUserByOpenId(env.VIDEO_DB, openId);
+    if (!orgUser || !orgUser.is_active || orgUser.is_resigned) {
+      return jsonResponse({ error: "未在飞书在职花名册中找到该员工，请先同步飞书通讯录" }, 404, env.ALLOWED_ORIGINS);
+    }
+
     const now = nowIsoUtc();
-    const personId = rawPersonId || `STAFF-${Date.now()}`;
     const sampleId = `SMP-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-    const r2Key = `faces/${siteId}/${personId}/${sampleId}.jpg`;
+    const r2Key = `staff-faces/${openId}/raw/${angle}_${sampleId}.jpg`;
     const bytes = await file.arrayBuffer();
 
     await env.VIDEO_R2.put(r2Key, bytes, {
@@ -157,25 +197,25 @@ export async function handleInternalFacesRoutes(
            name = excluded.name,
            role = excluded.role,
            updated_at = excluded.updated_at`,
-      ).bind(personId, siteId, name, role, now, now),
+      ).bind(openId, siteId, orgUser.name, orgUser.role, now, now),
       env.VIDEO_DB.prepare(
-        `INSERT INTO staff_face_samples (sample_id, person_id, site_id, r2_key, embedding_json, status, created_at)
-         VALUES (?1, ?2, ?3, ?4, '[]', 'pending', ?5)`,
-      ).bind(sampleId, personId, siteId, r2Key, now),
+        `INSERT INTO staff_face_samples (sample_id, person_id, site_id, r2_key, angle, embedding_json, status, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, '[]', 'pending', ?6)`,
+      ).bind(sampleId, openId, siteId, r2Key, angle, now),
       env.VIDEO_DB.prepare(
         `INSERT INTO agent_commands (cmd_id, site_id, cam_id, action, payload_json, status, expires_at, created_at)
          VALUES (?1, ?2, 'SYSTEM', 'extract_face', ?3, 'pending', ?4, ?5)`,
       ).bind(
         cmdId,
         siteId,
-        JSON.stringify({ person_id: personId, sample_id: sampleId, r2_key: r2Key }),
+        JSON.stringify({ person_id: openId, sample_id: sampleId, r2_key: r2Key }),
         expiresAt,
         now,
       ),
     ]);
 
     return jsonResponse(
-      { ok: true, person_id: personId, sample_id: sampleId, r2_key: r2Key, status: "pending" },
+      { ok: true, open_id: openId, person_id: openId, sample_id: sampleId, angle, r2_key: r2Key, status: "pending" },
       200,
       env.ALLOWED_ORIGINS,
     );

@@ -282,10 +282,8 @@ export async function handleAgentRoutes(
     }
 
     const { results: staffRows } = await env.VIDEO_DB.prepare(
-      "SELECT person_id, name FROM staff_faces WHERE site_id = ? AND status = 'active'",
-    )
-      .bind(auth.siteId)
-      .all<{ person_id: string; name: string }>();
+      "SELECT open_id AS person_id, name FROM org_users WHERE is_active = 1 AND is_resigned = 0",
+    ).all<{ person_id: string; name: string }>();
     const nameToPersonId = new Map<string, string>();
     for (const r of staffRows) {
       nameToPersonId.set(r.name, r.person_id);
