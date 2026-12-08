@@ -5,10 +5,20 @@ import {
   type SpatialOverlayMarker,
   type SpatialOverlayPath,
 } from "@aquaponics/spatial-viewer";
-import { Badge, Button, Card, LoadingState, ThemeToggle } from "@aquaponics/ui";
+import {
+  Badge,
+  Button,
+  Calendar,
+  Card,
+  LoadingState,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  ThemeToggle,
+} from "@aquaponics/ui";
 import {
   ArrowLeft,
-  Calendar,
+  Calendar as CalendarIcon,
   Camera,
   Clock,
   Map as MapIcon,
@@ -105,6 +115,19 @@ function isOlderThan14Days(dateStr: string): boolean {
   return Date.now() - targetMs > 14 * 86_400_000;
 }
 
+function parseYmdLocal(ymd: string): Date | undefined {
+  const parts = ymd.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return undefined;
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+}
+
+function formatYmdLocal(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function StaffFootprintPage({
   user,
   today,
@@ -117,6 +140,7 @@ export function StaffFootprintPage({
   onBackHome: () => void;
 }) {
   const [selectedDate, setSelectedDate] = useState(today);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
   const [locateMode, setLocateMode] = useState<"person" | "all_latest">("person");
   const [loading, setLoading] = useState(true);
@@ -471,16 +495,27 @@ export function StaffFootprintPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1">
-            <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              type="date"
-              value={selectedDate}
-              max={today}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent text-xs font-medium outline-none"
-            />
-          </div>
+          <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 font-mono text-xs">
+                <CalendarIcon data-icon="inline-start" />
+                {selectedDate}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <Calendar
+                mode="single"
+                selected={parseYmdLocal(selectedDate)}
+                defaultMonth={parseYmdLocal(selectedDate)}
+                disabled={today ? { after: parseYmdLocal(today) ?? new Date() } : undefined}
+                onSelect={(day) => {
+                  if (!day) return;
+                  setSelectedDate(formatYmdLocal(day));
+                  setDatePickerOpen(false);
+                }}
+              />
+            </PopoverContent>
+          </Popover>
           <Button
             type="button"
             variant={selectedDate === today ? "default" : "outline"}
