@@ -382,11 +382,12 @@ function buildDailySummaries(
       amIn: amIn?.hhmm ?? null,
       amInLate: Boolean(amIn && amIn.mins > 7 * 60 + 10),
       amOut: amOut?.hhmm ?? null,
-      amOutEarly: Boolean(amOut && amOut.mins < 11 * 60 + 30),
+      // 上下班统一采用 ±10 分钟弹性窗口（11:30±10m → 11:20 前算早退；17:30±10m → 17:20 前算早退）
+      amOutEarly: Boolean(amOut && amOut.mins < 11 * 60 + 20),
       pmIn: pmIn?.hhmm ?? null,
       pmInLate: Boolean(pmIn && pmIn.mins > 14 * 60 + 10),
       pmOut: pmOut?.hhmm ?? null,
-      pmOutEarly: Boolean(pmOut && pmOut.mins < 17 * 60 + 30),
+      pmOutEarly: Boolean(pmOut && pmOut.mins < 17 * 60 + 20),
       latestTime: latest?.hhmm ?? (overtimeMs > 0 ? "24:00" : null),
       latestCam: latest ? (camNameMap.get(latest.camId) ?? latest.camId) : null,
       overtimeRanges,
@@ -645,12 +646,12 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
   const cstWeekday = cst.getUTCDay();
   const minsOfDay = cst.getUTCHours() * 60 + cst.getUTCMinutes();
 
-  // 关键上下班窗口（06:50~07:20, 11:25~11:45, 13:50~14:20, 17:25~17:45）检查设备健康
+  // 关键上下班窗口（06:50~07:20, 11:20~11:40, 13:50~14:20, 17:20~17:40）检查设备健康
   const inKeyWindow =
     (minsOfDay >= 6 * 60 + 50 && minsOfDay <= 7 * 60 + 20) ||
-    (minsOfDay >= 11 * 60 + 25 && minsOfDay <= 11 * 60 + 45) ||
+    (minsOfDay >= 11 * 60 + 20 && minsOfDay <= 11 * 60 + 40) ||
     (minsOfDay >= 13 * 60 + 50 && minsOfDay <= 14 * 60 + 20) ||
-    (minsOfDay >= 17 * 60 + 25 && minsOfDay <= 17 * 60 + 45);
+    (minsOfDay >= 17 * 60 + 20 && minsOfDay <= 17 * 60 + 40);
 
   if (inKeyWindow) {
     const staleCutoff = new Date(nowMs - 5 * 60 * 1000).toISOString();
