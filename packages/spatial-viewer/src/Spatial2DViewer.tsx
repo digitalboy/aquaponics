@@ -34,6 +34,8 @@ export interface Spatial2DViewerProps {
   spatialModel?: SiteSpatialModel;
   /** 是否显示电气控制柜、风机、井与机电点位等工程设施层（默认 false，面向普通员工与运营视图隐藏） */
   showEngineeringLayers?: boolean;
+  /** 是否显示右侧图层控制与工程设施速选侧栏（默认 true；面向生产/农艺视图可设为 false） */
+  showSidebar?: boolean;
   overlayPaths?: SpatialOverlayPath[];
   overlayMarkers?: SpatialOverlayMarker[];
   onNavigate?: (path: string) => void;
@@ -67,6 +69,7 @@ export function Spatial2DViewer({
   initialAssetId,
   spatialModel,
   showEngineeringLayers = false,
+  showSidebar = true,
   overlayPaths,
   overlayMarkers,
   onNavigate,
@@ -88,7 +91,7 @@ export function Spatial2DViewer({
   const [mouseCoords, setMouseCoords] = useState({ x: 0, z: 0 });
 
   const [showGrid, setShowGrid] = useState(true);
-  const [showCols, setShowCols] = useState(true);
+  const [showCols, setShowCols] = useState(showEngineeringLayers);
   const [showLabels, setShowLabels] = useState(true);
   const [showCams, setShowCams] = useState(true);
   const [estOnly, setEstOnly] = useState(false);
@@ -1619,7 +1622,8 @@ export function Spatial2DViewer({
       </div>
 
       {/* 右侧图层与详情面板 */}
-      <aside className="flex w-full shrink-0 flex-col border-t border-border bg-card lg:w-72 lg:border-l lg:border-t-0">
+      {showSidebar && (
+        <aside className="flex w-full shrink-0 flex-col border-t border-border bg-card lg:w-72 lg:border-l lg:border-t-0">
         <div className="border-b border-border p-3">
           <div className="mb-2 text-xs font-semibold text-sky-400">图层控制</div>
           <div className="grid grid-cols-2 gap-1.5 text-xs">
@@ -1817,7 +1821,8 @@ export function Spatial2DViewer({
             </div>
           </div>
         </div>
-      </aside>
+        </aside>
+      )}
     </div>
   );
 }

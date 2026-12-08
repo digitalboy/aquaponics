@@ -16,6 +16,8 @@ export interface Spatial3DViewerProps {
   spatialModel?: SiteSpatialModel;
   /** 是否显示电气控制柜、风机、井与机电点位等工程设施层（默认 false，面向普通员工与运营视图隐藏） */
   showEngineeringLayers?: boolean;
+  /** 是否显示右侧控制与详情栏（默认 true） */
+  showSidebar?: boolean;
   overlayPaths?: SpatialOverlayPath[];
   overlayMarkers?: SpatialOverlayMarker[];
   onNavigate?: (path: string) => void;
@@ -205,6 +207,7 @@ export function Spatial3DViewer({
   initialAssetId,
   spatialModel,
   showEngineeringLayers = false,
+  showSidebar = true,
   overlayPaths = [],
   overlayMarkers = [],
   onNavigate,
@@ -659,7 +662,8 @@ export function Spatial3DViewer({
       </div>
 
       {/* 右侧控制与详情栏 */}
-      <aside className="flex w-full shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 lg:w-80">
+      {showSidebar && (
+        <aside className="flex w-full shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 lg:w-80">
         <div className="space-y-2 border-b border-border pb-3 text-xs">
           <div className="flex items-center justify-between font-semibold">
             <span className="flex items-center gap-1.5">
@@ -768,7 +772,8 @@ export function Spatial3DViewer({
             </div>
           )}
         </div>
-      </aside>
+        </aside>
+      )}
     </div>
   );
 }

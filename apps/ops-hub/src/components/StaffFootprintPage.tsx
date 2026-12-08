@@ -710,12 +710,14 @@ export function StaffFootprintPage({
             {viewMode === "2d" ? (
               <Spatial2DViewer
                 showEngineeringLayers={false}
+                showSidebar={false}
                 overlayPaths={overlayPaths}
                 overlayMarkers={overlayMarkers}
               />
             ) : (
               <Spatial3DViewer
                 showEngineeringLayers={false}
+                showSidebar={false}
                 overlayPaths={overlayPaths}
                 overlayMarkers={overlayMarkers}
               />
