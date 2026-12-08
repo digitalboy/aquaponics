@@ -63,6 +63,9 @@ class AgentConfig:
     hik_pass: str
     cam_ip_map: dict[str, str]
     night_stranger_flash_enabled: bool
+    staff_flash_enabled: bool
+    gate_staff_flash_cooldown_sec: float
+    indoor_staff_flash_cooldown_sec: float
 
     @classmethod
     def from_env(cls) -> "AgentConfig":
@@ -132,4 +135,7 @@ class AgentConfig:
             hik_pass=os.getenv("HIK_PASS", ""),
             cam_ip_map=cam_ip_map,
             night_stranger_flash_enabled=os.getenv("NIGHT_STRANGER_FLASH_ENABLED", "true").lower() in ("1", "true", "yes"),
+            staff_flash_enabled=os.getenv("STAFF_FLASH_ENABLED", "true").lower() in ("1", "true", "yes"),
+            gate_staff_flash_cooldown_sec=float(os.getenv("GATE_STAFF_FLASH_COOLDOWN_SEC", "15.0")),
+            indoor_staff_flash_cooldown_sec=float(os.getenv("INDOOR_STAFF_FLASH_COOLDOWN_SEC", "120.0")),
         )

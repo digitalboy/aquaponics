@@ -11,7 +11,7 @@ import httpx
 from .config import AgentConfig
 from .face_recognizer import FaceRecognizer, draw_face_boxes
 from .ffmpeg_runner import FFmpegRunner, RtspFrameBuffer
-from .hik_light import flash_stranger_white_light
+from .hik_light import flash_staff_confirm_light, flash_stranger_white_light
 from .person_detector import MotionGateFilter, PersonDetector, draw_person_boxes
 from .sun_schedule import is_night_guard_window
 from .utils import (
@@ -45,6 +45,7 @@ class VideoAgent:
         self._last_sighting_mono: dict[tuple[str, str], float] = {}
         self._last_gate_mono: dict[tuple[str, str], float] = {}
         self._last_gate_unlock_mono: dict[tuple[str, str], float] = {}
+        self._last_staff_flash_mono: dict[tuple[str, str], float] = {}
         self.face_rec: FaceRecognizer | None = self._init_face_recognizer()
         self.person_detector: PersonDetector | None = self._init_person_detector()
 
@@ -430,6 +431,37 @@ class VideoAgent:
         except Exception as exc:
             logger.warning("Face sightings report error (%s): %s", cam_id, exc)
 
+    def _maybe_flash_staff_confirm(self, cam_id: str, matches: list, is_night: bool) -> None:
+        """员工人脸识别成功时触发轻快双闪反馈（陌生人绝不触发，带分场景防打扰冷却）。"""
+        if not (self.cfg.staff_flash_enabled and self.cfg.hik_pass and cam_id in self.cfg.cam_ip_map):
+            return
+        known_names = [m.name for m in matches if m.name]
+        if not known_names:
+            return
+        is_gate = cam_id in self.cfg.gate_access_cameras
+        cooldown = (
+            self.cfg.gate_staff_flash_cooldown_sec
+            if is_gate
+            else self.cfg.indoor_staff_flash_cooldown_sec
+        )
+        now_mono = time.monotonic()
+        should_flash = False
+        for name in set(known_names):
+            prev = self._last_staff_flash_mono.get((cam_id, name), 0.0)
+            if prev == 0.0 or (now_mono - prev) >= cooldown:
+                should_flash = True
+                self._last_staff_flash_mono[(cam_id, name)] = now_mono
+        if should_flash:
+            asyncio.create_task(
+                flash_staff_confirm_light(
+                    cam_id=cam_id,
+                    cam_ip=self.cfg.cam_ip_map[cam_id],
+                    user=self.cfg.hik_user,
+                    password=self.cfg.hik_pass,
+                    is_night=is_night,
+                )
+            )
+
     async def heartbeat_loop(self, client: httpx.AsyncClient) -> None:
         while True:
             any_live = any(self.runner.is_live_active(c) for c in self.cfg.active_cameras)
@@ -635,6 +667,7 @@ class VideoAgent:
                         if day_boxes and face_rec is not None:
                             day_matches = await asyncio.to_thread(face_rec.identify_bytes, raw_bytes, day_boxes)
                             if day_matches:
+                                self._maybe_flash_staff_confirm(cam_id, day_matches, is_night=False)
                                 await self._record_face_sightings_and_gate(
                                     client,
                                     cam_id,
@@ -766,6 +799,7 @@ class VideoAgent:
                                 if recognized_names:
                                     break
                             if night_matches:
+                                self._maybe_flash_staff_confirm(cam_id, night_matches, is_night=True)
                                 await self._record_face_sightings_and_gate(
                                     client,
                                     cam_id,
@@ -922,6 +956,7 @@ class VideoAgent:
                     best_bytes, best_ts, _best_boxes, best_matches = max(with_faces, key=_score_candidate)
 
                     # 提前判断：是否需要发开锁脉冲（2.5s 冷却，支持 3~4 秒往返），或是否需要发飞书通知（30s 冷却）
+                    self._maybe_flash_staff_confirm(cam_id, best_matches, is_night=is_night)
                     now_mono = time.monotonic()
                     need_unlock = any(
                         m.name
