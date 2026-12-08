@@ -160,9 +160,6 @@ export async function handleInternalFacesRoutes(
   if (url.pathname === "/api/internal/faces/upload-sample" && request.method === "POST") {
     const form = await request.formData();
     const openId = String(form.get("open_id") ?? form.get("person_id") ?? "").trim();
-    const rawAngle = String(form.get("angle") ?? "front").trim().toLowerCase();
-    const allowedAngles = new Set(["front", "left", "right", "topdown", "hat", "mask", "hat_mask", "other"]);
-    const angle = allowedAngles.has(rawAngle) ? rawAngle : "front";
     const file = form.get("file");
 
     if (!openId || !(file instanceof File)) {
@@ -179,7 +176,7 @@ export async function handleInternalFacesRoutes(
 
     const now = nowIsoUtc();
     const sampleId = `SMP-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-    const r2Key = `staff-faces/${openId}/raw/${angle}_${sampleId}.jpg`;
+    const r2Key = `staff-faces/${openId}/raw/${sampleId}.jpg`;
     const bytes = await file.arrayBuffer();
 
     await env.VIDEO_R2.put(r2Key, bytes, {
@@ -199,9 +196,9 @@ export async function handleInternalFacesRoutes(
            updated_at = excluded.updated_at`,
       ).bind(openId, siteId, orgUser.name, orgUser.role, now, now),
       env.VIDEO_DB.prepare(
-        `INSERT INTO staff_face_samples (sample_id, person_id, site_id, r2_key, angle, embedding_json, status, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, '[]', 'pending', ?6)`,
-      ).bind(sampleId, openId, siteId, r2Key, angle, now),
+        `INSERT INTO staff_face_samples (sample_id, person_id, site_id, r2_key, embedding_json, status, created_at)
+         VALUES (?1, ?2, ?3, ?4, '[]', 'pending', ?5)`,
+      ).bind(sampleId, openId, siteId, r2Key, now),
       env.VIDEO_DB.prepare(
         `INSERT INTO agent_commands (cmd_id, site_id, cam_id, action, payload_json, status, expires_at, created_at)
          VALUES (?1, ?2, 'SYSTEM', 'extract_face', ?3, 'pending', ?4, ?5)`,
@@ -215,7 +212,7 @@ export async function handleInternalFacesRoutes(
     ]);
 
     return jsonResponse(
-      { ok: true, open_id: openId, person_id: openId, sample_id: sampleId, angle, r2_key: r2Key, status: "pending" },
+      { ok: true, open_id: openId, person_id: openId, sample_id: sampleId, r2_key: r2Key, status: "pending" },
       200,
       env.ALLOWED_ORIGINS,
     );

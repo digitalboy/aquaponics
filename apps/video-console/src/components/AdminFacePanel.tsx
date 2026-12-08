@@ -52,19 +52,9 @@ import { type DailySummaryItem, NightAiCalendar } from "./NightAiCalendar";
 interface FaceSample {
   sample_id: string;
   r2_key: string | null;
-  angle?: string;
   status: "pending" | "ready" | "failed";
   error_message: string | null;
   created_at: string;
-}
-
-interface OrgUserOption {
-  open_id: string;
-  name: string;
-  avatar_url?: string | null;
-  job_title?: string | null;
-  department_names: string[];
-  role: string;
 }
 
 interface StaffItem {
@@ -79,21 +69,6 @@ interface StaffItem {
   sample_count: number;
   updated_at: string;
   samples: FaceSample[];
-}
-
-const ANGLE_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "front", label: "正面照" },
-  { value: "left", label: "左侧微偏" },
-  { value: "right", label: "右侧微偏" },
-  { value: "topdown", label: "门禁斜俯拍" },
-  { value: "hat", label: "戴帽子" },
-  { value: "mask", label: "戴口罩" },
-  { value: "hat_mask", label: "戴帽子 + 戴口罩" },
-  { value: "other", label: "其他角度" },
-];
-
-function angleLabel(angle?: string): string {
-  return ANGLE_OPTIONS.find((a) => a.value === angle)?.label ?? "正面照";
 }
 
 interface NightAiEventFrame {
@@ -184,7 +159,6 @@ export function AdminFacePanel({
 
   // 针对指定飞书员工弹窗上传/更新照片
   const [uploadTarget, setUploadTarget] = useState<StaffItem | null>(null);
-  const [angleInput, setAngleInput] = useState("front");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -372,7 +346,6 @@ export function AdminFacePanel({
       for (const file of selectedFiles) {
         const form = new FormData();
         form.append("open_id", openId);
-        form.append("angle", angleInput);
         form.append("file", file);
         const res = await fetch(`${gatewayUrl}/api/internal/faces/upload-sample`, {
           method: "POST",
@@ -382,7 +355,7 @@ export function AdminFacePanel({
         });
         if (res.ok) okCount += 1;
       }
-      setUploadResult(`已为「${uploadTarget.name}」上传 ${okCount} 张照片（${angleLabel(angleInput)}），正在通知工控机提取特征`);
+      setUploadResult(`已为「${uploadTarget.name}」上传 ${okCount} 张照片，正在通知工控机提取特征`);
       setSelectedFiles([]);
       await fetchAll();
     } catch (err) {
@@ -669,7 +642,6 @@ export function AdminFacePanel({
                           size="sm"
                           onClick={() => {
                             setUploadTarget(item);
-                            setAngleInput("front");
                             setSelectedFiles([]);
                             setUploadResult("");
                           }}
@@ -711,8 +683,7 @@ export function AdminFacePanel({
                                 CLI
                               </div>
                             )}
-                            <div className="flex flex-col gap-0.5">
-                              <span className="text-[11px] font-medium text-muted-foreground">{angleLabel(s.angle)}</span>
+                            <div>
                               {s.status === "ready" && (
                                 <span className="inline-flex items-center gap-1 text-primary">
                                   <CheckCircle2 className="size-3" />
@@ -782,21 +753,10 @@ export function AdminFacePanel({
               <DialogHeader>
                 <DialogTitle>为「{uploadTarget.name}」上传/更新人脸照片</DialogTitle>
                 <DialogDescription>
-                  建议按角度分别补录「正面照 + 左侧/右侧 + 门禁斜俯拍」，工控机将在 10 秒内自动提取特征
+                  支持批量上传正面、侧脸、俯拍、戴帽/戴口罩清晰照，工控机将在 10 秒内自动提取特征
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleUploadPhotos} className="flex flex-col gap-3">
-                <select
-                  value={angleInput}
-                  onChange={(e) => setAngleInput(e.target.value)}
-                  className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  {ANGLE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
                 <Input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
