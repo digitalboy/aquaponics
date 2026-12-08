@@ -25,16 +25,16 @@ async function pruneExpiredRows(
  * - 实时刷新图 (live-snapshots/*)：24 小时
  * - HLS 视频分片：7 天
  * - 无人空镜头快照 (person_count = 0)：3 天
- * - 有人作业快照 (person_count > 0)：30 天
+ * - 有人作业快照 (person_count > 0)：60 天
  * - 熟人打卡/轨迹抓拍图：14 天（仅删 R2 图片并置空 r2_key，D1 考勤文字记录永久保留）
- * - 陌生人/门禁拦截图：30 天
+ * - 陌生人/门禁拦截图：60 天
  */
 export async function cleanupExpiredMediaRows(env: Env): Promise<void> {
   const liveCutoff = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const emptySnapCutoff = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
   const hlsCutoff = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const knownFaceCutoff = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
-  const archiveCutoff = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  const archiveCutoff = new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString();
 
   try {
     await pruneExpiredRows(env, "snapshots", "r2_key LIKE 'live-snapshots/%' AND captured_at < ?", [liveCutoff]);
