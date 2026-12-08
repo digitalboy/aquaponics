@@ -1,9 +1,11 @@
-import { type Env, nowIsoUtc, resolveSecret } from "../types";
-import { fetchFeishuTenantToken } from "./channels";
-import { ensureFactoryCalendarDay, formatCalendarDayBadge, maybeNightlyCalendarSync } from "./factoryCalendar";
+import { type Env, nowIsoUtc } from "../types";
+import {
+  type FactoryCalendarDay,
+  ensureFactoryCalendarDay,
+  formatCalendarDayBadge,
+  maybeNightlyCalendarSync,
+} from "./factoryCalendar";
 import { getAlertState, upsertAlertState } from "./healthCheck";
-
-const PUSH_THROTTLE_MS = 15 * 60 * 1000; // 15 分钟节流：避免走动反复刷爆飞书打卡流水
 
 export interface AttendanceSightingInput {
   siteId: string;
@@ -15,12 +17,11 @@ export interface AttendanceSightingInput {
   detectedAtUtc: string;
 }
 
-/** 通过群机器人 Webhook 发送考勤异常/补卡提醒卡片 */
 export async function sendAttendanceAlertBot(
   env: Env,
   title: string,
   markdownLines: string[],
-  template: "red" | "orange" | "blue" = "orange",
+  template: "red" | "orange" | "blue" | "green" = "orange",
 ): Promise<boolean> {
   const webhookUrl = (env.ATTENDANCE_ALERT_WEBHOOK_URL || env.FEISHU_WEBHOOK_URL || "").trim();
   if (!webhookUrl) return false;
@@ -51,9 +52,28 @@ export async function sendAttendanceAlertBot(
   }
 }
 
+type PunchType = "am_in" | "am_out" | "pm_in" | "pm_out";
+
+function resolvePunchWindow(minsOfDay: number): { punchType: PunchType; label: string } | null {
+  if (minsOfDay >= 4 * 60 + 30 && minsOfDay <= 11 * 60 + 20) {
+    return { punchType: "am_in", label: "上午上班" };
+  }
+  if (minsOfDay > 11 * 60 + 20 && minsOfDay <= 11 * 60 + 40) {
+    return { punchType: "am_out", label: "上午下班" };
+  }
+  if (minsOfDay >= 13 * 60 && minsOfDay <= 17 * 60 + 20) {
+    return { punchType: "pm_in", label: "下午上班" };
+  }
+  if (minsOfDay > 17 * 60 + 20 && minsOfDay <= 17 * 60 + 40) {
+    return { punchType: "pm_out", label: "下午下班" };
+  }
+  return null;
+}
+
 /**
- * 将摄像头识别到的指定考勤人员（attendance_enabled=1）自动写入飞书官方考勤打卡流水。
- * 采用 15 分钟节流写入，兼顾上下班与夜间加班记录完整性，同时防止流水爆炸。
+ * 将摄像头识别到的指定考勤人员（attendance_enabled=1）写入自有 D1 数据库考勤表 attendance_records，
+ * 并在上下班关键班次首次识别成功时向群机器人推送“某某某已打卡成功”绿色确认卡片。
+ * 已完全脱离飞书官方考勤接口，所有工时/调休均在农业工厂自有数据库中独立运行。
  */
 export async function syncSightingsToFeishuAttendance(
   env: Env,
@@ -63,143 +83,84 @@ export async function syncSightingsToFeishuAttendance(
   const candidates = items.filter((it) => Boolean(it.personId && it.personName));
   if (candidates.length === 0) return;
 
-  const appId = env.FEISHU_APP_ID?.trim();
-  const appSecret = await resolveSecret(env.FEISHU_APP_SECRET);
-  if (!appId || !appSecret) return;
-
   const { results: enabledRows } = await env.VIDEO_DB.prepare(
-    `SELECT f.person_id AS open_id, u.user_id AS feishu_user_id, u.name
-     FROM staff_faces f
-     INNER JOIN org_users u ON u.open_id = f.person_id
-     WHERE f.site_id = ?1
-       AND f.attendance_enabled = 1
-       AND COALESCE(f.status, 'active') = 'active'
-       AND u.is_active = 1
-       AND u.is_resigned = 0
-       AND u.user_id IS NOT NULL
-       AND u.user_id != ''`,
+    `SELECT person_id AS open_id, name
+     FROM staff_faces
+     WHERE site_id = ?1
+       AND attendance_enabled = 1
+       AND COALESCE(status, 'active') = 'active'`,
   )
     .bind(siteId)
-    .all<{ open_id: string; feishu_user_id: string; name: string }>();
+    .all<{ open_id: string; name: string }>();
 
   if (!enabledRows || enabledRows.length === 0) return;
   const enabledMap = new Map(enabledRows.map((r) => [r.open_id, r]));
 
-  const throttleCutoff = new Date(Date.now() - PUSH_THROTTLE_MS).toISOString();
   const now = nowIsoUtc();
-  const toPush: Array<{
-    item: AttendanceSightingInput;
-    feishuUserId: string;
-    checkTimeSec: number;
-  }> = [];
+  const seenKeys = new Set<string>();
 
-  // 同批去重：每人每批最多取 1 条
-  const seenOpenIds = new Set<string>();
   for (const item of candidates) {
     const openId = item.personId!;
-    if (seenOpenIds.has(openId)) continue;
     const cfg = enabledMap.get(openId);
     if (!cfg) continue;
 
-    const recent = await env.VIDEO_DB.prepare(
-      `SELECT id FROM attendance_push_logs
-       WHERE open_id = ?1 AND status = 'ok' AND created_at >= ?2
-       LIMIT 1`,
-    )
-      .bind(openId, throttleCutoff)
-      .first<{ id: number }>();
-
-    if (recent) continue;
     const ms = Date.parse(item.detectedAtUtc);
     if (!Number.isFinite(ms)) continue;
-    seenOpenIds.add(openId);
-    toPush.push({
-      item,
-      feishuUserId: cfg.feishu_user_id,
-      checkTimeSec: Math.floor(ms / 1000),
-    });
-  }
+    const info = toCstInfo(item.detectedAtUtc);
+    const win = resolvePunchWindow(info.minsOfDay);
+    if (!win) continue;
 
-  if (toPush.length === 0) return;
+    const ackKey = `attendance_punch_ack:${siteId}:${info.dateStr}:${openId}:${win.punchType}`;
+    if (seenKeys.has(ackKey)) continue;
+    seenKeys.add(ackKey);
 
-  try {
-    const token = await fetchFeishuTenantToken(appId, appSecret);
-    const flowRecords = toPush.map((p) => ({
-      user_id: p.feishuUserId,
-      creator_id: p.feishuUserId,
-      location_name: p.item.camName || p.item.camId,
-      check_time: String(p.checkTimeSec),
-      comment: `摄像头无感刷脸自动打卡（相似度 ${Math.round(p.item.similarity * 100)}%）`,
-      is_field: false,
-    }));
+    const prev = await getAlertState(env.VIDEO_DB, ackKey);
+    if (prev?.status === "ok") continue;
 
-    const res = await fetch(
-      "https://open.feishu.cn/open-apis/attendance/v1/user_flows/batch_create?employee_type=employee_id",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ flow_records: flowRecords }),
-      },
-    );
-    const respText = await res.text();
-    let ok = res.ok;
-    let errMsg: string | null = null;
-    try {
-      const parsed = JSON.parse(respText) as { code?: number; msg?: string };
-      if ((parsed.code ?? 0) !== 0) {
-        ok = false;
-        errMsg = `Feishu code ${parsed.code}: ${parsed.msg ?? respText}`;
-      }
-    } catch {
-      if (!res.ok) errMsg = `HTTP ${res.status}: ${respText}`;
-    }
-
-    const stmts = toPush.map((p) =>
-      env.VIDEO_DB.prepare(
-        `INSERT INTO attendance_push_logs
-           (site_id, open_id, feishu_user_id, person_name, cam_id, check_time_sec, status, error_message, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-      ).bind(
+    const recordId = `att_${info.dateStr.replace(/-/g, "")}_${openId.slice(-8)}_${win.punchType}`;
+    await env.VIDEO_DB.prepare(
+      `INSERT OR IGNORE INTO attendance_records
+         (record_id, site_id, person_id, person_name, work_date, punch_type, punch_at, cam_id,
+          punch_source, is_makeup, note, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'video_auto', 0, ?9, ?10, ?11)`,
+    )
+      .bind(
+        recordId,
         siteId,
-        p.item.personId!,
-        p.feishuUserId,
-        p.item.personName!,
-        p.item.camId,
-        p.checkTimeSec,
-        ok ? "ok" : "failed",
-        errMsg,
+        openId,
+        cfg.name,
+        info.dateStr,
+        win.punchType,
+        item.detectedAtUtc,
+        item.camId,
+        `摄像头无感刷脸（相似度 ${Math.round(item.similarity * 100)}%）`,
         now,
-      ),
-    );
-    await env.VIDEO_DB.batch(stmts);
+        now,
+      )
+      .run();
 
-    if (!ok) {
-      const names = toPush.map((p) => p.item.personName).join("、");
-      await sendAttendanceAlertBot(
-        env,
-        "⚠️ 摄像头刷脸写入飞书考勤失败",
-        [
-          `系统已捕捉到 **${names}** 的刷脸画面，但自动写入飞书考勤接口报错：`,
-          `- **原因**：${errMsg ?? "未知错误"}`,
-          `- **建议**：请相关员工本次手动在飞书补打卡一次。`,
-        ],
-        "red",
-      );
-    }
-  } catch (err) {
-    const errMsg = err instanceof Error ? err.message : String(err);
+    await upsertAlertState(env.VIDEO_DB, {
+      alertKey: ackKey,
+      siteId,
+      alertType: "attendance_punch_ack",
+      status: "ok",
+      lastTriggeredAt: now,
+      lastNotifiedAt: now,
+      lastResolvedAt: now,
+      lastMessage: `${cfg.name} ${win.label} ${info.hhmm}`,
+      updatedAt: now,
+    });
+
     await sendAttendanceAlertBot(
       env,
-      "⚠️ 摄像头刷脸同步飞书考勤异常",
+      `✅ ${cfg.name} 已完成${win.label}打卡`,
       [
-        `尝试同步 **${toPush.map((p) => p.item.personName).join("、")}** 的考勤打卡时发生异常：`,
-        `- **原因**：${errMsg}`,
-        `- **建议**：请相关员工本次手动在飞书补打卡一次。`,
+        `**${cfg.name}** 已经打卡成功。`,
+        `- **班次**：${win.label}`,
+        `- **时间**：${info.dateStr} ${info.hhmm}（北京时间）`,
+        `- **位置**：${item.camName || item.camId}`,
       ],
-      "red",
+      "green",
     );
   }
 }
@@ -247,6 +208,7 @@ interface DaySummary {
   latestCam: string | null;
   overtimeRanges: string[];
   estimatedOvertimeHours: number;
+  dayPresentHours: number;
   hasRecords: boolean;
 }
 
@@ -359,12 +321,18 @@ function buildDailySummaries(
     const amOut = amOutWin ?? amOutAfter ?? amOutEarlyCand;
     let pmOut = pmOutWin ?? pmOutAfter ?? pmOutEarlyCand;
 
-    // 计算当天在「00:00~04:30 凌晨段」与「17:30~24:00 晚间段」的加班切片
+    // 计算当天在「00:00~04:30 凌晨段」与「17:30~24:00 晚间段」的在厂切片，并统计当天总在厂时长
     let overtimeMs = 0;
+    let totalPresentMs = 0;
     const overtimeRanges: string[] = [];
     for (const sess of sessions) {
       if (sess.endMs <= dayStartMs || sess.startMs >= dayEndMs) continue;
-      // 孤立短时路过（整段会话 <15 分钟且未跨夜）不计入加班
+      const clippedStart = Math.max(sess.startMs, dayStartMs);
+      const clippedEnd = Math.min(sess.endMs, dayEndMs);
+      if (clippedEnd > clippedStart) {
+        totalPresentMs += clippedEnd - clippedStart;
+      }
+      // 孤立短时路过（整段会话 <15 分钟且未跨夜）不计入晚间在厂统计
       const rawSessMs = sess.endMs - sess.startMs;
       if (rawSessMs < MIN_OVERTIME_SESSION_MS && sess.startMs >= dayStartMs && sess.endMs <= dayEndMs) {
         continue;
@@ -392,6 +360,7 @@ function buildDailySummaries(
     }
 
     const estimatedOvertimeHours = Math.round((overtimeMs / 3600_000) * 10) / 10;
+    const dayPresentHours = Math.round((totalPresentMs / 3600_000) * 10) / 10;
     const hasRecords = dayRecs.length > 0 || overtimeMs > 0;
 
     result.set(dateStr, {
@@ -410,6 +379,7 @@ function buildDailySummaries(
       latestCam: latest ? (camNameMap.get(latest.camId) ?? latest.camId) : null,
       overtimeRanges,
       estimatedOvertimeHours,
+      dayPresentHours,
       hasRecords,
     });
   }
@@ -499,7 +469,7 @@ async function maybeSendDailyAttendanceReport(
   }
 }
 
-/** 每周日 22:00 推送本周（周一至周日）考勤与预估加班统计表格 */
+/** 每周日 22:00 推送本周（周一至周日）全员可见在厂时长与标准排班对比周报 */
 async function maybeSendWeeklyAttendanceReport(
   env: Env,
   siteId: string,
@@ -524,7 +494,7 @@ async function maybeSendWeeklyAttendanceReport(
   // 多往前拉 2 小时以合并跨周日晚间的连续工作会话
   const queryStartIso = new Date(Date.parse(`${mondayDateStr}T00:00:00.000+08:00`) - 2 * 3600_000).toISOString();
 
-  const [{ results: sightingRows }, { results: camRows }] = await Promise.all([
+  const [{ results: sightingRows }, { results: camRows }, { results: leaveRows }, calDays] = await Promise.all([
     env.VIDEO_DB.prepare(
       `SELECT person_id, person_name, cam_id, detected_at
        FROM face_sightings
@@ -536,9 +506,30 @@ async function maybeSendWeeklyAttendanceReport(
     env.VIDEO_DB.prepare(`SELECT cam_id, name FROM cameras WHERE site_id = ?1`)
       .bind(siteId)
       .all<{ cam_id: string; name: string }>(),
+    env.VIDEO_DB.prepare(
+      `SELECT person_id, leave_date, period, hours, leave_type, apply_mode
+       FROM attendance_leaves
+       WHERE site_id = ?1 AND leave_date >= ?2 AND leave_date <= ?3`,
+    )
+      .bind(siteId, mondayDateStr, sundayDateStr)
+      .all<{
+        person_id: string;
+        leave_date: string;
+        period: string;
+        hours: number;
+        leave_type: string;
+        apply_mode: string;
+      }>(),
+    Promise.all(weekDates.map((d) => ensureFactoryCalendarDay(env.VIDEO_DB, d))),
   ]);
 
   const camMap = new Map((camRows ?? []).map((c) => [c.cam_id, c.name]));
+  const calMap = new Map<string, FactoryCalendarDay>(calDays.map((c) => [c.cal_date, c]));
+  const standardWorkDays = calDays.filter(
+    (c) => c.day_type === "workday" || c.day_type === "adjusted_workday",
+  ).length;
+  const standardWeekHours = Math.round(standardWorkDays * 8.0 * 10) / 10;
+
   const byPerson = new Map<string, SightingRow[]>();
   for (const r of sightingRows ?? []) {
     const list = byPerson.get(r.person_id) ?? [];
@@ -546,48 +537,98 @@ async function maybeSendWeeklyAttendanceReport(
     byPerson.set(r.person_id, list);
   }
 
+  const leavesByPersonDate = new Map<string, Array<{ hours: number; leave_type: string; apply_mode: string }>>();
+  for (const lv of leaveRows ?? []) {
+    const k = `${lv.person_id}:${lv.leave_date}`;
+    const arr = leavesByPersonDate.get(k) ?? [];
+    arr.push(lv);
+    leavesByPersonDate.set(k, arr);
+  }
+
   const elements: Array<Record<string, unknown>> = [
     {
       tag: "markdown",
       content:
-        `统计周期：**${mondayDateStr}（周一）至 ${sundayDateStr}（周日）**（按午夜 00:00 切分自然日）\n` +
-        `> 注：预估加班按「60分钟空档合并连续在岗时段，剔除休息/回家空档，统计凌晨 00:00~04:30 与晚间 17:30~24:00」，供主管核对参考，最终以飞书考勤审批为准。`,
+        `统计周期：**${mondayDateStr}（周一）至 ${sundayDateStr}（周日）** ｜ 本周标准工作日：**${standardWorkDays} 天（${standardWeekHours} 小时）**\n` +
+        `> 注：本表仅客观统计农业工厂摄像头识别到的在厂时间与标准排班（8小时/天）对比，用于团队检讨工作负荷与安排调休，不直接作为薪资结算依据。`,
     },
   ];
 
+  const LEAVE_LABELS: Record<string, string> = {
+    comp_off: "调休",
+    personal: "事假",
+    sick: "病假",
+    annual: "年假",
+    other: "休息",
+  };
+
   for (const s of staffRows) {
-    let workDays = 0;
-    let totalOvertime = 0;
+    let totalPresentHours = 0;
+    let totalLeaveHours = 0;
     const rows: Array<Record<string, string>> = [];
     const daySummaries = buildDailySummaries(byPerson.get(s.open_id) ?? [], weekDates, camMap);
 
     for (const dStr of weekDates) {
       const sum = daySummaries.get(dStr)!;
-      if (sum.hasRecords) workDays += 1;
-      totalOvertime += sum.estimatedOvertimeHours;
+      const cal = calMap.get(dStr)!;
+      const dayLeaves = leavesByPersonDate.get(`${s.open_id}:${dStr}`) ?? [];
+      const dayLeaveHours = dayLeaves.reduce((acc, item) => acc + Number(item.hours || 0), 0);
+
+      totalPresentHours += sum.dayPresentHours;
+      totalLeaveHours += dayLeaveHours;
 
       const amTxt = sum.amIn || sum.amOut
         ? `${sum.amIn ?? "-"}${sum.amInLate ? "(迟)" : ""} / ${sum.amOut ?? "-"}${sum.amOutEarly ? "(早)" : ""}`
-        : "无记录";
+        : "-";
       const pmTxt = sum.pmIn || sum.pmOut
         ? `${sum.pmIn ?? "-"}${sum.pmInLate ? "(迟)" : ""} / ${sum.pmOut ?? "-"}${sum.pmOutEarly ? "(早)" : ""}`
-        : "无记录";
-      const otCell = sum.estimatedOvertimeHours > 0
-        ? `${sum.estimatedOvertimeHours}h (${sum.overtimeRanges.join(",")})`
         : "-";
+
+      const noteParts: string[] = [];
+      if (sum.estimatedOvertimeHours > 0) {
+        noteParts.push(`晚间 ${sum.estimatedOvertimeHours}h (${sum.overtimeRanges.join(",")})`);
+      }
+      if (dayLeaves.length > 0) {
+        const leaveDesc = dayLeaves
+          .map((l) => `${LEAVE_LABELS[l.leave_type] || "调休"} ${l.hours}h`)
+          .join("+");
+        noteParts.push(leaveDesc);
+      }
+
+      const dayTag =
+        cal.day_type === "rest_sunday"
+          ? "周日·休"
+          : cal.day_type === "statutory_holiday"
+            ? `${cal.holiday_name || "假日"}`
+            : cal.day_type === "adjusted_workday"
+              ? `${sum.weekdayLabel}·补班`
+              : sum.weekdayLabel;
+
       rows.push({
-        day: `${dStr.slice(5)} ${sum.weekdayLabel}`,
+        day: `${dStr.slice(5)} ${dayTag}`,
         am: amTxt,
         pm: pmTxt,
-        latest: sum.latestTime ? `${sum.latestTime} (${sum.latestCam ?? ""})` : "-",
-        overtime: otCell,
+        present: sum.dayPresentHours > 0 ? `${sum.dayPresentHours}h` : "-",
+        note: noteParts.length > 0 ? noteParts.join("；") : "-",
       });
     }
 
-    totalOvertime = Math.round(totalOvertime * 10) / 10;
+    totalPresentHours = Math.round(totalPresentHours * 10) / 10;
+    totalLeaveHours = Math.round(totalLeaveHours * 10) / 10;
+    const diffHours = Math.round((totalPresentHours + totalLeaveHours - standardWeekHours) * 10) / 10;
+    const diffText =
+      diffHours > 0
+        ? `+${diffHours}h（负荷偏饱和，可留意调休）`
+        : diffHours < 0
+          ? `${diffHours}h`
+          : "0h（刚好满勤）";
+    const leaveSummaryTxt = totalLeaveHours > 0 ? ` ｜ 调休/请假 **${totalLeaveHours}h**` : "";
+
     elements.push({
       tag: "markdown",
-      content: `**👤 ${s.name}**（本周出勤 **${workDays}** 天 ｜ 累计预估加班 **${totalOvertime} 小时**）`,
+      content:
+        `**👤 ${s.name}** ｜ 应工作 **${standardWeekHours}h**（${standardWorkDays}天） · ` +
+        `实际在厂 **${totalPresentHours}h**${leaveSummaryTxt} · 差额 **${diffText}**`,
     });
     elements.push({
       tag: "table",
@@ -600,11 +641,11 @@ async function maybeSendWeeklyAttendanceReport(
         background_style: "grey",
       },
       columns: [
-        { name: "day", display_name: "日期", width: "95px" },
-        { name: "am", display_name: "上午 (到/离)", width: "130px" },
-        { name: "pm", display_name: "下午 (到/离)", width: "130px" },
-        { name: "latest", display_name: "最晚轨迹", width: "130px" },
-        { name: "overtime", display_name: "预估加班", width: "85px" },
+        { name: "day", display_name: "日期", width: "100px" },
+        { name: "am", display_name: "上午 (到/离)", width: "120px" },
+        { name: "pm", display_name: "下午 (到/离)", width: "120px" },
+        { name: "present", display_name: "当日在厂", width: "80px" },
+        { name: "note", display_name: "晚间在厂 / 调休说明", width: "150px" },
       ],
       rows,
     });
@@ -614,7 +655,7 @@ async function maybeSendWeeklyAttendanceReport(
     schema: "2.0",
     header: {
       template: "indigo",
-      title: { tag: "plain_text", content: `📊 本周员工考勤与预估加班周报 (${mondayDateStr} ~ ${sundayDateStr})` },
+      title: { tag: "plain_text", content: `📊 农业工厂 · 每周在厂工时对比周报 (${mondayDateStr} ~ ${sundayDateStr})` },
     },
     body: { elements },
   };
@@ -721,61 +762,103 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
     }
   }
 
-  // 上午 07:15~07:25 与下午 14:15~14:25 检查是否有人漏识别
-  const shiftCheck: { tag: "am" | "pm"; label: string; sinceIso: string } | null =
+  // 4 个关键上下班检查窗口（07:15 上午上班、11:45 上午下班、14:15 下午上班、17:45 下午下班）：
+  // 仅在普通工作日/调休补班日触发，并自动跳过已登记调休/请假（full_day 或对应 am/pm）的员工。
+  const shiftCheck: { tag: "am_in" | "am_out" | "pm_in" | "pm_out"; half: "am" | "pm"; label: string; sinceIso: string } | null =
     minsOfDay >= 7 * 60 + 15 && minsOfDay <= 7 * 60 + 25
       ? {
-          tag: "am",
-          label: "上午 (07:00)",
+          tag: "am_in",
+          half: "am",
+          label: "上午上班 (07:00)",
           sinceIso: new Date(Date.parse(`${dateStr}T04:30:00.000+08:00`)).toISOString(),
         }
-      : minsOfDay >= 14 * 60 + 15 && minsOfDay <= 14 * 60 + 25
+      : minsOfDay >= 11 * 60 + 45 && minsOfDay <= 11 * 60 + 55
         ? {
-            tag: "pm",
-            label: "下午 (14:00)",
-            sinceIso: new Date(Date.parse(`${dateStr}T13:00:00.000+08:00`)).toISOString(),
+            tag: "am_out",
+            half: "am",
+            label: "上午下班 (11:30)",
+            sinceIso: new Date(Date.parse(`${dateStr}T11:20:00.000+08:00`)).toISOString(),
           }
-        : null;
+        : minsOfDay >= 14 * 60 + 15 && minsOfDay <= 14 * 60 + 25
+          ? {
+              tag: "pm_in",
+              half: "pm",
+              label: "下午上班 (14:00)",
+              sinceIso: new Date(Date.parse(`${dateStr}T13:00:00.000+08:00`)).toISOString(),
+            }
+          : minsOfDay >= 17 * 60 + 45 && minsOfDay <= 17 * 60 + 55
+            ? {
+                tag: "pm_out",
+                half: "pm",
+                label: "下午下班 (17:30)",
+                sinceIso: new Date(Date.parse(`${dateStr}T17:20:00.000+08:00`)).toISOString(),
+              }
+            : null;
 
   if (shiftCheck) {
-    const missingNames: string[] = [];
-    for (const s of staffRows) {
-      const seen = await env.VIDEO_DB.prepare(
-        `SELECT sighting_id FROM face_sightings
-         WHERE site_id = ?1 AND person_id = ?2 AND detected_at >= ?3
-         LIMIT 1`,
-      )
-        .bind(siteId, s.open_id, shiftCheck.sinceIso)
-        .first<{ sighting_id: string }>();
+    const todayCal = await ensureFactoryCalendarDay(env.VIDEO_DB, dateStr);
+    const isWorkingDay = todayCal.day_type === "workday" || todayCal.day_type === "adjusted_workday";
+    if (isWorkingDay) {
+      const missingNames: string[] = [];
+      for (const s of staffRows) {
+        // 1) 若员工今天已报备全天或对应半天调休/请假，免发漏打卡提醒
+        const onLeave = await env.VIDEO_DB.prepare(
+          `SELECT leave_id FROM attendance_leaves
+           WHERE site_id = ?1 AND person_id = ?2 AND leave_date = ?3
+             AND (period = 'full_day' OR period = ?4)
+           LIMIT 1`,
+        )
+          .bind(siteId, s.open_id, dateStr, shiftCheck.half)
+          .first<{ leave_id: string }>();
+        if (onLeave) continue;
 
-      if (seen) continue;
-      const missKey = `attendance_missing:${siteId}:${shiftCheck.tag}:${dateStr}:${s.open_id}`;
-      const prev = await getAlertState(env.VIDEO_DB, missKey);
-      if (prev?.status === "firing") continue;
-      missingNames.push(s.name);
-      await upsertAlertState(env.VIDEO_DB, {
-        alertKey: missKey,
-        siteId,
-        alertType: "attendance_missing",
-        status: "firing",
-        lastTriggeredAt: nowIso,
-        lastNotifiedAt: nowIso,
-        lastResolvedAt: null,
-        lastMessage: "no face sighting yet",
-        updatedAt: nowIso,
-      });
-    }
+        // 2) 检查摄像头刷脸或自有库人工补卡
+        const [seen, manualRec] = await Promise.all([
+          env.VIDEO_DB.prepare(
+            `SELECT sighting_id FROM face_sightings
+             WHERE site_id = ?1 AND person_id = ?2 AND detected_at >= ?3
+             LIMIT 1`,
+          )
+            .bind(siteId, s.open_id, shiftCheck.sinceIso)
+            .first<{ sighting_id: string }>(),
+          env.VIDEO_DB.prepare(
+            `SELECT record_id FROM attendance_records
+             WHERE site_id = ?1 AND person_id = ?2 AND work_date = ?3 AND punch_type = ?4
+             LIMIT 1`,
+          )
+            .bind(siteId, s.open_id, dateStr, shiftCheck.tag)
+            .first<{ record_id: string }>(),
+        ]);
 
-    if (missingNames.length > 0) {
-      await sendAttendanceAlertBot(
-        env,
-        `⏰ ${shiftCheck.label} 暂未检测到刷脸记录`,
-        [
-          `截至目前，摄像头暂未捕捉到 **${missingNames.join("、")}** 的人脸记录。`,
-          `- 如果您已在基地工作，请在门口正视摄像头露个脸，或在飞书上手动补打卡一次；如今日休息/请假可忽略本提示。`,
-        ],
-        "orange",
-      );
+        if (seen || manualRec) continue;
+        const missKey = `attendance_missing:${siteId}:${shiftCheck.tag}:${dateStr}:${s.open_id}`;
+        const prev = await getAlertState(env.VIDEO_DB, missKey);
+        if (prev?.status === "firing") continue;
+        missingNames.push(s.name);
+        await upsertAlertState(env.VIDEO_DB, {
+          alertKey: missKey,
+          siteId,
+          alertType: "attendance_missing",
+          status: "firing",
+          lastTriggeredAt: nowIso,
+          lastNotifiedAt: nowIso,
+          lastResolvedAt: null,
+          lastMessage: "no punch or leave record yet",
+          updatedAt: nowIso,
+        });
+      }
+
+      if (missingNames.length > 0) {
+        await sendAttendanceAlertBot(
+          env,
+          `⏰ ${shiftCheck.label} 暂未检测到打卡记录`,
+          [
+            `截至目前，未检测到 **${missingNames.join("、")}** 的视频打卡或调休记录。`,
+            `- 如果您已在厂内工作，请在门口正视摄像头补刷一次，或提交人工补卡/调休说明。`,
+          ],
+          "orange",
+        );
+      }
     }
   }
 
