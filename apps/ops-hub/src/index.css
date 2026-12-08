@@ -1,3 +1,5 @@
 @import "tailwindcss";
 @source "../../../packages/ui/src";
+/* 必须显式声明工作区公共组件包源码路径，否则 Tailwind v4 不会生成其内部使用的布局/尺寸类名 */
+@source "../../../packages/spatial-viewer/src";
 @import "@aquaponics/ui/theme.css";
