@@ -163,6 +163,12 @@ importers:
       '@aquaponics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@aquaponics/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@aquaponics/spatial-viewer':
+        specifier: workspace:*
+        version: link:../../packages/spatial-viewer
       '@aquaponics/ui':
         specifier: workspace:*
         version: link:../../packages/ui

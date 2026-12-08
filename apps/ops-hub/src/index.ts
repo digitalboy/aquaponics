@@ -5,6 +5,7 @@ import {
   handleLaborQueryTurn,
 } from "./ai";
 import { authenticateRequest } from "./auth";
+import { queryDailyFootprints } from "./footprint-service";
 import {
   BusinessError,
   listActiveWorkers,
@@ -322,6 +323,12 @@ export default {
         if (path === "/api/workers" && method === "GET") {
           const workers = await listActiveWorkers(env);
           return jsonResponse({ workers });
+        }
+
+        if (path === "/api/footprints" && method === "GET") {
+          const date = url.searchParams.get("date") || getBeijingDateStr(0);
+          const result = await queryDailyFootprints(env, date);
+          return jsonResponse(result);
         }
 
         if (path === "/api/labor/logs" && method === "GET") {

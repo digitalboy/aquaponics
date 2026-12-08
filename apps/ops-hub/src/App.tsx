@@ -10,10 +10,11 @@ import {
   MarkdownView,
   ThemeToggle,
 } from "@aquaponics/ui";
-import { Bot, MessageSquarePlus, RefreshCw, Send, Sparkles, User } from "lucide-react";
+import { Bot, Map as MapIcon, MessageSquarePlus, RefreshCw, Send, Sparkles, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DraftCard } from "./components/DraftCard";
 import { LaborLedgerPanel } from "./components/LaborLedgerPanel";
+import { StaffFootprintPage } from "./components/StaffFootprintPage";
 import type {
   AuthUser,
   DraftLaborPayload,
@@ -63,6 +64,20 @@ export default function App() {
   const [retryingNow, setRetryingNow] = useState(false);
   const [ledgerRefresh, setLedgerRefresh] = useState(0);
   const [mobileTab, setMobileTab] = useState<"chat" | "ledger">("chat");
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+
+  useEffect(() => {
+    const onPop = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const navigateTo = (nextPath: string) => {
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, "", nextPath);
+      setPathname(nextPath);
+    }
+  };
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -345,6 +360,17 @@ export default function App() {
     );
   }
 
+  if (pathname === "/map") {
+    return (
+      <StaffFootprintPage
+        user={user}
+        today={today}
+        yesterday={yesterday}
+        onBackHome={() => navigateTo("/")}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center justify-between border-b border-border bg-card px-4 py-2.5">
@@ -366,6 +392,16 @@ export default function App() {
           <Badge variant="outline" className="hidden sm:inline-flex">
             {user.name}
           </Badge>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => navigateTo("/map")}
+            className="h-8 text-xs"
+          >
+            <MapIcon className="mr-1.5 h-3.5 w-3.5 text-sky-600" />
+            园区足迹图
+          </Button>
           <Button
             type="button"
             variant="outline"
