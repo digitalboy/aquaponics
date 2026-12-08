@@ -480,9 +480,9 @@ export function StaffFootprintPage({
               <MapIcon className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-foreground">光明基地 · 园区地图定位与在园足迹</div>
+              <div className="text-sm font-semibold text-foreground">光明基地 · 厂区地图定位与在厂足迹</div>
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                <span>按日期查看人员在园轨迹、最后现身时间与现场抓拍照片</span>
+                <span>按日期查看人员在厂轨迹、最后现身时间与现场抓拍照片</span>
                 {selectedDate === today && lastSyncTimeLabel && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 dark:text-emerald-400">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
@@ -638,11 +638,11 @@ export function StaffFootprintPage({
                         </div>
                         {emp.estimatedOvertimeHours > 0 ? (
                           <Badge className="bg-amber-600 text-[10px] text-white hover:bg-amber-700">
-                            17:30后在园 {emp.estimatedOvertimeHours}h
+                            17:30后在厂 {emp.estimatedOvertimeHours}h
                           </Badge>
                         ) : hasActivity ? (
                           <Badge variant="secondary" className="text-[10px]">
-                            日间在园
+                            日间在厂
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-[10px] text-muted-foreground">
@@ -664,12 +664,12 @@ export function StaffFootprintPage({
                           </div>
                           {emp.overtimeRanges.length > 0 && (
                             <div className="text-[10px] text-amber-600 dark:text-amber-400">
-                              晚间在园时段：{emp.overtimeRanges.join("、")}
+                              晚间在厂时段：{emp.overtimeRanges.join("、")}
                             </div>
                           )}
                         </div>
                       ) : (
-                        <div className="mt-1.5 text-[11px] text-muted-foreground">当日尚未识别到入园记录</div>
+                        <div className="mt-1.5 text-[11px] text-muted-foreground">当日尚未识别到进厂记录</div>
                       )}
                     </button>
                   );
@@ -677,7 +677,7 @@ export function StaffFootprintPage({
               </div>
             )}
             <div className="mt-2 border-t border-border pt-2 text-[10px] leading-relaxed text-muted-foreground">
-              注：仅展示摄像头识别到的在园轨迹与最后现身时间，仅供管理参考，不作为考勤或加班核定依据。
+              注：仅展示摄像头识别到的在厂轨迹与最后现身时间，仅供管理参考，不作为考勤或加班核定依据。
             </div>
           </Card>
 

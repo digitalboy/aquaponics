@@ -33,11 +33,12 @@
 ## 6. 终端用户界面文案纪律（说人话原则）
 * **面向非 IT 同事设计界面文案**：基地系统的使用者多为采购、水产、种植、电工等一线同事，**严禁**在 Web 界面、按钮、提示语或加载文案中暴露内部技术术语（如模型代号 `gemini-decision-1`/`gemini-3.6-flash`、数据库名 `guoshu-core-db`/`D1`、架构词 `SSOT`/`SSO`/`OAuth`/`API`、内部服务域名或机器代号 `N100` 等）。
 * **只写通俗人话**：界面引导应简明直观地告诉用户“怎么用、当前卡在哪里、需要注意什么、下一步点哪里”。
+* **农业工厂统一术语规范**：我们是现代化「农业工厂」，所有界面文案、通知卡片与统计口径**统一使用「厂 / 厂区 / 在厂 / 进厂 / 离厂」**，禁止使用「园 / 园区 / 在园 / 入园 / 离园」。
 
 ## 7. 公共包优先复用纪律 (`packages/` 禁止重复造轮子)
 * **先查 `packages/` 再写代码**：仓库根目录 `packages/` 已沉淀全栈公共能力，任何新功能或重构**必须优先复用**，严禁在各 `apps/*` 中重复手写同类逻辑：
   * **`@aquaponics/ai`**：统一封装 Cloudflare AI Gateway (`beike`)、Decisions API (`runDecision`)、Interactions API (`runInteraction`) 及全量 Token/费用审计 (`recordAiUsage` → `ai_usage_logs`)，禁止在子应用中直接手写 `fetch(.../v1beta/decisions)` 或裸调 `new GoogleGenAI(...)`。
   * **`@aquaponics/auth`**：统一接入 `auth.guoshu.dev` (`verifyAuthHubSession`) 校验 `gs_session` 与在职状态/角色权限。
   * **`@aquaponics/ui`（所有 shadcn/ui 基础组件唯一存放处）**：**所有的 shadcn/ui 组件（如 `Calendar`、`Popover`、`Button`、`Card`、`Dialog`、`Select`、`Input` 等）必须统一放在 `packages/ui/src/components/ui/` 中并通过 `@aquaponics/ui` 导出**，严禁在各 `apps/*` 子应用中单独安装或复制 shadcn 组件；各微服务仅在自身业务逻辑中引用并组合。凡涉及身份校验、数据库读写或 AI 推理的交互，**必须**使用其中的加载状态组件（`LoadingState`、`LoadingOverlay`、`LoadingSpinner`、`SkeletonBlock`）。
-  * **`@aquaponics/spatial-viewer` / `@aquaponics/schema` / `@aquaponics/video-player` / `@aquaponics/tsconfig`**：园区 2D/3D 空间平面图组件（普通运营视图默认隐藏工程图层与侧栏）、空间/资产/电气契约、监控播放器与 TS 基线配置统一从此引用。
+  * **`@aquaponics/spatial-viewer` / `@aquaponics/schema` / `@aquaponics/video-player` / `@aquaponics/tsconfig`**：厂区 2D/3D 空间平面图组件（普通运营视图默认隐藏工程图层与侧栏）、空间/资产/电气契约、监控播放器与 TS 基线配置统一从此引用。
 

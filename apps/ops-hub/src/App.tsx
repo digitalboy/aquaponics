@@ -400,7 +400,7 @@ export default function App() {
             className="h-8 text-xs"
           >
             <MapIcon className="mr-1.5 h-3.5 w-3.5 text-sky-600" />
-            园区足迹图
+            厂区足迹图
           </Button>
           <Button
             type="button"

@@ -316,30 +316,47 @@ function buildDailySummaries(
     const dayRecs = recordsByDay.get(dateStr) ?? [];
 
     let amIn: { hhmm: string; mins: number } | null = null;
-    let amOut: { hhmm: string; mins: number } | null = null;
+    let amOutWin: { hhmm: string; mins: number } | null = null;
+    let amOutAfter: { hhmm: string; mins: number } | null = null;
+    let amOutEarlyCand: { hhmm: string; mins: number } | null = null;
     let pmIn: { hhmm: string; mins: number } | null = null;
-    let pmOut: { hhmm: string; mins: number } | null = null;
+    let pmOutWin: { hhmm: string; mins: number } | null = null;
+    let pmOutAfter: { hhmm: string; mins: number } | null = null;
+    let pmOutEarlyCand: { hhmm: string; mins: number } | null = null;
     let latest: { hhmm: string; mins: number; camId: string } | null = null;
 
     for (const r of dayRecs) {
       const m = r.info.minsOfDay;
-      // 00:00~04:30 归为凌晨加班，不污染当天上午上班打卡
-      if (m >= 4 * 60 + 30 && m <= 11 * 60 + 30) {
+      // 00:00~04:30 归为凌晨在厂，不污染当天上午上班打卡
+      if (m >= 4 * 60 + 30 && m <= 11 * 60 + 20) {
         if (!amIn || m < amIn.mins) amIn = { hhmm: r.info.hhmm, mins: m };
       }
-      if (m >= 11 * 60 && m <= 13 * 60) {
-        if (!amOut || m > amOut.mins) amOut = { hhmm: r.info.hhmm, mins: m };
+      // 经验教训：优先锁定标准下班窗口（11:30±10m → 11:20~11:40），防止被午间路过或晚间返厂记录覆盖
+      if (m >= 11 * 60 + 20 && m <= 11 * 60 + 40) {
+        if (!amOutWin || m > amOutWin.mins) amOutWin = { hhmm: r.info.hhmm, mins: m };
+      } else if (m > 11 * 60 + 40 && m <= 13 * 60) {
+        if (!amOutAfter || m < amOutAfter.mins) amOutAfter = { hhmm: r.info.hhmm, mins: m };
+      } else if (m >= 11 * 60 && m < 11 * 60 + 20) {
+        if (!amOutEarlyCand || m > amOutEarlyCand.mins) amOutEarlyCand = { hhmm: r.info.hhmm, mins: m };
       }
-      if (m >= 13 * 60 && m <= 17 * 60 + 30) {
+      if (m >= 13 * 60 && m <= 17 * 60 + 20) {
         if (!pmIn || m < pmIn.mins) pmIn = { hhmm: r.info.hhmm, mins: m };
       }
-      if (m >= 17 * 60 && m <= 19 * 60) {
-        if (!pmOut || m > pmOut.mins) pmOut = { hhmm: r.info.hhmm, mins: m };
+      // 优先锁定下午标准下班窗口（17:30±10m → 17:20~17:40），不被 18:20 后返厂在厂记录覆盖
+      if (m >= 17 * 60 + 20 && m <= 17 * 60 + 40) {
+        if (!pmOutWin || m > pmOutWin.mins) pmOutWin = { hhmm: r.info.hhmm, mins: m };
+      } else if (m > 17 * 60 + 40 && m <= 19 * 60) {
+        if (!pmOutAfter || m < pmOutAfter.mins) pmOutAfter = { hhmm: r.info.hhmm, mins: m };
+      } else if (m >= 17 * 60 && m < 17 * 60 + 20) {
+        if (!pmOutEarlyCand || m > pmOutEarlyCand.mins) pmOutEarlyCand = { hhmm: r.info.hhmm, mins: m };
       }
       if (!latest || m >= latest.mins) {
         latest = { hhmm: r.info.hhmm, mins: m, camId: r.cam_id };
       }
     }
+
+    const amOut = amOutWin ?? amOutAfter ?? amOutEarlyCand;
+    let pmOut = pmOutWin ?? pmOutAfter ?? pmOutEarlyCand;
 
     // 计算当天在「00:00~04:30 凌晨段」与「17:30~24:00 晚间段」的加班切片
     let overtimeMs = 0;
@@ -453,14 +470,14 @@ async function maybeSendDailyAttendanceReport(
     const pmInTxt = summary.pmIn ? `${summary.pmIn}${summary.pmInLate ? " (迟到)" : ""}` : "未记录";
     const pmOutTxt = summary.pmOut ? `${summary.pmOut}${summary.pmOutEarly ? " (早退)" : ""}` : "未记录";
     const otTxt = summary.estimatedOvertimeHours > 0
-      ? ` · 预估加班 **${summary.estimatedOvertimeHours}h** (${summary.overtimeRanges.join(", ")})`
+      ? ` · 17:30后在厂 **${summary.estimatedOvertimeHours}h** (${summary.overtimeRanges.join(", ")})`
       : "";
 
     lines.push(
       `**👤 ${s.name}**\n` +
         `- 上午：到 \`${amInTxt}\` ｜ 离 \`${amOutTxt}\`\n` +
         `- 下午：到 \`${pmInTxt}\` ｜ 离 \`${pmOutTxt}\`\n` +
-        `- 最晚轨迹：\`${summary.latestTime ?? "-"}\`（${summary.latestCam ?? "-"}）${otTxt}\n`,
+        `- 最晚轨迹：\`${summary.latestTime ?? "-"}\`（${summary.latestCam ?? "-"} 离厂）${otTxt}\n`,
     );
   }
 

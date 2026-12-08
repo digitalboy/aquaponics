@@ -189,9 +189,13 @@ export async function queryDailyFootprints(
     const dayRows = sorted.filter((r) => r.utcMs >= dayStartMs && r.utcMs < dayEndMs);
 
     let amIn: { hhmm: string; mins: number } | null = null;
-    let amOut: { hhmm: string; mins: number } | null = null;
+    let amOutWin: { hhmm: string; mins: number } | null = null;
+    let amOutAfter: { hhmm: string; mins: number } | null = null;
+    let amOutEarlyCand: { hhmm: string; mins: number } | null = null;
     let pmIn: { hhmm: string; mins: number } | null = null;
-    let pmOut: { hhmm: string; mins: number } | null = null;
+    let pmOutWin: { hhmm: string; mins: number } | null = null;
+    let pmOutAfter: { hhmm: string; mins: number } | null = null;
+    let pmOutEarlyCand: { hhmm: string; mins: number } | null = null;
     let latest: { hhmm: string; mins: number } | null = null;
 
     const segments: FootprintSegment[] = [];
@@ -201,17 +205,26 @@ export async function queryDailyFootprints(
       const info = toBeijingParts(r.utcMs);
       const m = info.minsOfDay;
 
-      if (m >= 4 * 60 + 30 && m <= 11 * 60 + 30) {
+      if (m >= 4 * 60 + 30 && m <= 11 * 60 + 20) {
         if (!amIn || m < amIn.mins) amIn = { hhmm: info.hhmm, mins: m };
       }
-      if (m >= 11 * 60 && m <= 13 * 60) {
-        if (!amOut || m > amOut.mins) amOut = { hhmm: info.hhmm, mins: m };
+      // 优先锁定标准下班窗口（11:30±10m / 17:30±10m），避免被晚间返厂记录覆盖
+      if (m >= 11 * 60 + 20 && m <= 11 * 60 + 40) {
+        if (!amOutWin || m > amOutWin.mins) amOutWin = { hhmm: info.hhmm, mins: m };
+      } else if (m > 11 * 60 + 40 && m <= 13 * 60) {
+        if (!amOutAfter || m < amOutAfter.mins) amOutAfter = { hhmm: info.hhmm, mins: m };
+      } else if (m >= 11 * 60 && m < 11 * 60 + 20) {
+        if (!amOutEarlyCand || m > amOutEarlyCand.mins) amOutEarlyCand = { hhmm: info.hhmm, mins: m };
       }
-      if (m >= 13 * 60 && m <= 17 * 60 + 30) {
+      if (m >= 13 * 60 && m <= 17 * 60 + 20) {
         if (!pmIn || m < pmIn.mins) pmIn = { hhmm: info.hhmm, mins: m };
       }
-      if (m >= 17 * 60 && m <= 19 * 60) {
-        if (!pmOut || m > pmOut.mins) pmOut = { hhmm: info.hhmm, mins: m };
+      if (m >= 17 * 60 + 20 && m <= 17 * 60 + 40) {
+        if (!pmOutWin || m > pmOutWin.mins) pmOutWin = { hhmm: info.hhmm, mins: m };
+      } else if (m > 17 * 60 + 40 && m <= 19 * 60) {
+        if (!pmOutAfter || m < pmOutAfter.mins) pmOutAfter = { hhmm: info.hhmm, mins: m };
+      } else if (m >= 17 * 60 && m < 17 * 60 + 20) {
+        if (!pmOutEarlyCand || m > pmOutEarlyCand.mins) pmOutEarlyCand = { hhmm: info.hhmm, mins: m };
       }
       if (!latest || m >= latest.mins) {
         latest = { hhmm: info.hhmm, mins: m };
@@ -239,6 +252,9 @@ export async function queryDailyFootprints(
         });
       }
     }
+
+    const amOut = amOutWin ?? amOutAfter ?? amOutEarlyCand;
+    let pmOut = pmOutWin ?? pmOutAfter ?? pmOutEarlyCand;
 
     // 3) 计算当日加班切片
     let overtimeMs = 0;
