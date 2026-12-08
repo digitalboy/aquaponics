@@ -203,10 +203,363 @@ export async function syncSightingsToFeishuAttendance(
   }
 }
 
+/** 通过群机器人 Webhook 发送 JSON 2.0 交互式卡片（支持原生 table 表格组件） */
+async function sendAttendanceV2Card(
+  env: Env,
+  card: Record<string, unknown>,
+): Promise<boolean> {
+  const webhookUrl = (env.ATTENDANCE_ALERT_WEBHOOK_URL || env.FEISHU_WEBHOOK_URL || "").trim();
+  if (!webhookUrl) return false;
+  try {
+    const res = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ msg_type: "interactive", card }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("sendAttendanceV2Card failed:", err);
+    return false;
+  }
+}
+
+interface SightingRow {
+  person_id: string;
+  person_name: string;
+  cam_id: string;
+  detected_at: string;
+}
+
+interface DaySummary {
+  dateStr: string;
+  weekdayLabel: string;
+  amIn: string | null;
+  amInLate: boolean;
+  amOut: string | null;
+  amOutEarly: boolean;
+  pmIn: string | null;
+  pmInLate: boolean;
+  pmOut: string | null;
+  pmOutEarly: boolean;
+  latestTime: string | null;
+  latestCam: string | null;
+  estimatedOvertimeHours: number;
+  hasRecords: boolean;
+}
+
+const WEEKDAY_CN = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+function toCstInfo(isoUtc: string): { dateStr: string; hhmm: string; minsOfDay: number; businessDateStr: string } {
+  const ms = Date.parse(isoUtc);
+  const cst = new Date(ms + 8 * 3600 * 1000);
+  const h = cst.getUTCHours();
+  const m = cst.getUTCMinutes();
+  const hhmm = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  const dateStr = cst.toISOString().slice(0, 10);
+  // 营业日按北京时间 04:00 切分：00:00~03:59 归属前一天
+  const bizCst = new Date(ms + 8 * 3600 * 1000 - 4 * 3600 * 1000);
+  const businessDateStr = bizCst.toISOString().slice(0, 10);
+  return { dateStr, hhmm, minsOfDay: h * 60 + m, businessDateStr };
+}
+
+function summarizeEmployeeDay(
+  records: SightingRow[],
+  dateStr: string,
+  camNameMap: Map<string, string>,
+): DaySummary {
+  const dMs = Date.parse(`${dateStr}T00:00:00.000Z`);
+  const weekdayLabel = WEEKDAY_CN[new Date(dMs).getUTCDay()] ?? "";
+
+  if (records.length === 0) {
+    return {
+      dateStr,
+      weekdayLabel,
+      amIn: null,
+      amInLate: false,
+      amOut: null,
+      amOutEarly: false,
+      pmIn: null,
+      pmInLate: false,
+      pmOut: null,
+      pmOutEarly: false,
+      latestTime: null,
+      latestCam: null,
+      estimatedOvertimeHours: 0,
+      hasRecords: false,
+    };
+  }
+
+  let amIn: { hhmm: string; mins: number } | null = null;
+  let amOut: { hhmm: string; mins: number } | null = null;
+  let pmIn: { hhmm: string; mins: number } | null = null;
+  let pmOut: { hhmm: string; mins: number } | null = null;
+  let latest: { hhmm: string; minsAfter4am: number; camId: string } | null = null;
+
+  for (const r of records) {
+    const info = toCstInfo(r.detected_at);
+    const m = info.minsOfDay;
+    const isNextDayEarly = info.dateStr !== dateStr;
+    const minsAfterMidnight = isNextDayEarly ? m + 24 * 60 : m;
+
+    if (!isNextDayEarly && m >= 4 * 60 && m <= 11 * 60 + 30) {
+      if (!amIn || m < amIn.mins) amIn = { hhmm: info.hhmm, mins: m };
+    }
+    if (!isNextDayEarly && m >= 11 * 60 && m <= 13 * 60) {
+      if (!amOut || m > amOut.mins) amOut = { hhmm: info.hhmm, mins: m };
+    }
+    if (!isNextDayEarly && m >= 13 * 60 && m <= 17 * 60 + 30) {
+      if (!pmIn || m < pmIn.mins) pmIn = { hhmm: info.hhmm, mins: m };
+    }
+    if (minsAfterMidnight >= 17 * 60) {
+      if (!pmOut || minsAfterMidnight > pmOut.mins) pmOut = { hhmm: info.hhmm, mins: minsAfterMidnight };
+    }
+    if (!latest || minsAfterMidnight >= latest.minsAfter4am) {
+      latest = { hhmm: info.hhmm, minsAfter4am: minsAfterMidnight, camId: r.cam_id };
+    }
+  }
+
+  // 预估晚间加班：17:45 后仍出现在工作区则按 (最晚时间 - 17:30) 计算（保留 1 位小数）
+  let estimatedOvertimeHours = 0;
+  if (latest && latest.minsAfter4am > 17 * 60 + 45) {
+    estimatedOvertimeHours = Math.round(((latest.minsAfter4am - (17 * 60 + 30)) / 60) * 10) / 10;
+  }
+
+  return {
+    dateStr,
+    weekdayLabel,
+    amIn: amIn?.hhmm ?? null,
+    amInLate: Boolean(amIn && amIn.mins > 7 * 60 + 10),
+    amOut: amOut?.hhmm ?? null,
+    amOutEarly: Boolean(amOut && amOut.mins < 11 * 60 + 30),
+    pmIn: pmIn?.hhmm ?? null,
+    pmInLate: Boolean(pmIn && pmIn.mins > 14 * 60 + 10),
+    pmOut: pmOut?.hhmm ?? null,
+    pmOutEarly: Boolean(pmOut && pmOut.mins < 17 * 60 + 30),
+    latestTime: latest?.hhmm ?? null,
+    latestCam: latest ? (camNameMap.get(latest.camId) ?? latest.camId) : null,
+    estimatedOvertimeHours,
+    hasRecords: true,
+  };
+}
+
+/** 每天 21:00 推送两位员工当日上下班时间与最晚轨迹日报 */
+async function maybeSendDailyAttendanceReport(
+  env: Env,
+  siteId: string,
+  staffRows: Array<{ open_id: string; name: string }>,
+  dateStr: string,
+  minsOfDay: number,
+  nowIso: string,
+): Promise<void> {
+  if (minsOfDay < 21 * 60 || minsOfDay > 21 * 60 + 10) return;
+
+  const reportKey = `attendance_daily_report:${siteId}:${dateStr}`;
+  const prev = await getAlertState(env.VIDEO_DB, reportKey);
+  if (prev?.status === "firing") return;
+
+  const startIso = new Date(Date.parse(`${dateStr}T04:00:00.000+08:00`)).toISOString();
+  const [{ results: sightingRows }, { results: camRows }] = await Promise.all([
+    env.VIDEO_DB.prepare(
+      `SELECT person_id, person_name, cam_id, detected_at
+       FROM face_sightings
+       WHERE site_id = ?1 AND is_known = 1 AND person_id IS NOT NULL AND detected_at >= ?2
+       ORDER BY detected_at ASC`,
+    )
+      .bind(siteId, startIso)
+      .all<SightingRow>(),
+    env.VIDEO_DB.prepare(`SELECT cam_id, name FROM cameras WHERE site_id = ?1`)
+      .bind(siteId)
+      .all<{ cam_id: string; name: string }>(),
+  ]);
+
+  const camMap = new Map((camRows ?? []).map((c) => [c.cam_id, c.name]));
+  const byPerson = new Map<string, SightingRow[]>();
+  for (const r of sightingRows ?? []) {
+    const list = byPerson.get(r.person_id) ?? [];
+    list.push(r);
+    byPerson.set(r.person_id, list);
+  }
+
+  const lines: string[] = [
+    `以下为 **${dateStr}** 截至 **21:00** 全摄像头人脸识别考勤汇总（上下班基准：` +
+      `上午 \`07:00±10m / 11:30+10m\`，下午 \`14:00±10m / 17:30+10m\`）：\n`,
+  ];
+
+  for (const s of staffRows) {
+    const summary = summarizeEmployeeDay(byPerson.get(s.open_id) ?? [], dateStr, camMap);
+    if (!summary.hasRecords) {
+      lines.push(`**👤 ${s.name}**：今日全天未捕捉到识别记录（可能休息或请假）\n`);
+      continue;
+    }
+    const amInTxt = summary.amIn ? `${summary.amIn}${summary.amInLate ? " (迟到)" : ""}` : "未记录";
+    const amOutTxt = summary.amOut ? `${summary.amOut}${summary.amOutEarly ? " (早退)" : ""}` : "未记录";
+    const pmInTxt = summary.pmIn ? `${summary.pmIn}${summary.pmInLate ? " (迟到)" : ""}` : "未记录";
+    const pmOutTxt = summary.pmOut ? `${summary.pmOut}${summary.pmOutEarly ? " (早退)" : ""}` : "未记录";
+    const otTxt = summary.estimatedOvertimeHours > 0 ? ` · 预估加班 **${summary.estimatedOvertimeHours}h**` : "";
+
+    lines.push(
+      `**👤 ${s.name}**\n` +
+        `- 上午：到 \`${amInTxt}\` ｜ 离 \`${amOutTxt}\`\n` +
+        `- 下午：到 \`${pmInTxt}\` ｜ 离 \`${pmOutTxt}\`\n` +
+        `- 最晚轨迹：\`${summary.latestTime ?? "-"}\`（${summary.latestCam ?? "-"}）${otTxt}\n`,
+    );
+  }
+
+  const sent = await sendAttendanceAlertBot(env, `📋 今日考勤日报 (${dateStr} 21:00)`, lines, "blue");
+  if (sent) {
+    await upsertAlertState(env.VIDEO_DB, {
+      alertKey: reportKey,
+      siteId,
+      alertType: "attendance_daily_report",
+      status: "firing",
+      lastTriggeredAt: nowIso,
+      lastNotifiedAt: nowIso,
+      lastResolvedAt: null,
+      lastMessage: `daily report sent for ${dateStr}`,
+      updatedAt: nowIso,
+    });
+  }
+}
+
+/** 每周日 22:00 推送本周（周一至周日）考勤与预估加班统计表格 */
+async function maybeSendWeeklyAttendanceReport(
+  env: Env,
+  siteId: string,
+  staffRows: Array<{ open_id: string; name: string }>,
+  sundayDateStr: string,
+  cstWeekday: number,
+  minsOfDay: number,
+  nowIso: string,
+): Promise<void> {
+  if (cstWeekday !== 0 || minsOfDay < 22 * 60 || minsOfDay > 22 * 60 + 10) return;
+
+  const reportKey = `attendance_weekly_report:${siteId}:${sundayDateStr}`;
+  const prev = await getAlertState(env.VIDEO_DB, reportKey);
+  if (prev?.status === "firing") return;
+
+  const sundayMs = Date.parse(`${sundayDateStr}T00:00:00.000Z`);
+  const weekDates: string[] = [];
+  for (let offset = -6; offset <= 0; offset += 1) {
+    weekDates.push(new Date(sundayMs + offset * 86_400_000).toISOString().slice(0, 10));
+  }
+  const mondayDateStr = weekDates[0]!;
+  const startIso = new Date(Date.parse(`${mondayDateStr}T04:00:00.000+08:00`)).toISOString();
+
+  const [{ results: sightingRows }, { results: camRows }] = await Promise.all([
+    env.VIDEO_DB.prepare(
+      `SELECT person_id, person_name, cam_id, detected_at
+       FROM face_sightings
+       WHERE site_id = ?1 AND is_known = 1 AND person_id IS NOT NULL AND detected_at >= ?2
+       ORDER BY detected_at ASC`,
+    )
+      .bind(siteId, startIso)
+      .all<SightingRow>(),
+    env.VIDEO_DB.prepare(`SELECT cam_id, name FROM cameras WHERE site_id = ?1`)
+      .bind(siteId)
+      .all<{ cam_id: string; name: string }>(),
+  ]);
+
+  const camMap = new Map((camRows ?? []).map((c) => [c.cam_id, c.name]));
+  const byPersonDay = new Map<string, SightingRow[]>();
+  for (const r of sightingRows ?? []) {
+    const info = toCstInfo(r.detected_at);
+    const key = `${r.person_id}:${info.businessDateStr}`;
+    const list = byPersonDay.get(key) ?? [];
+    list.push(r);
+    byPersonDay.set(key, list);
+  }
+
+  const elements: Array<Record<string, unknown>> = [
+    {
+      tag: "markdown",
+      content:
+        `统计周期：**${mondayDateStr}（周一）至 ${sundayDateStr}（周日）**\n` +
+        `> 注：预估加班按「17:45 后最晚工作区轨迹超出 17:30 的时长」估算，供主管与晚间加班核对参考，最终以飞书考勤审批为准。`,
+    },
+  ];
+
+  for (const s of staffRows) {
+    let workDays = 0;
+    let totalOvertime = 0;
+    const rows: Array<Record<string, string>> = [];
+
+    for (const dStr of weekDates) {
+      const sum = summarizeEmployeeDay(byPersonDay.get(`${s.open_id}:${dStr}`) ?? [], dStr, camMap);
+      if (sum.hasRecords) workDays += 1;
+      totalOvertime += sum.estimatedOvertimeHours;
+
+      const amTxt = sum.amIn || sum.amOut
+        ? `${sum.amIn ?? "-"}${sum.amInLate ? "(迟)" : ""} / ${sum.amOut ?? "-"}${sum.amOutEarly ? "(早)" : ""}`
+        : "无记录";
+      const pmTxt = sum.pmIn || sum.pmOut
+        ? `${sum.pmIn ?? "-"}${sum.pmInLate ? "(迟)" : ""} / ${sum.pmOut ?? "-"}${sum.pmOutEarly ? "(早)" : ""}`
+        : "无记录";
+      rows.push({
+        day: `${dStr.slice(5)} ${sum.weekdayLabel}`,
+        am: amTxt,
+        pm: pmTxt,
+        latest: sum.latestTime ? `${sum.latestTime} (${sum.latestCam ?? ""})` : "-",
+        overtime: sum.estimatedOvertimeHours > 0 ? `${sum.estimatedOvertimeHours}h` : "-",
+      });
+    }
+
+    totalOvertime = Math.round(totalOvertime * 10) / 10;
+    elements.push({
+      tag: "markdown",
+      content: `**👤 ${s.name}**（本周出勤 **${workDays}** 天 ｜ 累计预估加班 **${totalOvertime} 小时**）`,
+    });
+    elements.push({
+      tag: "table",
+      page_size: 7,
+      row_height: "low",
+      freeze_first_column: true,
+      header_style: {
+        text_align: "left",
+        text_size: "normal",
+        background_style: "grey",
+      },
+      columns: [
+        { name: "day", display_name: "日期", width: "95px" },
+        { name: "am", display_name: "上午 (到/离)", width: "130px" },
+        { name: "pm", display_name: "下午 (到/离)", width: "130px" },
+        { name: "latest", display_name: "最晚轨迹", width: "130px" },
+        { name: "overtime", display_name: "预估加班", width: "85px" },
+      ],
+      rows,
+    });
+  }
+
+  const card = {
+    schema: "2.0",
+    header: {
+      template: "indigo",
+      title: { tag: "plain_text", content: `📊 本周员工考勤与预估加班周报 (${mondayDateStr} ~ ${sundayDateStr})` },
+    },
+    body: { elements },
+  };
+
+  const sent = await sendAttendanceV2Card(env, card);
+  if (sent) {
+    await upsertAlertState(env.VIDEO_DB, {
+      alertKey: reportKey,
+      siteId,
+      alertType: "attendance_weekly_report",
+      status: "firing",
+      lastTriggeredAt: nowIso,
+      lastNotifiedAt: nowIso,
+      lastResolvedAt: null,
+      lastMessage: `weekly report sent for ${mondayDateStr}..${sundayDateStr}`,
+      updatedAt: nowIso,
+    });
+  }
+}
+
 /**
  * 定时考勤兜底巡检（每 2 分钟随 Cron 触发）：
  * 1. 上下班关键窗口若工控机离线或正门摄像头停滞，立即群提醒改用飞书手动打卡。
  * 2. 上午 07:15 / 下午 14:15 后若仍未捕获考勤员工人脸，发一次温和补卡提醒。
+ * 3. 每天 21:00 推送当日上下班时间日报；每周日 22:00 推送本周统计表格。
  */
 export async function runAttendanceGuardCheck(env: Env): Promise<void> {
   const siteId = env.DEFAULT_SITE_ID || "guangming-01";
@@ -229,6 +582,7 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
   const nowIso = new Date(nowMs).toISOString();
   const cst = new Date(nowMs + 8 * 3600 * 1000);
   const dateStr = cst.toISOString().slice(0, 10);
+  const cstWeekday = cst.getUTCDay();
   const minsOfDay = cst.getUTCHours() * 60 + cst.getUTCMinutes();
 
   // 关键上下班窗口（06:50~07:20, 11:25~11:45, 13:50~14:20, 17:25~17:45）检查设备健康
@@ -344,4 +698,7 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
       );
     }
   }
+
+  await maybeSendDailyAttendanceReport(env, siteId, staffRows, dateStr, minsOfDay, nowIso);
+  await maybeSendWeeklyAttendanceReport(env, siteId, staffRows, dateStr, cstWeekday, minsOfDay, nowIso);
 }
