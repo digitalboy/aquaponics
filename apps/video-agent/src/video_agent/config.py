@@ -66,6 +66,10 @@ class AgentConfig:
     staff_flash_enabled: bool
     gate_staff_flash_cooldown_sec: float
     indoor_staff_flash_cooldown_sec: float
+    stranger_light_hold_sec: float
+    stranger_light_max_sec: float
+    stranger_light_rest_sec: float
+    stranger_loiter_alert_sec: float
 
     @classmethod
     def from_env(cls) -> "AgentConfig":
@@ -138,4 +142,8 @@ class AgentConfig:
             staff_flash_enabled=os.getenv("STAFF_FLASH_ENABLED", "true").lower() in ("1", "true", "yes"),
             gate_staff_flash_cooldown_sec=float(os.getenv("GATE_STAFF_FLASH_COOLDOWN_SEC", "15.0")),
             indoor_staff_flash_cooldown_sec=float(os.getenv("INDOOR_STAFF_FLASH_COOLDOWN_SEC", "120.0")),
+            stranger_light_hold_sec=float(os.getenv("STRANGER_LIGHT_HOLD_SEC", "30.0")),
+            stranger_light_max_sec=float(os.getenv("STRANGER_LIGHT_MAX_SEC", "600.0")),
+            stranger_light_rest_sec=float(os.getenv("STRANGER_LIGHT_REST_SEC", "120.0")),
+            stranger_loiter_alert_sec=float(os.getenv("STRANGER_LOITER_ALERT_SEC", "180.0")),
         )

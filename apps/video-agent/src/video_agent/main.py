@@ -11,7 +11,11 @@ import httpx
 from .config import AgentConfig
 from .face_recognizer import FaceRecognizer, draw_face_boxes
 from .ffmpeg_runner import FFmpegRunner, RtspFrameBuffer
-from .hik_light import flash_staff_confirm_light, flash_stranger_white_light
+from .hik_light import (
+    NightStrangerLightController,
+    flash_staff_confirm_light,
+    set_stranger_floodlight,
+)
 from .person_detector import MotionGateFilter, PersonDetector, draw_person_boxes
 from .sun_schedule import is_night_guard_window
 from .utils import (
@@ -46,6 +50,12 @@ class VideoAgent:
         self._last_gate_mono: dict[tuple[str, str], float] = {}
         self._last_gate_unlock_mono: dict[tuple[str, str], float] = {}
         self._last_staff_flash_mono: dict[tuple[str, str], float] = {}
+        self.night_light_ctrl = NightStrangerLightController(
+            hold_sec=cfg.stranger_light_hold_sec,
+            max_duration_sec=cfg.stranger_light_max_sec,
+            rest_cooldown_sec=cfg.stranger_light_rest_sec,
+            loiter_alert_sec=cfg.stranger_loiter_alert_sec,
+        )
         self.face_rec: FaceRecognizer | None = self._init_face_recognizer()
         self.person_detector: PersonDetector | None = self._init_person_detector()
 
@@ -462,6 +472,62 @@ class VideoAgent:
                 )
             )
 
+    async def _handle_night_stranger_lighting(
+        self,
+        client: httpx.AsyncClient,
+        cam_id: str,
+        now_mono: float,
+        frame_bytes: bytes | None,
+        frame_ts: str,
+        has_known_staff: bool,
+    ) -> None:
+        """夜间控灯与滞留升级告警：熟人撤销陌生人照明；陌生人开灯并按 30s 续期/3 分钟滞留提醒。"""
+        if not (self.cfg.night_stranger_flash_enabled and self.cfg.hik_pass and cam_id in self.cfg.cam_ip_map):
+            return
+        cam_ip = self.cfg.cam_ip_map[cam_id]
+
+        if has_known_staff:
+            # 若原本因暗光未认出而开启陌生人照明，转彩色后认出是熟人，立即撤销照明并交由熟人双闪接管
+            self.night_light_ctrl.on_staff_seen(cam_id)
+            return
+
+        should_on, should_loiter = self.night_light_ctrl.on_stranger_seen(cam_id, now_mono)
+        if should_on:
+            asyncio.create_task(
+                set_stranger_floodlight(
+                    cam_id=cam_id,
+                    cam_ip=cam_ip,
+                    user=self.cfg.hik_user,
+                    password=self.cfg.hik_pass,
+                    enable=True,
+                    is_night=True,
+                )
+            )
+
+        if should_loiter and frame_bytes:
+            event_id = f"EVT-LOITER-{int(time.time())}-{cam_id}"
+            date_path = frame_ts[:10].replace("-", "/")
+            f_key = f"events/{self.cfg.site_id}/{cam_id}/{date_path}/{event_id}.jpg"
+            up_path = f"/api/internal/agent/upload/{quote(f_key, safe='/')}"
+            up_res = await self._signed_request(client, "PUT", up_path, frame_bytes, content_type="image/jpeg")
+            if up_res.status_code == 200:
+                alert_body = json.dumps(
+                    {
+                        "event_id": event_id,
+                        "cam_id": cam_id,
+                        "r2_key": f_key,
+                        "detected_at": frame_ts,
+                        "person_count": 1,
+                        "max_confidence": 0.9,
+                        "schedule_note": "陌生人持续滞留超过 3 分钟（升级提醒）",
+                        "frames": [{"label": "持续滞留现场", "r2_key": f_key, "captured_at": frame_ts}],
+                        "recognized_names": [],
+                        "face_similarity": None,
+                    }
+                ).encode("utf-8")
+                await self._signed_request(client, "POST", "/api/internal/agent/person-alert", alert_body)
+                logger.warning("Night stranger loitering alert sent: cam=%s", cam_id)
+
     async def heartbeat_loop(self, client: httpx.AsyncClient) -> None:
         while True:
             any_live = any(self.runner.is_live_active(c) for c in self.cfg.active_cameras)
@@ -627,6 +693,33 @@ class VideoAgent:
                 if not is_night:
                     hit_streaks.clear()
                     motion_gate.reset()
+                    for lit_cam in self.night_light_ctrl.reset_all():
+                        if self.cfg.hik_pass and lit_cam in self.cfg.cam_ip_map:
+                            asyncio.create_task(
+                                set_stranger_floodlight(
+                                    cam_id=lit_cam,
+                                    cam_ip=self.cfg.cam_ip_map[lit_cam],
+                                    user=self.cfg.hik_user,
+                                    password=self.cfg.hik_pass,
+                                    enable=False,
+                                    is_night=False,
+                                )
+                            )
+                else:
+                    # 刚入夜时统一切为纯红外待机，杜绝长明灯
+                    if self.cfg.hik_pass:
+                        for c_id in self.cfg.active_cameras:
+                            if c_id in self.cfg.cam_ip_map:
+                                asyncio.create_task(
+                                    set_stranger_floodlight(
+                                        cam_id=c_id,
+                                        cam_ip=self.cfg.cam_ip_map[c_id],
+                                        user=self.cfg.hik_user,
+                                        password=self.cfg.hik_pass,
+                                        enable=False,
+                                        is_night=True,
+                                    )
+                                )
 
             if not is_night:
                 # 白天作业打标模式：门禁机位由 gate_guard_loop 高频接管，其余机位按 day_ai_interval_sec 轮询
@@ -836,22 +929,14 @@ class VideoAgent:
                             len(best_boxes),
                             best_max_conf,
                         )
-                        if (
-                            self.cfg.night_stranger_flash_enabled
-                            and not recognized_names
-                            and self.cfg.hik_pass
-                            and cam_id in self.cfg.cam_ip_map
-                        ):
-                            asyncio.create_task(
-                                flash_stranger_white_light(
-                                    cam_id=cam_id,
-                                    cam_ip=self.cfg.cam_ip_map[cam_id],
-                                    user=self.cfg.hik_user,
-                                    password=self.cfg.hik_pass,
-                                    cycles=3,
-                                    interval_sec=1.0,
-                                )
-                            )
+                        await self._handle_night_stranger_lighting(
+                            client,
+                            cam_id,
+                            now_mono,
+                            burst[best_idx][0],
+                            burst[best_idx][1],
+                            has_known_staff=bool(recognized_names),
+                        )
                     else:
                         logger.warning("Night AI person-alert API failed (%s): %s", alert_res.status_code, alert_res.text)
                 except Exception as exc:
@@ -877,7 +962,6 @@ class VideoAgent:
             buffers[cam_id] = buf
 
         motion_gate = MotionGateFilter()
-        last_stranger_flash_mono: dict[str, float] = {}
         last_person_seen_mono: dict[str, float] = {}
         dwelling_since_mono: dict[str, float] = {}
         absence_reset_sec = 8.0
@@ -890,6 +974,22 @@ class VideoAgent:
                 lon=self.cfg.site_lon,
                 margin_minutes=self.cfg.night_sun_margin_min,
             )
+            now_tick = time.monotonic()
+            for timeout_cam, reason in self.night_light_ctrl.tick_timeouts(now_tick):
+                if reason == "max_duration_rest":
+                    motion_gate.reset(timeout_cam)
+                if self.cfg.hik_pass and timeout_cam in self.cfg.cam_ip_map:
+                    asyncio.create_task(
+                        set_stranger_floodlight(
+                            cam_id=timeout_cam,
+                            cam_ip=self.cfg.cam_ip_map[timeout_cam],
+                            user=self.cfg.hik_user,
+                            password=self.cfg.hik_pass,
+                            enable=False,
+                            is_night=is_night,
+                        )
+                    )
+
             for cam_id, buf in buffers.items():
                 if self.desired_modes.get(cam_id, "snapshot") == "disabled":
                     continue
@@ -902,22 +1002,28 @@ class VideoAgent:
                     raw_boxes = await asyncio.to_thread(detector.detect_bytes, frame_bytes)
                     conf_thres = self.cfg.night_ai_conf_threshold if is_night else self.cfg.day_ai_conf_threshold
                     boxes = [b for b in raw_boxes if b.confidence >= conf_thres]
+                    is_stranger_lit = is_night and self.night_light_ctrl.is_lit(cam_id)
                     if is_night:
-                        boxes = motion_gate.filter_moving_boxes(cam_id, frame_bytes, boxes)
+                        moving_boxes = motion_gate.filter_moving_boxes(cam_id, frame_bytes, boxes)
+                        # 陌生人照明期间，若人员坐在门口一动不动，只要高置信度 (>=0.65) 确认人在即保留，避免运动过滤误关灯
+                        if not moving_boxes and is_stranger_lit:
+                            boxes = [b for b in boxes if b.confidence >= 0.65]
+                        else:
+                            boxes = moving_boxes
                     if not boxes:
                         prev_seen = last_person_seen_mono.get(cam_id, 0.0)
                         if prev_seen > 0 and (now_mono - prev_seen) >= absence_reset_sec:
                             dwelling_since_mono.pop(cam_id, None)
                         continue
 
-                    # 连续驻留抑噪（如搬货时门长时间敞开 5~6 分钟，避免连续刷屏或反复打锁）
+                    # 连续驻留抑噪（如白天搬货时门长时间敞开）；夜间若陌生人照明中仍需持续续期并在转彩色后复检熟人
                     prev_seen = last_person_seen_mono.get(cam_id, 0.0)
                     last_person_seen_mono[cam_id] = now_mono
                     is_re_entry = prev_seen > 0 and (now_mono - prev_seen) >= 2.0 and (now_mono - prev_seen) < absence_reset_sec
                     if cam_id not in dwelling_since_mono or (prev_seen > 0 and (now_mono - prev_seen) >= absence_reset_sec):
                         dwelling_since_mono[cam_id] = now_mono
                     dwelling_sec = now_mono - dwelling_since_mono[cam_id]
-                    if dwelling_sec >= self.cfg.gate_dwelling_suppress_sec:
+                    if dwelling_sec >= self.cfg.gate_dwelling_suppress_sec and not is_stranger_lit:
                         continue
 
                     # 检测到人后，连续取最多 3 帧（间隔 0.2s），择优挑选正脸清晰帧
@@ -955,8 +1061,20 @@ class VideoAgent:
 
                     best_bytes, best_ts, _best_boxes, best_matches = max(with_faces, key=_score_candidate)
 
-                    # 提前判断：是否需要发开锁脉冲（2.5s 冷却，支持 3~4 秒往返），或是否需要发飞书通知（30s 冷却）
+                    # 夜间陌生人照明续期/滞留告警；若熟人出现则撤销陌生人照明并双闪
+                    has_known = any(m.name for m in best_matches)
+                    if is_night:
+                        await self._handle_night_stranger_lighting(
+                            client,
+                            cam_id,
+                            now_mono,
+                            best_bytes,
+                            best_ts,
+                            has_known_staff=has_known,
+                        )
                     self._maybe_flash_staff_confirm(cam_id, best_matches, is_night=is_night)
+
+                    # 提前判断：是否需要发开锁脉冲（2.5s 冷却，支持 3~4 秒往返），或是否需要发飞书通知（30s 冷却）
                     now_mono = time.monotonic()
                     need_unlock = any(
                         m.name
@@ -990,26 +1108,6 @@ class VideoAgent:
                         event_kind="gate_access",
                         reason="re_entry" if is_re_entry else "arrival",
                     )
-
-                    if (
-                        is_night
-                        and self.cfg.night_stranger_flash_enabled
-                        and not any(m.name for m in best_matches)
-                        and self.cfg.hik_pass
-                        and cam_id in self.cfg.cam_ip_map
-                        and (now_mono - last_stranger_flash_mono.get(cam_id, 0.0)) >= 30.0
-                    ):
-                        last_stranger_flash_mono[cam_id] = now_mono
-                        asyncio.create_task(
-                            flash_stranger_white_light(
-                                cam_id=cam_id,
-                                cam_ip=self.cfg.cam_ip_map[cam_id],
-                                user=self.cfg.hik_user,
-                                password=self.cfg.hik_pass,
-                                cycles=3,
-                                interval_sec=1.0,
-                            )
-                        )
                 except Exception as exc:
                     logger.warning("Gate guard error (%s): %s", cam_id, exc)
 
