@@ -408,6 +408,10 @@ async function maybeSendDailyAttendanceReport(
       `SELECT person_id, person_name, cam_id, detected_at
        FROM face_sightings
        WHERE site_id = ?1 AND is_known = 1 AND person_id IS NOT NULL AND detected_at >= ?2
+       UNION ALL
+       SELECT person_id, person_name, COALESCE(cam_id, '人工补卡') AS cam_id, punch_at AS detected_at
+       FROM attendance_records
+       WHERE site_id = ?1 AND is_makeup = 1 AND punch_at >= ?2
        ORDER BY detected_at ASC`,
     )
       .bind(siteId, queryStartIso)
@@ -499,6 +503,10 @@ async function maybeSendWeeklyAttendanceReport(
       `SELECT person_id, person_name, cam_id, detected_at
        FROM face_sightings
        WHERE site_id = ?1 AND is_known = 1 AND person_id IS NOT NULL AND detected_at >= ?2
+       UNION ALL
+       SELECT person_id, person_name, COALESCE(cam_id, '人工补卡') AS cam_id, punch_at AS detected_at
+       FROM attendance_records
+       WHERE site_id = ?1 AND is_makeup = 1 AND punch_at >= ?2
        ORDER BY detected_at ASC`,
     )
       .bind(siteId, queryStartIso)
