@@ -71,30 +71,17 @@ interface CameraCoord {
 
 const ROUTE_COLORS = ["#f97316", "#0ea5e9", "#10b981", "#ec4899", "#8b5cf6", "#eab308"];
 
-function formatBeijingTime(isoUtc: string | null): string {
-  if (!isoUtc) return "--:--";
+function formatBeijingTime(isoUtc: string | null, withSeconds = false): string {
+  if (!isoUtc) return withSeconds ? "--:--:--" : "--:--";
   const d = new Date(isoUtc);
-  if (Number.isNaN(d.getTime())) return "--:--";
+  if (Number.isNaN(d.getTime())) return withSeconds ? "--:--:--" : "--:--";
   return d.toLocaleTimeString("zh-CN", {
     timeZone: "Asia/Shanghai",
     hour: "2-digit",
     minute: "2-digit",
+    second: withSeconds ? "2-digit" : undefined,
     hour12: false,
   });
-}
-
-function beijingMinutesOfDay(isoUtc: string): number {
-  const ms = Date.parse(isoUtc);
-  if (Number.isNaN(ms)) return 0;
-  const cst = new Date(ms + 8 * 3600_000);
-  return cst.getUTCHours() * 60 + cst.getUTCMinutes();
-}
-
-function formatMinutesAsHhmm(mins: number): string {
-  const clamped = Math.max(0, Math.min(1439, Math.round(mins)));
-  const h = Math.floor(clamped / 60);
-  const m = clamped % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 function formatDuration(minutes: number): string {
@@ -110,6 +97,12 @@ function segmentStayMinutes(seg: FootprintSegment): number {
   const diff = Date.parse(seg.endUtc) - Date.parse(seg.startUtc);
   if (Number.isNaN(diff) || diff <= 0) return 0;
   return Math.round(diff / 60000);
+}
+
+function isOlderThan14Days(dateStr: string): boolean {
+  const targetMs = Date.parse(`${dateStr}T00:00:00.000+08:00`);
+  if (Number.isNaN(targetMs)) return false;
+  return Date.now() - targetMs > 14 * 86_400_000;
 }
 
 export function StaffFootprintPage({
@@ -131,11 +124,10 @@ export function StaffFootprintPage({
   const [employees, setEmployees] = useState<EmployeeDailyFootprint[]>([]);
   const [selectedPersonName, setSelectedPersonName] = useState<string | null>(null);
 
-  // 时间轴滑块（北京时间分钟数 0..1439）与自动回放状态
-  const [cursorMins, setCursorMins] = useState<number>(12 * 60);
+  // 精确到单次识别事件索引的游标（彻底避免同一分钟内跨摄像头碰撞导致时间/地点/图片不一致）
+  const [activeEventIdx, setActiveEventIdx] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState(false);
 
-  // 抓拍图片预览弹窗
   const [previewPhoto, setPreviewPhoto] = useState<{
     url: string;
     title: string;
@@ -202,57 +194,57 @@ export function StaffFootprintPage({
     [employeeStats, selectedPersonName],
   );
 
-  // 选中员工变更时，将时间滑块默认停在最后一次出现的时间点
+  // 切换员工或日期时，游标默认定位到当天的最后一次识别记录
   useEffect(() => {
     setIsPlaying(false);
-    if (selectedEmployee?.lastSeenUtc) {
-      setCursorMins(beijingMinutesOfDay(selectedEmployee.lastSeenUtc));
-    } else {
-      setCursorMins(12 * 60);
-    }
-  }, [selectedEmployee?.personName, selectedEmployee?.lastSeenUtc]);
+    const total = selectedEmployee?.events.length ?? 0;
+    setActiveEventIdx(total > 0 ? total - 1 : 0);
+  }, [selectedEmployee?.personName, selectedEmployee?.events.length]);
 
-  // 自动回放定时器
-  const sliderRange = useMemo(() => {
-    if (!selectedEmployee || selectedEmployee.events.length === 0) {
-      return { min: 6 * 60, max: 22 * 60 };
-    }
-    const firstM = beijingMinutesOfDay(selectedEmployee.events[0].detectedAtUtc);
-    const lastM = beijingMinutesOfDay(selectedEmployee.events[selectedEmployee.events.length - 1].detectedAtUtc);
-    return {
-      min: Math.max(0, firstM),
-      max: Math.max(firstM + 5, lastM),
-    };
-  }, [selectedEmployee]);
-
+  // 自动回放定时器（按精确抓拍节点逐条推进）
   useEffect(() => {
-    if (!isPlaying) return;
-    const timer = window.setInterval(() => {
-      setCursorMins((prev) => {
-        if (prev >= sliderRange.max) {
-          setIsPlaying(false);
-          return sliderRange.max;
-        }
-        return Math.min(sliderRange.max, prev + 5);
-      });
-    }, 350);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, sliderRange.max]);
-
-  // 根据当前时间滑块 cursorMins，找到该员工在该时间点（或之前最近一次）出现的事件
-  const activeEventAtCursor = useMemo<FootprintEvent | null>(() => {
-    if (!selectedEmployee || selectedEmployee.events.length === 0) return null;
-    let best: FootprintEvent | null = null;
-    for (const ev of selectedEmployee.events) {
-      const m = beijingMinutesOfDay(ev.detectedAtUtc);
-      if (m <= cursorMins) {
-        best = ev;
-      } else {
-        break;
-      }
+    if (!isPlaying || !selectedEmployee) return;
+    const maxIdx = selectedEmployee.events.length - 1;
+    if (maxIdx <= 0) {
+      setIsPlaying(false);
+      return;
     }
-    return best ?? selectedEmployee.events[0];
-  }, [selectedEmployee, cursorMins]);
+    const timer = window.setInterval(() => {
+      setActiveEventIdx((prev) => {
+        if (prev >= maxIdx) {
+          setIsPlaying(false);
+          return maxIdx;
+        }
+        return prev + 1;
+      });
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, selectedEmployee]);
+
+  // 当前唯一锁定的事件对象
+  const activeEvent = useMemo<FootprintEvent | null>(() => {
+    if (!selectedEmployee || selectedEmployee.events.length === 0) return null;
+    const clamped = Math.max(0, Math.min(selectedEmployee.events.length - 1, activeEventIdx));
+    return selectedEmployee.events[clamped] ?? null;
+  }, [selectedEmployee, activeEventIdx]);
+
+  // 与 activeEvent 唯一匹配的停留片段（精确到毫秒 + 同一摄像头）
+  const activeSegment = useMemo<FootprintSegment | null>(() => {
+    if (!selectedEmployee || !activeEvent) return null;
+    const activeMs = Date.parse(activeEvent.detectedAtUtc);
+    return (
+      selectedEmployee.segments.find(
+        (seg) =>
+          seg.camId === activeEvent.camId &&
+          activeMs >= Date.parse(seg.startUtc) &&
+          activeMs <= Date.parse(seg.endUtc),
+      ) ?? null
+    );
+  }, [selectedEmployee, activeEvent]);
+
+  // 当前定位应展示的图片（优先用当前事件的 r2Key；若当前帧节流未传图，则回退到同一次停留段里的抓拍图）
+  const activePhotoKey = activeEvent?.r2Key ?? activeSegment?.sampleR2Key ?? null;
+  const activeCoord = activeEvent ? cameraMap.get(activeEvent.camId) ?? null : null;
 
   // 生成平面图轨迹与地图定位点
   const { overlayPaths, overlayMarkers } = useMemo<{
@@ -271,7 +263,7 @@ export function StaffFootprintPage({
           x_m: coord.x_m,
           y_m: 1.5,
           z_m: coord.z_m,
-          label: `${emp.personName} (${formatBeijingTime(lastEv.detectedAtUtc)})`,
+          label: `${emp.personName} (${formatBeijingTime(lastEv.detectedAtUtc, true)})`,
           subLabel: coord.name.replace("B3 · ", ""),
           color: emp.color,
           active: true,
@@ -282,7 +274,7 @@ export function StaffFootprintPage({
               setPreviewPhoto({
                 url: `/api/footprints/image?key=${encodeURIComponent(lastEv.r2Key)}`,
                 title: `${emp.personName} · ${coord.name}`,
-                timeLabel: `${selectedDate} ${formatBeijingTime(lastEv.detectedAtUtc)}`,
+                timeLabel: `${selectedDate} ${formatBeijingTime(lastEv.detectedAtUtc, true)}`,
               });
             }
           },
@@ -295,7 +287,6 @@ export function StaffFootprintPage({
       return { overlayPaths: [], overlayMarkers: [] };
     }
 
-    // 1) 虚线行动路线
     const routePts = selectedEmployee.segments
       .map((seg) => {
         const coord = cameraMap.get(seg.camId);
@@ -317,8 +308,7 @@ export function StaffFootprintPage({
           ]
         : [];
 
-    // 2) 各途经点底标 + 当前时间滑块定位的脉冲光圈
-    const activeCamId = activeEventAtCursor?.camId ?? null;
+    const activeCamId = activeEvent?.camId ?? null;
     const markers: SpatialOverlayMarker[] = [];
     const seenCams = new Set<string>();
 
@@ -329,22 +319,22 @@ export function StaffFootprintPage({
       if (!coord) continue;
       const isActiveCam = seg.camId === activeCamId;
 
-      if (isActiveCam && activeEventAtCursor) {
+      if (isActiveCam && activeEvent) {
         markers.push({
           id: `active-${coord.camId}`,
           x_m: coord.x_m,
           y_m: 1.5,
           z_m: coord.z_m,
-          label: `${selectedEmployee.personName} · ${formatBeijingTime(activeEventAtCursor.detectedAtUtc)}`,
+          label: `${selectedEmployee.personName} · ${formatBeijingTime(activeEvent.detectedAtUtc, true)}`,
           subLabel: coord.name.replace("B3 · ", ""),
           color: selectedEmployee.color,
           active: true,
-          onClick: activeEventAtCursor.r2Key
+          onClick: activePhotoKey
             ? () =>
                 setPreviewPhoto({
-                  url: `/api/footprints/image?key=${encodeURIComponent(activeEventAtCursor.r2Key!)}`,
+                  url: `/api/footprints/image?key=${encodeURIComponent(activePhotoKey)}`,
                   title: `${selectedEmployee.personName} · ${coord.name}`,
-                  timeLabel: `${selectedDate} ${formatBeijingTime(activeEventAtCursor.detectedAtUtc)}`,
+                  timeLabel: `${selectedDate} ${formatBeijingTime(activeEvent.detectedAtUtc, true)}`,
                 })
             : undefined,
         });
@@ -362,7 +352,7 @@ export function StaffFootprintPage({
                 setPreviewPhoto({
                   url: `/api/footprints/image?key=${encodeURIComponent(seg.sampleR2Key!)}`,
                   title: `${selectedEmployee.personName} · ${coord.name}`,
-                  timeLabel: `${selectedDate} ${formatBeijingTime(seg.endUtc)}`,
+                  timeLabel: `${selectedDate} ${formatBeijingTime(seg.endUtc, true)}`,
                 })
             : undefined,
         });
@@ -370,9 +360,33 @@ export function StaffFootprintPage({
     }
 
     return { overlayPaths: paths, overlayMarkers: markers };
-  }, [locateMode, employeeStats, selectedEmployee, activeEventAtCursor, cameraMap, selectedDate]);
+  }, [locateMode, employeeStats, selectedEmployee, activeEvent, activePhotoKey, cameraMap, selectedDate]);
 
-  const activeCoord = activeEventAtCursor ? cameraMap.get(activeEventAtCursor.camId) ?? null : null;
+  // 点击某一段停留明细时，跳到该段内（优先有图的、否则最后一条）精确事件索引
+  const jumpToSegment = (seg: FootprintSegment) => {
+    if (!selectedEmployee) return;
+    setLocateMode("person");
+    setIsPlaying(false);
+    const startMs = Date.parse(seg.startUtc);
+    const endMs = Date.parse(seg.endUtc);
+
+    let fallbackIdx = -1;
+    let photoIdx = -1;
+    selectedEmployee.events.forEach((ev, idx) => {
+      const ms = Date.parse(ev.detectedAtUtc);
+      if (ev.camId === seg.camId && ms >= startMs && ms <= endMs) {
+        fallbackIdx = idx;
+        if (ev.r2Key) photoIdx = idx;
+      }
+    });
+    if (photoIdx >= 0) {
+      setActiveEventIdx(photoIdx);
+    } else if (fallbackIdx >= 0) {
+      setActiveEventIdx(fallbackIdx);
+    }
+  };
+
+  const expired14d = isOlderThan14Days(selectedDate);
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -426,7 +440,6 @@ export function StaffFootprintPage({
             昨天
           </Button>
 
-          {/* 定位模式切换 */}
           <div className="flex items-center rounded-lg border border-border bg-muted p-0.5">
             <button
               type="button"
@@ -450,7 +463,6 @@ export function StaffFootprintPage({
             </button>
           </div>
 
-          {/* 2D / 3D 切换 */}
           <div className="flex items-center rounded-lg border border-border bg-muted p-0.5">
             <button
               type="button"
@@ -571,7 +583,7 @@ export function StaffFootprintPage({
             )}
           </Card>
 
-          {/* 当前滑块定位时刻的抓拍预览 + 行动明细 */}
+          {/* 当前定位时刻抓拍 + 行动明细 */}
           {selectedEmployee && (
             <Card className="flex max-h-[430px] flex-1 flex-col p-3">
               <div className="mb-2 flex items-center justify-between border-b border-border pb-2">
@@ -586,30 +598,29 @@ export function StaffFootprintPage({
                 )}
               </div>
 
-              {/* 当前定位点的现场抓拍缩略图 */}
-              {activeEventAtCursor && (
+              {activeEvent && (
                 <div className="mb-2.5 rounded-lg border border-border bg-muted/40 p-2">
                   <div className="mb-1.5 flex items-center justify-between text-[11px]">
                     <span className="font-medium text-foreground">
-                      {formatBeijingTime(activeEventAtCursor.detectedAtUtc)} ·{" "}
-                      {activeCoord ? activeCoord.name : activeEventAtCursor.camId}
+                      {formatBeijingTime(activeEvent.detectedAtUtc, true)} ·{" "}
+                      {activeCoord ? activeCoord.name : activeEvent.camId}
                     </span>
                     <span className="text-muted-foreground">当前定位抓拍</span>
                   </div>
-                  {activeEventAtCursor.r2Key ? (
+                  {activePhotoKey ? (
                     <button
                       type="button"
                       onClick={() =>
                         setPreviewPhoto({
-                          url: `/api/footprints/image?key=${encodeURIComponent(activeEventAtCursor.r2Key!)}`,
-                          title: `${selectedEmployee.personName} · ${activeCoord ? activeCoord.name : activeEventAtCursor.camId}`,
-                          timeLabel: `${selectedDate} ${formatBeijingTime(activeEventAtCursor.detectedAtUtc)}`,
+                          url: `/api/footprints/image?key=${encodeURIComponent(activePhotoKey)}`,
+                          title: `${selectedEmployee.personName} · ${activeCoord ? activeCoord.name : activeEvent.camId}`,
+                          timeLabel: `${selectedDate} ${formatBeijingTime(activeEvent.detectedAtUtc, true)}`,
                         })
                       }
                       className="group relative block w-full overflow-hidden rounded-md border border-border"
                     >
                       <img
-                        src={`/api/footprints/image?key=${encodeURIComponent(activeEventAtCursor.r2Key)}`}
+                        src={`/api/footprints/image?key=${encodeURIComponent(activePhotoKey)}`}
                         alt="现场抓拍"
                         className="h-32 w-full object-cover transition group-hover:scale-[1.02]"
                       />
@@ -618,8 +629,10 @@ export function StaffFootprintPage({
                       </span>
                     </button>
                   ) : (
-                    <div className="flex h-16 items-center justify-center rounded-md border border-dashed border-border text-[11px] text-muted-foreground">
-                      该次记录暂无现场图片（可能已超过 14 天保存期）
+                    <div className="flex h-16 items-center justify-center rounded-md border border-dashed border-border px-2 text-center text-[11px] text-muted-foreground">
+                      {expired14d
+                        ? "该记录已超过 14 天图片保存期，仅保留文字轨迹"
+                        : "该时段仅记录了人脸识别，未额外留存现场图片"}
                     </div>
                   )}
                 </div>
@@ -634,18 +647,12 @@ export function StaffFootprintPage({
                   {selectedEmployee.segments.map((seg, idx) => {
                     const coord = cameraMap.get(seg.camId);
                     const stayMins = segmentStayMinutes(seg);
-                    const segStartM = beijingMinutesOfDay(seg.startUtc);
-                    const segEndM = beijingMinutesOfDay(seg.endUtc);
-                    const isCurrentSeg = cursorMins >= segStartM && cursorMins <= segEndM;
+                    const isCurrentSeg = activeSegment === seg;
 
                     return (
                       <div
                         key={`${seg.camId}-${seg.startUtc}-${idx}`}
-                        onClick={() => {
-                          setLocateMode("person");
-                          setIsPlaying(false);
-                          setCursorMins(segEndM);
-                        }}
+                        onClick={() => jumpToSegment(seg)}
                         className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs transition ${
                           isCurrentSeg
                             ? "border-sky-500 bg-sky-500/10"
@@ -668,10 +675,11 @@ export function StaffFootprintPage({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  jumpToSegment(seg);
                                   setPreviewPhoto({
                                     url: `/api/footprints/image?key=${encodeURIComponent(seg.sampleR2Key!)}`,
                                     title: `${selectedEmployee.personName} · ${coord ? coord.name : seg.camId}`,
-                                    timeLabel: `${selectedDate} ${formatBeijingTime(seg.endUtc)}`,
+                                    timeLabel: `${selectedDate} ${formatBeijingTime(seg.endUtc, true)}`,
                                   });
                                 }}
                                 className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-sky-600 hover:bg-accent"
@@ -682,8 +690,8 @@ export function StaffFootprintPage({
                             )}
                           </div>
                           <div className="mt-0.5 text-[11px] text-muted-foreground">
-                            {formatBeijingTime(seg.startUtc)}
-                            {seg.endUtc !== seg.startUtc ? ` ~ ${formatBeijingTime(seg.endUtc)}` : ""}
+                            {formatBeijingTime(seg.startUtc, true)}
+                            {seg.endUtc !== seg.startUtc ? ` ~ ${formatBeijingTime(seg.endUtc, true)}` : ""}
                             {stayMins > 0 ? `（停留约 ${stayMins} 分钟）` : ""}
                           </div>
                         </div>
@@ -696,7 +704,7 @@ export function StaffFootprintPage({
           )}
         </aside>
 
-        {/* 右侧 2D / 3D 平面图 + 底部时间进度条 */}
+        {/* 右侧 2D / 3D 平面图 + 底部精确时间进度条 */}
         <main className="flex min-w-0 flex-1 flex-col gap-2.5">
           <div className="min-h-0 flex-1">
             {viewMode === "2d" ? (
@@ -714,7 +722,6 @@ export function StaffFootprintPage({
             )}
           </div>
 
-          {/* 个人定位回放时间滑块栏 */}
           {locateMode === "person" && selectedEmployee && selectedEmployee.events.length > 0 && (
             <Card className="flex flex-wrap items-center gap-3 px-4 py-2.5">
               <Button
@@ -722,8 +729,8 @@ export function StaffFootprintPage({
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  if (!isPlaying && cursorMins >= sliderRange.max) {
-                    setCursorMins(sliderRange.min);
+                  if (!isPlaying && activeEventIdx >= selectedEmployee.events.length - 1) {
+                    setActiveEventIdx(0);
                   }
                   setIsPlaying((p) => !p);
                 }}
@@ -744,31 +751,37 @@ export function StaffFootprintPage({
 
               <div className="flex min-w-[200px] flex-1 items-center gap-2.5">
                 <span className="font-mono text-xs text-muted-foreground">
-                  {formatMinutesAsHhmm(sliderRange.min)}
+                  {formatBeijingTime(selectedEmployee.events[0].detectedAtUtc, true)}
                 </span>
                 <input
                   type="range"
-                  min={sliderRange.min}
-                  max={sliderRange.max}
-                  value={Math.max(sliderRange.min, Math.min(sliderRange.max, cursorMins))}
+                  min={0}
+                  max={Math.max(0, selectedEmployee.events.length - 1)}
+                  value={Math.max(0, Math.min(selectedEmployee.events.length - 1, activeEventIdx))}
                   onChange={(e) => {
                     setIsPlaying(false);
-                    setCursorMins(Number(e.target.value));
+                    setActiveEventIdx(Number(e.target.value));
                   }}
                   className="flex-1 accent-sky-600"
                 />
                 <span className="font-mono text-xs text-muted-foreground">
-                  {formatMinutesAsHhmm(sliderRange.max)}
+                  {formatBeijingTime(
+                    selectedEmployee.events[selectedEmployee.events.length - 1].detectedAtUtc,
+                    true,
+                  )}
                 </span>
               </div>
 
               <div className="flex items-center gap-2 text-xs">
-                <Badge variant="outline" className="font-mono text-sky-600 dark:text-sky-400">
-                  当前时间 {formatMinutesAsHhmm(cursorMins)}
-                </Badge>
+                {activeEvent && (
+                  <Badge variant="outline" className="font-mono text-sky-600 dark:text-sky-400">
+                    {formatBeijingTime(activeEvent.detectedAtUtc, true)}（第 {activeEventIdx + 1}/
+                    {selectedEmployee.events.length} 次）
+                  </Badge>
+                )}
                 {activeCoord && (
                   <span className="text-muted-foreground">
-                    最近位置：<strong className="text-foreground">{activeCoord.name}</strong>
+                    所在位置：<strong className="text-foreground">{activeCoord.name}</strong>
                   </span>
                 )}
               </div>
