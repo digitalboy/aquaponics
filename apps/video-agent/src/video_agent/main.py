@@ -9,7 +9,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import AgentConfig
-from .face_recognizer import FaceRecognizer
+from .face_recognizer import FaceRecognizer, draw_face_boxes
 from .ffmpeg_runner import FFmpegRunner
 from .hik_light import flash_stranger_white_light
 from .person_detector import MotionGateFilter, PersonDetector, draw_person_boxes
@@ -355,9 +355,6 @@ class VideoAgent:
         items: list[dict[str, object]] = []
         for key, m in best_by_key.items():
             is_known = bool(m.name)
-            if not is_known and not is_gate_cam and event_kind == "sighting":
-                continue
-
             if is_gate_cam:
                 prev_t = self._last_gate_mono.get((cam_id, key), 0.0)
                 if prev_t > 0 and (now_mono - prev_t) < self.cfg.gate_access_cooldown_sec:
@@ -607,12 +604,21 @@ class VideoAgent:
                         if day_boxes and face_rec is not None:
                             day_matches = await asyncio.to_thread(face_rec.identify_bytes, raw_bytes, day_boxes)
                             if day_matches:
+                                face_r2_key = uploaded_r2_key
+                                if not face_r2_key:
+                                    date_path = ts_iso[:10].replace("-", "/")
+                                    cand_key = f"events/{self.cfg.site_id}/{cam_id}/{date_path}/FACE-{int(time.time())}-{cam_id}.jpg"
+                                    boxed = await asyncio.to_thread(draw_face_boxes, raw_bytes, day_matches)
+                                    up_path = f"/api/internal/agent/upload/{quote(cand_key, safe='/')}"
+                                    up_res = await self._signed_request(client, "PUT", up_path, boxed, content_type="image/jpeg")
+                                    if up_res.status_code == 200:
+                                        face_r2_key = cand_key
                                 await self._record_face_sightings_and_gate(
                                     client,
                                     cam_id,
                                     ts_iso,
                                     day_matches,
-                                    r2_key=uploaded_r2_key,
+                                    r2_key=face_r2_key,
                                     event_kind="sighting",
                                 )
                     except Exception as exc:

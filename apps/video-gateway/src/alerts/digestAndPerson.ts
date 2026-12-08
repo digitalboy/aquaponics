@@ -332,3 +332,99 @@ export async function handlePersonDetectionAlert(
     sendGenericWebhook(env, basePayload),
   ]);
 }
+
+export interface FaceSightingAlertInput {
+  sightingId: string;
+  siteId: string;
+  camId: string;
+  camName: string;
+  personName: string | null;
+  similarity: number;
+  isKnown: boolean;
+  eventKind: "sighting" | "gate_access" | "night_alert";
+  gateAction: "none" | "grant" | "deny";
+  r2Key: string | null;
+  detectedAtUtc: string;
+}
+
+/**
+ * 全天候人脸识别即时飞书卡片通知：
+ * - 已知人员（如张扬）：推送蓝色熟人识别/门禁放行卡片（附现场抓拍图）
+ * - 陌生人脸：推送橙色陌生人脸提醒卡片（附现场抓拍图）
+ */
+export async function handleFaceSightingAlert(
+  env: Env,
+  input: FaceSightingAlertInput,
+): Promise<ChannelResult[]> {
+  if (!hasFeishuTarget(env)) {
+    return [];
+  }
+
+  const images: AlertImageItem[] = [];
+  const appId = env.FEISHU_APP_ID?.trim();
+  const appSecret = env.FEISHU_APP_SECRET?.trim();
+  if (input.r2Key && appId && appSecret) {
+    try {
+      const obj = await env.VIDEO_R2.get(input.r2Key);
+      if (obj) {
+        const token = await fetchFeishuTenantToken(appId, appSecret);
+        const bytes = await obj.arrayBuffer();
+        const imageKey = await uploadImageToFeishu(token, bytes, `${input.sightingId}.jpg`);
+        images.push({
+          label: `${input.camName} · 人脸抓拍`,
+          imageKey,
+          capturedAtUtc: input.detectedAtUtc,
+        });
+      }
+    } catch (err) {
+      console.warn("Face sighting image upload to Feishu failed:", err);
+    }
+  }
+
+  const simPct = `${Math.round(input.similarity * 100)}%`;
+  const isGate = input.eventKind === "gate_access";
+
+  const payload: AlertPayload = input.isKnown && input.personName
+    ? {
+        alertKey: `face_sighting:${input.sightingId}`,
+        siteId: input.siteId,
+        camId: input.camId,
+        camName: input.camName,
+        severity: "info",
+        title: isGate
+          ? `🚪 门禁识别放行：${input.personName}（${input.camName}）`
+          : `👤 识别到员工：${input.personName}（${input.camName}）`,
+        summary: isGate
+          ? `在「${input.camName}」门禁机位识别到 **${input.personName}**（相似度 ${simPct}），已触发放行记录。`
+          : `在「${input.camName}」画面中识别到 **${input.personName}**（相似度 ${simPct}），已记入行动轨迹与考勤流水。`,
+        occurredAtUtc: input.detectedAtUtc,
+        details: [
+          { label: "识别身份", value: input.personName },
+          { label: "人脸相似度", value: simPct },
+          { label: "所在位置", value: input.camName },
+          { label: "事件类型", value: isGate ? "正门门禁识别" : "轨迹 / 考勤识别" },
+        ],
+        images,
+      }
+    : {
+        alertKey: `face_sighting:${input.sightingId}`,
+        siteId: input.siteId,
+        camId: input.camId,
+        camName: input.camName,
+        severity: "warning",
+        title: isGate
+          ? `⚠️ 门禁检测到陌生人脸（${input.camName}）`
+          : `⚠️ 检测到陌生人脸（${input.camName}）`,
+        summary: `在「${input.camName}」画面中检测到未登记的陌生人脸（最高底库相似度 ${simPct}），请注意核实。`,
+        occurredAtUtc: input.detectedAtUtc,
+        details: [
+          { label: "识别结果", value: "陌生人脸（未登记）" },
+          { label: "最高匹配分", value: simPct },
+          { label: "所在位置", value: input.camName },
+          { label: "事件类型", value: isGate ? "正门门禁拦截" : "全天候人脸巡检" },
+        ],
+        images,
+      };
+
+  return [await sendFeishuAlert(env, payload)];
+}

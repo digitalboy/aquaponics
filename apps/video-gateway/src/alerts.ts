@@ -10,7 +10,9 @@ export {
 } from "./alerts/channels";
 export { cleanupExpiredMediaRows } from "./alerts/cleanup";
 export {
+  type FaceSightingAlertInput,
   type FeishuDigestResult,
+  handleFaceSightingAlert,
   handlePersonDetectionAlert,
   type PersonAlertFrame,
   type PersonAlertInput,

@@ -1,4 +1,4 @@
-import { handlePersonDetectionAlert } from "../alerts";
+import { handleFaceSightingAlert, handlePersonDetectionAlert } from "../alerts";
 import { sha256Hex, verifyAgentRequest } from "../crypto";
 import { type CameraRow, type Env, isStrictIsoUtc, jsonResponse, nowIsoUtc } from "../types";
 import { exportSiteFacesGallery, getSiteFacesVersion } from "./faces";
@@ -292,6 +292,17 @@ export async function handleAgentRoutes(
     }
 
     const stmts: D1PreparedStatement[] = [];
+    const notifyItems: Array<{
+      sightingId: string;
+      camId: string;
+      personName: string | null;
+      similarity: number;
+      isKnown: boolean;
+      eventKind: "sighting" | "gate_access" | "night_alert";
+      gateAction: "none" | "grant" | "deny";
+      r2Key: string | null;
+      detectedAt: string;
+    }> = [];
     const gateEvents: Array<{
       cam_id: string;
       person_id: string | null;
@@ -342,6 +353,20 @@ export async function handleAgentRoutes(
         ),
       );
 
+      if (eventKind !== "night_alert") {
+        notifyItems.push({
+          sightingId,
+          camId: item.cam_id,
+          personName,
+          similarity,
+          isKnown: Boolean(isKnown),
+          eventKind,
+          gateAction,
+          r2Key: item.r2_key ?? null,
+          detectedAt: item.detected_at,
+        });
+      }
+
       if (eventKind === "gate_access") {
         gateEvents.push({
           cam_id: item.cam_id,
@@ -356,6 +381,33 @@ export async function handleAgentRoutes(
     }
 
     if (stmts.length > 0) await env.VIDEO_DB.batch(stmts);
+
+    if (notifyItems.length > 0) {
+      const { results: camRows } = await env.VIDEO_DB.prepare(
+        "SELECT cam_id, name FROM cameras WHERE site_id = ?",
+      )
+        .bind(auth.siteId)
+        .all<{ cam_id: string; name: string }>();
+      const camNameMap = new Map(camRows.map((c) => [c.cam_id, c.name]));
+
+      await Promise.allSettled(
+        notifyItems.map((n) =>
+          handleFaceSightingAlert(env, {
+            sightingId: n.sightingId,
+            siteId: auth.siteId,
+            camId: n.camId,
+            camName: camNameMap.get(n.camId) ?? n.camId,
+            personName: n.personName,
+            similarity: n.similarity,
+            isKnown: n.isKnown,
+            eventKind: n.eventKind,
+            gateAction: n.gateAction,
+            r2Key: n.r2Key,
+            detectedAtUtc: n.detectedAt,
+          }),
+        ),
+      );
+    }
 
     if (gateEvents.length > 0 && env.GATE_ACCESS_WEBHOOK_URL) {
       await Promise.allSettled(

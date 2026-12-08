@@ -441,3 +441,21 @@ class FaceRecognizer:
                     matches[dup_idx] = candidate
 
         return matches
+
+
+def draw_face_boxes(jpeg_bytes: bytes, matches: list[FaceMatch]) -> bytes:
+    """在抓拍图上绘制人脸识别框（已知人员绿色、陌生人脸橙红色），返回 JPEG 字节流。"""
+    arr = np.frombuffer(jpeg_bytes, dtype=np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        return jpeg_bytes
+    for m in matches:
+        color = (34, 197, 94) if m.name else (0, 140, 255)  # BGR: 绿色(熟人) / 橙色(陌生人)
+        cv2.rectangle(img, (m.x1, m.y1), (m.x2, m.y2), color, 3)
+        # OpenCV putText 不支持中文字符，图片内标注英文状态+置信度，具体中文姓名在飞书卡片正文展示
+        label = f"KNOWN {m.similarity:.0%}" if m.name else f"STRANGER {m.similarity:.0%}"
+        ty = max(20, m.y1 - 8)
+        cv2.putText(img, label, (m.x1, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2, cv2.LINE_AA)
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    return buf.tobytes() if ok else jpeg_bytes
+
