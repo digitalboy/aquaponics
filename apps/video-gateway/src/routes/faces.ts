@@ -127,9 +127,8 @@ export async function handleInternalFacesRoutes(
       sampleMap.set(s.person_id, list);
     }
 
-    // 仅展示已录入样本的在职飞书员工，同时附带完整 org_users 供前端选人录入
+    // 全量返回所有飞书在职员工（不再支持自建人员，管理员直接为在职员工上传/更新人脸照片）
     const staff = orgUsers
-      .filter((u) => sampleMap.has(u.open_id) || stateMap.has(u.open_id))
       .map((u) => {
         const samples = sampleMap.get(u.open_id) ?? [];
         const st = stateMap.get(u.open_id);
@@ -147,7 +146,8 @@ export async function handleInternalFacesRoutes(
           sample_count: samples.filter((s) => s.status === "ready").length,
           samples,
         };
-      });
+      })
+      .sort((a, b) => b.sample_count - a.sample_count || a.name.localeCompare(b.name, "zh-CN"));
 
     const version = await getSiteFacesVersion(env.VIDEO_DB, siteId);
     return jsonResponse(
