@@ -86,6 +86,9 @@ const ANGLE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "left", label: "左侧微偏" },
   { value: "right", label: "右侧微偏" },
   { value: "topdown", label: "门禁斜俯拍" },
+  { value: "hat", label: "戴帽子" },
+  { value: "mask", label: "戴口罩" },
+  { value: "hat_mask", label: "戴帽子 + 戴口罩" },
   { value: "other", label: "其他角度" },
 ];
 

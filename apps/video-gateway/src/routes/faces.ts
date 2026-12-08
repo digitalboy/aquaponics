@@ -161,7 +161,7 @@ export async function handleInternalFacesRoutes(
     const form = await request.formData();
     const openId = String(form.get("open_id") ?? form.get("person_id") ?? "").trim();
     const rawAngle = String(form.get("angle") ?? "front").trim().toLowerCase();
-    const allowedAngles = new Set(["front", "left", "right", "topdown", "other"]);
+    const allowedAngles = new Set(["front", "left", "right", "topdown", "hat", "mask", "hat_mask", "other"]);
     const angle = allowedAngles.has(rawAngle) ? rawAngle : "front";
     const file = form.get("file");
 
