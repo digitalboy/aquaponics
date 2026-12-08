@@ -1,4 +1,8 @@
-import { handleFaceSightingAlert, handlePersonDetectionAlert } from "../alerts";
+import {
+  handleFaceSightingAlert,
+  handlePersonDetectionAlert,
+  syncSightingsToFeishuAttendance,
+} from "../alerts";
 import { sha256Hex, verifyAgentRequest } from "../crypto";
 import { type CameraRow, type Env, isStrictIsoUtc, jsonResponse, nowIsoUtc } from "../types";
 import { exportSiteFacesGallery, getSiteFacesVersion } from "./faces";
@@ -301,6 +305,13 @@ export async function handleAgentRoutes(
       r2Key: string | null;
       detectedAt: string;
     }> = [];
+    const attendanceItems: Array<{
+      camId: string;
+      personId: string | null;
+      personName: string | null;
+      similarity: number;
+      detectedAt: string;
+    }> = [];
     const gateEvents: Array<{
       cam_id: string;
       person_id: string | null;
@@ -351,6 +362,16 @@ export async function handleAgentRoutes(
         ),
       );
 
+      if (isKnown && personId && personName) {
+        attendanceItems.push({
+          camId: item.cam_id,
+          personId,
+          personName,
+          similarity,
+          detectedAt: item.detected_at,
+        });
+      }
+
       // 仅正门外门禁机位 (gate_access) 弹出飞书卡片；其余机位仅记录轨迹与考勤流水
       if (eventKind === "gate_access") {
         notifyItems.push({
@@ -381,21 +402,40 @@ export async function handleAgentRoutes(
 
     if (stmts.length > 0) await env.VIDEO_DB.batch(stmts);
 
-    if (notifyItems.length > 0) {
+    let camNameMap: Map<string, string> | null = null;
+    if (notifyItems.length > 0 || attendanceItems.length > 0) {
       const { results: camRows } = await env.VIDEO_DB.prepare(
         "SELECT cam_id, name FROM cameras WHERE site_id = ?",
       )
         .bind(auth.siteId)
         .all<{ cam_id: string; name: string }>();
-      const camNameMap = new Map(camRows.map((c) => [c.cam_id, c.name]));
+      camNameMap = new Map(camRows.map((c) => [c.cam_id, c.name]));
+    }
 
+    if (attendanceItems.length > 0) {
+      await syncSightingsToFeishuAttendance(
+        env,
+        auth.siteId,
+        attendanceItems.map((a) => ({
+          siteId: auth.siteId,
+          camId: a.camId,
+          camName: camNameMap?.get(a.camId) ?? a.camId,
+          personId: a.personId,
+          personName: a.personName,
+          similarity: a.similarity,
+          detectedAtUtc: a.detectedAt,
+        })),
+      );
+    }
+
+    if (notifyItems.length > 0) {
       await Promise.allSettled(
         notifyItems.map((n) =>
           handleFaceSightingAlert(env, {
             sightingId: n.sightingId,
             siteId: auth.siteId,
             camId: n.camId,
-            camName: camNameMap.get(n.camId) ?? n.camId,
+            camName: camNameMap?.get(n.camId) ?? n.camId,
             personName: n.personName,
             similarity: n.similarity,
             isKnown: n.isKnown,

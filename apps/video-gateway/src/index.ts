@@ -2,6 +2,7 @@ import { isAllowedGuoshuOrigin, verifyAuthHubSession } from "@aquaponics/auth/se
 import {
   cleanupExpiredMediaRows,
   dispatchAlertNotifications,
+  runAttendanceGuardCheck,
   runHealthCheckAndAlert,
   runPeriodicFeishuDigest,
 } from "./alerts";
@@ -319,6 +320,7 @@ export default {
     ctx.waitUntil(
       Promise.all([
         runHealthCheckAndAlert(env),
+        runAttendanceGuardCheck(env),
         runPeriodicFeishuDigest(env),
         runScheduledApprovalReports(env),
         cleanupExpiredMediaRows(env),

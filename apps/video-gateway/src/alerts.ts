@@ -1,4 +1,10 @@
 export {
+  type AttendanceSightingInput,
+  runAttendanceGuardCheck,
+  sendAttendanceAlertBot,
+  syncSightingsToFeishuAttendance,
+} from "./alerts/attendanceSync";
+export {
   type AlertImageItem,
   type AlertPayload,
   type AlertSeverity,

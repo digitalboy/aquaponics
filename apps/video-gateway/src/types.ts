@@ -38,6 +38,7 @@ export interface Env {
   FEISHU_PURCHASE_APPROVAL_CODE?: string;
   ALERT_WEBHOOK_URL?: string;
   GATE_ACCESS_WEBHOOK_URL?: string;
+  ATTENDANCE_ALERT_WEBHOOK_URL?: string;
   HEARTBEAT_TIMEOUT_SEC?: string;
   SNAPSHOT_STALE_SEC?: string;
   ALERT_COOLDOWN_SEC?: string;
