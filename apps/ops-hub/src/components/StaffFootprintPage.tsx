@@ -19,7 +19,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AuthUser } from "../types";
 
 interface FootprintEvent {
@@ -127,6 +127,10 @@ export function StaffFootprintPage({
   // 精确到单次识别事件索引的游标（彻底避免同一分钟内跨摄像头碰撞导致时间/地点/图片不一致）
   const [activeEventIdx, setActiveEventIdx] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [lastSyncTimeLabel, setLastSyncTimeLabel] = useState<string>("");
+  const lastEventCountRef = useRef<number>(0);
+  const selectedPersonRef = useRef<string | null>(null);
+  selectedPersonRef.current = selectedPersonName;
 
   const [previewPhoto, setPreviewPhoto] = useState<{
     url: string;
@@ -153,34 +157,83 @@ export function StaffFootprintPage({
   useEffect(() => {
     if (!selectedDate) return;
     let cancelled = false;
-    setLoading(true);
-    setErrorMsg("");
-    setIsPlaying(false);
 
-    fetch(`/api/footprints?date=${encodeURIComponent(selectedDate)}`)
-      .then(async (res) => {
+    const loadFootprints = async (silent: boolean) => {
+      if (!silent) {
+        setLoading(true);
+        setErrorMsg("");
+        setIsPlaying(false);
+      }
+      try {
+        const res = await fetch(`/api/footprints?date=${encodeURIComponent(selectedDate)}`);
         const data = (await res.json()) as FootprintsResponse & { error?: string };
         if (!res.ok) throw new Error(data.error || "加载员工足迹失败");
         if (cancelled) return;
         const list = data.employees ?? [];
         setEmployees(list);
+        setLastSyncTimeLabel(
+          new Date().toLocaleTimeString("zh-CN", {
+            timeZone: "Asia/Shanghai",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+          }),
+        );
         const firstActive = list.find((e) => e.events.length > 0) ?? list[0] ?? null;
         setSelectedPersonName((prev) => {
           if (prev && list.some((e) => e.personName === prev)) return prev;
           return firstActive ? firstActive.personName : null;
         });
-      })
-      .catch((err) => {
-        if (!cancelled) setErrorMsg(err instanceof Error ? err.message : "加载员工足迹失败");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+
+        // 后台无感刷新时：若用户正停留在最新一条记录上，自动跟进到新到达的记录
+        if (silent) {
+          const targetName = selectedPersonRef.current;
+          const targetEmp = list.find((e) => e.personName === targetName);
+          const newLen = targetEmp?.events.length ?? 0;
+          const oldLen = lastEventCountRef.current;
+          if (newLen > oldLen) {
+            setActiveEventIdx((prevIdx) => (prevIdx >= oldLen - 1 ? newLen - 1 : prevIdx));
+            lastEventCountRef.current = newLen;
+          }
+        }
+      } catch (err) {
+        if (!cancelled && !silent) {
+          setErrorMsg(err instanceof Error ? err.message : "加载员工足迹失败");
+        }
+      } finally {
+        if (!cancelled && !silent) setLoading(false);
+      }
+    };
+
+    void loadFootprints(false);
+
+    // 仅针对“今天”开启 20 秒无感静默轮询，窗口切回前台时立即同步一次
+    if (selectedDate !== today) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadFootprints(true);
+      }
+    }, 20000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void loadFootprints(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [selectedDate]);
+  }, [selectedDate, today]);
 
   const employeeStats = useMemo(() => {
     return employees.map((emp, idx) => ({
@@ -198,8 +251,9 @@ export function StaffFootprintPage({
   useEffect(() => {
     setIsPlaying(false);
     const total = selectedEmployee?.events.length ?? 0;
+    lastEventCountRef.current = total;
     setActiveEventIdx(total > 0 ? total - 1 : 0);
-  }, [selectedEmployee?.personName, selectedEmployee?.events.length]);
+  }, [selectedEmployee?.personName, selectedDate]);
 
   // 自动回放定时器（按精确抓拍节点逐条推进）
   useEffect(() => {
@@ -402,9 +456,15 @@ export function StaffFootprintPage({
               <MapIcon className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-foreground">光明基地 · 园区地图定位与考勤足迹</div>
-              <div className="text-[11px] text-muted-foreground">
-                按日期查看员工上下班、加班情况、地图位置回放与现场抓拍照片
+              <div className="text-sm font-semibold text-foreground">光明基地 · 园区地图定位与在园足迹</div>
+              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                <span>按日期查看人员在园轨迹、最后现身时间与现场抓拍照片</span>
+                {selectedDate === today && lastSyncTimeLabel && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 dark:text-emerald-400">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    实时更新 ({lastSyncTimeLabel})
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -518,7 +578,7 @@ export function StaffFootprintPage({
                   const isSelected = emp.personName === selectedPersonName;
                   const hasActivity = emp.events.length > 0 || emp.estimatedOvertimeHours > 0;
                   const startClock = emp.amIn ?? emp.pmIn ?? formatBeijingTime(emp.firstSeenUtc);
-                  const endClock = emp.pmOut ?? emp.latestTime ?? formatBeijingTime(emp.lastSeenUtc);
+                  const endClock = emp.latestTime ?? emp.pmOut ?? formatBeijingTime(emp.lastSeenUtc);
                   return (
                     <button
                       key={emp.personName}
@@ -542,12 +602,12 @@ export function StaffFootprintPage({
                           <span className="text-sm font-semibold">{emp.personName}</span>
                         </div>
                         {emp.estimatedOvertimeHours > 0 ? (
-                          <Badge className="bg-orange-500 text-[10px] text-white hover:bg-orange-600">
-                            加班 {emp.estimatedOvertimeHours}h
+                          <Badge className="bg-amber-600 text-[10px] text-white hover:bg-amber-700">
+                            17:30后在园 {emp.estimatedOvertimeHours}h
                           </Badge>
                         ) : hasActivity ? (
                           <Badge variant="secondary" className="text-[10px]">
-                            正常出勤
+                            日间在园
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-[10px] text-muted-foreground">
@@ -561,26 +621,29 @@ export function StaffFootprintPage({
                           <div className="flex items-center justify-between">
                             <span className="flex items-center gap-1">
                               <Clock className="h-3 w-3 text-sky-500" />
-                              上班 {startClock} · 下班 {endClock}
+                              首见 {startClock} · 末见 {endClock}
                             </span>
                             <span className="text-emerald-600 dark:text-emerald-400">
-                              {formatDuration(emp.workMinutes)}
+                              跨度 {formatDuration(emp.workMinutes)}
                             </span>
                           </div>
                           {emp.overtimeRanges.length > 0 && (
-                            <div className="text-[10px] text-orange-600 dark:text-orange-400">
-                              加班时段：{emp.overtimeRanges.join("、")}
+                            <div className="text-[10px] text-amber-600 dark:text-amber-400">
+                              晚间在园时段：{emp.overtimeRanges.join("、")}
                             </div>
                           )}
                         </div>
                       ) : (
-                        <div className="mt-1.5 text-[11px] text-muted-foreground">当日尚未识别到出勤记录</div>
+                        <div className="mt-1.5 text-[11px] text-muted-foreground">当日尚未识别到入园记录</div>
                       )}
                     </button>
                   );
                 })}
               </div>
             )}
+            <div className="mt-2 border-t border-border pt-2 text-[10px] leading-relaxed text-muted-foreground">
+              注：仅展示摄像头识别到的在园轨迹与最后现身时间，仅供管理参考，不作为考勤或加班核定依据。
+            </div>
           </Card>
 
           {/* 当前定位时刻抓拍 + 行动明细 */}
