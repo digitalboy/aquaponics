@@ -1,5 +1,6 @@
 import { type Env, nowIsoUtc, resolveSecret } from "../types";
 import { fetchFeishuTenantToken } from "./channels";
+import { ensureFactoryCalendarDay, formatCalendarDayBadge, maybeNightlyCalendarSync } from "./factoryCalendar";
 import { getAlertState, upsertAlertState } from "./healthCheck";
 
 const PUSH_THROTTLE_MS = 15 * 60 * 1000; // 15 分钟节流：避免走动反复刷爆飞书打卡流水
@@ -454,9 +455,10 @@ async function maybeSendDailyAttendanceReport(
     byPerson.set(r.person_id, list);
   }
 
+  const calDay = await ensureFactoryCalendarDay(env.VIDEO_DB, dateStr);
   const lines: string[] = [
-    `以下为 **${dateStr}** 截至 **21:00** 全摄像头人脸识别考勤汇总（按午夜 00:00 切分自然日；上下班基准：` +
-      `上午 \`07:00±10m / 11:30+10m\`，下午 \`14:00±10m / 17:30+10m\`）：\n`,
+    `以下为 **${dateStr}（${formatCalendarDayBadge(calDay)}）** 截至 **21:00** 全摄像头人脸识别考勤汇总（按午夜 00:00 切分自然日；上下班基准：` +
+      `上午 \`07:00±10m / 11:30±10m\`，下午 \`14:00±10m / 17:30±10m\`）：\n`,
   ];
 
   for (const s of staffRows) {
@@ -779,4 +781,5 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
 
   await maybeSendDailyAttendanceReport(env, siteId, staffRows, dateStr, minsOfDay, nowIso);
   await maybeSendWeeklyAttendanceReport(env, siteId, staffRows, dateStr, cstWeekday, minsOfDay, nowIso);
+  await maybeNightlyCalendarSync(env, siteId, dateStr, minsOfDay, nowMs);
 }
