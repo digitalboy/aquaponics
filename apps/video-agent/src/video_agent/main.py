@@ -891,6 +891,69 @@ class VideoAgent:
                                         best_face_sim = m.similarity
                                 if recognized_names:
                                     break
+
+                            # 经验教训：夜间逆光场景下（如鱼池投光灯背光），未开补光灯抓拍的人脸呈全黑剪影，
+                            # 会把熟人误判为陌生人。首次识别未命中时，先临时打开白光补光 1.2s 让曝光稳定后重拍 HD 复核。
+                            if not recognized_names and self.cfg.hik_pass and cam_id in self.cfg.cam_ip_map:
+                                cam_ip = self.cfg.cam_ip_map[cam_id]
+                                lit_ok = await set_stranger_floodlight(
+                                    cam_id=cam_id,
+                                    cam_ip=cam_ip,
+                                    user=self.cfg.hik_user,
+                                    password=self.cfg.hik_pass,
+                                    enable=True,
+                                    is_night=True,
+                                )
+                                if lit_ok:
+                                    await asyncio.sleep(1.2)
+                                    lit_snap = await self.runner.capture_snapshot(f"{cam_id}-HD")
+                                    if lit_snap:
+                                        lit_file, lit_ts = lit_snap
+                                        lit_bytes = lit_file.read_bytes()
+                                        lit_file.unlink(missing_ok=True)
+                                        lit_boxes = await asyncio.to_thread(detector.detect_bytes, lit_bytes)
+                                        lit_matches = await asyncio.to_thread(
+                                            face_rec.identify_bytes, lit_bytes, lit_boxes or None
+                                        )
+                                        if lit_matches:
+                                            night_matches.extend(lit_matches)
+                                            for m in lit_matches:
+                                                if m.name and m.name not in recognized_names:
+                                                    recognized_names.append(m.name)
+                                                if m.name and m.similarity > best_face_sim:
+                                                    best_face_sim = m.similarity
+
+                                        # 将补光后的清晰现场图上传并作为主图（无论熟人轨迹还是陌生人告警，画面更清晰）
+                                        lit_boxed = (
+                                            await asyncio.to_thread(draw_person_boxes, lit_bytes, lit_boxes)
+                                            if lit_boxes
+                                            else lit_bytes
+                                        )
+                                        lit_key = f"events/{self.cfg.site_id}/{cam_id}/{date_path}/{event_id}-lit.jpg"
+                                        lit_up = await self._signed_request(
+                                            client,
+                                            "PUT",
+                                            f"/api/internal/agent/upload/{quote(lit_key, safe='/')}",
+                                            lit_boxed,
+                                            content_type="image/jpeg",
+                                        )
+                                        if lit_up.status_code == 200:
+                                            primary_r2_key = lit_key
+                                            uploaded_frames.insert(
+                                                0, {"label": "夜间补光抓拍", "r2_key": lit_key, "captured_at": lit_ts}
+                                            )
+
+                                    # 若补光后认出是熟人但未开启熟人双闪，需主动熄灭白光恢复纯红外，避免长明灯
+                                    if recognized_names and not self.cfg.staff_flash_enabled:
+                                        await set_stranger_floodlight(
+                                            cam_id=cam_id,
+                                            cam_ip=cam_ip,
+                                            user=self.cfg.hik_user,
+                                            password=self.cfg.hik_pass,
+                                            enable=False,
+                                            is_night=True,
+                                        )
+
                             if night_matches:
                                 self._maybe_flash_staff_confirm(cam_id, night_matches, is_night=True)
                                 await self._record_face_sightings_and_gate(
