@@ -37,6 +37,11 @@ import {
   softDeleteVegRecord,
 } from "./veg-service";
 import {
+  listVegVisionReports,
+  maybeRunScheduledVegVisionDigest,
+  runVegVisionDigest,
+} from "./veg-vision-service";
+import {
   type AuthUser,
   type DraftLaborPayload,
   type DurationMode,
@@ -824,6 +829,26 @@ export default {
             return jsonResponse(result, 201);
           }
 
+          if (url.pathname === "/api/veg/vision-reports" && request.method === "GET") {
+            const reports = await listVegVisionReports(env, siteCode);
+            return jsonResponse({ reports });
+          }
+
+          if (url.pathname === "/api/veg/vision-digest/run" && request.method === "POST") {
+            const body = (await request.json().catch(() => ({}))) as {
+              reportDate?: string;
+              prevDate?: string;
+              sendFeishu?: boolean;
+            };
+            const report = await runVegVisionDigest(env, siteCode, {
+              reportDate: body.reportDate,
+              prevDate: body.prevDate,
+              actor: user,
+              sendFeishu: body.sendFeishu !== false,
+            });
+            return jsonResponse({ report });
+          }
+
           const vegDeleteMatch = url.pathname.match(
             /^\/api\/veg\/(procurements|batches|events)\/([^/]+)$/,
           );
@@ -857,6 +882,11 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    try {
+      await maybeRunScheduledVegVisionDigest(env);
+    } catch (err) {
+      console.error("scheduled veg vision digest failed:", err);
+    }
     const now = nowIsoUtc();
     const dueRes = await env.CORE_DB.prepare(
       `SELECT * FROM ops_retry_queue

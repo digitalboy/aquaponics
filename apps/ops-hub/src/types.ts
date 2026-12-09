@@ -10,6 +10,7 @@ export interface Env {
   CORE_DB: D1Database;
   VIDEO_R2?: R2Bucket;
   GEMINI_API_KEY_SECRET: SecretsStoreSecretBinding;
+  VEG_FEISHU_WEBHOOK_SECRET?: SecretsStoreSecretBinding;
 }
 
 export type UserRole = "admin" | "leader" | "member";

@@ -29,6 +29,10 @@ export default defineConfig({
         storeId: "72dfa4dadd3848fd93c53f7bc359c8f6",
         secretName: "GOOGLE_AI_STUDIO_API_KEY",
       }),
+      VEG_FEISHU_WEBHOOK_SECRET: bindings.secretsStoreSecret({
+        storeId: "72dfa4dadd3848fd93c53f7bc359c8f6",
+        secretName: "VEG_FEISHU_WEBHOOK_URL",
+      }),
     },
   },
 });
