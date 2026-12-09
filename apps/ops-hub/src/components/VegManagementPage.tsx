@@ -29,6 +29,16 @@ import type {
   VegProcurementRow,
 } from "../veg-types";
 
+interface VegVisionReportItem {
+  id: string;
+  reportDate: string;
+  prevDate: string;
+  summaryMd: string;
+  feishuStatus: string;
+  feishuDetail: string;
+  updatedAtUtc: string;
+}
+
 interface VegOverviewResponse {
   raceways: HydroRacewayAsset[];
   containers: VegContainerRow[];
@@ -74,6 +84,8 @@ export function VegManagementPage({
   onBackHome: () => void;
 }) {
   const [data, setData] = useState<VegOverviewResponse | null>(null);
+  const [visionReports, setVisionReports] = useState<VegVisionReportItem[]>([]);
+  const [runningVision, setRunningVision] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -134,10 +146,17 @@ export function VegManagementPage({
     setLoading(true);
     setErrorMsg("");
     try {
-      const res = await fetch("/api/veg/overview");
+      const [res, vrRes] = await Promise.all([
+        fetch("/api/veg/overview"),
+        fetch("/api/veg/vision-reports"),
+      ]);
       const json = (await res.json()) as VegOverviewResponse & { error?: string };
       if (!res.ok) throw new Error(json.error || "加载种植台账失败");
       setData(json);
+      if (vrRes.ok) {
+        const vrJson = (await vrRes.json()) as { reports?: VegVisionReportItem[] };
+        setVisionReports(vrJson.reports ?? []);
+      }
       if (!targetAssetId && json.raceways.length > 0) {
         setTargetAssetId(json.raceways[0].id);
         setEventAssetId(json.raceways[0].id);
@@ -161,6 +180,30 @@ export function VegManagementPage({
     setSuccessMsg(msg);
     setErrorMsg("");
     setTimeout(() => setSuccessMsg(""), 4000);
+  };
+
+  const handleRunVisionDigest = async (reportDate?: string, prevDate?: string) => {
+    setRunningVision(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/veg/vision-digest/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reportDate, prevDate, sendFeishu: true }),
+      });
+      const json = (await res.json()) as { report?: VegVisionReportItem; error?: string };
+      if (!res.ok) throw new Error(json.error || "视觉巡检生成失败");
+      showSuccess(
+        json.report?.feishuStatus === "sent"
+          ? "已完成 4 路画面对比，并已推送至飞书群！"
+          : `已完成对比（飞书推送状态：${json.report?.feishuStatus ?? "未知"}）`,
+      );
+      await loadOverview();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "视觉巡检生成失败");
+    } finally {
+      setRunningVision(false);
+    }
   };
 
   const handleCreateProcurement = async () => {
@@ -426,13 +469,14 @@ export function VegManagementPage({
         )}
 
         <Tabs defaultValue="batches" className="space-y-4">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="batches">在长批次 ({data?.batches.length ?? 0})</TabsTrigger>
             <TabsTrigger value="events">异常与流水 ({data?.events.length ?? 0})</TabsTrigger>
             <TabsTrigger value="procurements">采购进货 ({data?.procurements.length ?? 0})</TabsTrigger>
             <TabsTrigger value="containers">
               花盆与菜池 ({(data?.containers.length ?? 0) + (data?.raceways.length ?? 0)})
             </TabsTrigger>
+            <TabsTrigger value="vision">视觉简报 ({visionReports.length})</TabsTrigger>
           </TabsList>
 
           {/* 1. 在长批次与事后补全 */}
@@ -1209,6 +1253,64 @@ export function VegManagementPage({
                   ))}
                 </CardContent>
               </Card>
+            </div>
+          </TabsContent>
+
+          {/* 5. 每日视觉巡检简报 */}
+          <TabsContent value="vision" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">每日 12:00 植物视觉对比简报</CardTitle>
+                <CardDescription>
+                  每天中午 12:05 自动对比 4 路菜区/育苗区画面并推送飞书群；也可手动触发对比
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  disabled={runningVision}
+                  onClick={() => void handleRunVisionDigest("2026-12-09", "2026-12-08")}
+                >
+                  {runningVision ? <LoadingSpinner size="sm" className="mr-1.5" /> : null}
+                  {runningVision ? "正在对比分析中..." : "立即对比 12/08 vs 12/09 并推飞书群"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={runningVision}
+                  onClick={() => void handleRunVisionDigest()}
+                >
+                  对比今日最新画面
+                </Button>
+              </CardContent>
+            </Card>
+
+            <div className="space-y-2">
+              {visionReports.length === 0 ? (
+                <Card>
+                  <CardContent className="p-4 text-sm text-muted-foreground">
+                    暂无历史视觉简报记录，可点击上方按钮立即生成一次对比。
+                  </CardContent>
+                </Card>
+              ) : (
+                visionReports.map((vr) => (
+                  <Card key={vr.id}>
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <CardTitle className="text-sm">
+                          {vr.reportDate} 巡检简报（对比 {vr.prevDate}）
+                        </CardTitle>
+                        <Badge variant={vr.feishuStatus === "sent" ? "default" : "secondary"}>
+                          {vr.feishuStatus === "sent" ? "已推飞书群" : vr.feishuStatus}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="whitespace-pre-wrap text-xs text-foreground/90">
+                      {vr.summaryMd}
+                    </CardContent>
+                  </Card>
+                ))
+              )}
             </div>
           </TabsContent>
         </Tabs>
