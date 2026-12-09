@@ -62,6 +62,8 @@
     { "asset_id": "B3-CAM-FISH-PAN-01", "category": "camera", "name_zh": "B3 · 鱼池全景向北 (D7柱)", "spatial_object_id": "B3-CAM-FISH-PAN-01", "d1_cam_id": "B3-CAM-FISH-PAN-01" },
     { "asset_id": "B3-CAM-SEEDLING-01", "category": "camera", "name_zh": "B3 · 育苗区向西 (D7柱)", "spatial_object_id": "B3-CAM-SEEDLING-01", "d1_cam_id": "B3-CAM-SEEDLING-01" },
     { "asset_id": "B3-CAM-HYDRO-PAN-01", "category": "camera", "name_zh": "B3 · 蔬菜全景向西 (A5柱)", "spatial_object_id": "B3-CAM-HYDRO-PAN-01", "d1_cam_id": "B3-CAM-HYDRO-PAN-01" },
+    { "asset_id": "B3-CAM-HYDRO-NW-01", "category": "camera", "name_zh": "B3 · 西北区（向东南）", "d1_cam_id": "B3-CAM-HYDRO-NW-01" },
+    { "asset_id": "B3-CAM-HYDRO-SW-01", "category": "camera", "name_zh": "B3 · 西南区（向东）", "d1_cam_id": "B3-CAM-HYDRO-SW-01" },
 
     { "asset_id": "B3-CIRC-FAN-N1-01", "category": "equipment", "name_zh": "B3 · 顶部环流风机 北1排 1号", "spatial_object_id": "B3-CIRC-FAN-ROW-N1", "spatial_index": 0 },
     { "asset_id": "B3-CIRC-FAN-N1-02", "category": "equipment", "name_zh": "B3 · 顶部环流风机 北1排 2号", "spatial_object_id": "B3-CIRC-FAN-ROW-N1", "spatial_index": 1 },
