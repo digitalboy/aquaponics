@@ -7,6 +7,7 @@ import {
   runPeriodicFeishuDigest,
 } from "./alerts";
 import { flushPendingLeaveAlerts } from "./alerts/attendanceSync";
+import { buildAndStoreMonthlyReport } from "./alerts/monthlyReport";
 import {
   type ApprovalReportPeriod,
   inspectPurchaseApproval,
@@ -307,6 +308,16 @@ export default {
       if (url.pathname === "/api/internal/attendance/flush-leave-alerts" && request.method === "POST") {
         const result = await flushPendingLeaveAlerts(env);
         return jsonResponse({ ok: true, ...result }, 200, env.ALLOWED_ORIGINS);
+      }
+
+      if (url.pathname === "/api/internal/attendance/report/generate" && request.method === "POST") {
+        const month = (url.searchParams.get("month") || "").trim();
+        if (!/^\d{4}-\d{2}$/.test(month)) {
+          return jsonResponse({ error: "Invalid month" }, 400, env.ALLOWED_ORIGINS);
+        }
+        const siteId = env.DEFAULT_SITE_ID || "guangming-01";
+        const { r2Key } = await buildAndStoreMonthlyReport(env, siteId, month);
+        return jsonResponse({ ok: true, r2Key }, 200, env.ALLOWED_ORIGINS);
       }
 
       if (url.pathname.startsWith("/api/internal/agent/")) {

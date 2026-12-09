@@ -50,6 +50,7 @@ export interface Env {
   ALERT_WEBHOOK_URL?: string;
   GATE_ACCESS_WEBHOOK_URL?: string;
   ATTENDANCE_ALERT_WEBHOOK_URL?: string;
+  FINANCE_ATTENDANCE_WEBHOOK_URL?: string;
   HEARTBEAT_TIMEOUT_SEC?: string;
   SNAPSHOT_STALE_SEC?: string;
   ALERT_COOLDOWN_SEC?: string;

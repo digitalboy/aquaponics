@@ -6,6 +6,7 @@ import {
   maybeNightlyCalendarSync,
 } from "./factoryCalendar";
 import { getAlertState, upsertAlertState } from "./healthCheck";
+import { maybeSendFinanceMonthlyReport } from "./monthlyReport";
 
 export interface AttendanceSightingInput {
   siteId: string;
@@ -1476,6 +1477,7 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
   await maybeSendDailyAttendanceReport(env, siteId, staffRows, dateStr, minsOfDay, nowIso);
   await maybeSendWeeklyAttendanceReport(env, siteId, staffRows, dateStr, cstWeekday, minsOfDay, nowIso);
   await maybeNightlyCalendarSync(env, siteId, dateStr, minsOfDay, nowMs);
+  await maybeSendFinanceMonthlyReport(env, siteId, dateStr, minsOfDay, nowIso);
   await processPendingResendPunchCards(env, siteId, nowIso);
   await flushPendingLeaveAlerts(env);
 }

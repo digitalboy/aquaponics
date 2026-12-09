@@ -27,6 +27,7 @@ import {
   Calendar as CalendarIcon,
   Camera,
   Clock,
+  Download,
   Map as MapIcon,
   Pause,
   Play,
@@ -762,6 +763,20 @@ export function StaffFootprintPage({
               </div>
             </PopoverContent>
           </Popover>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const ym = selectedDate.slice(0, 7);
+              window.open(`/api/attendance/report/download?month=${encodeURIComponent(ym)}&refresh=1`, "_blank");
+            }}
+            className="h-8 gap-1 text-xs"
+            title="导出当月全员考勤汇总与明细 (Excel CSV)"
+          >
+            <Download className="h-3.5 w-3.5" />
+            导出月报
+          </Button>
           <Button
             type="button"
             variant={selectedDate === today ? "default" : "outline"}

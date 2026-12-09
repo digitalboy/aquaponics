@@ -348,6 +348,40 @@ export default {
           return jsonResponse(result);
         }
 
+        if (path === "/api/attendance/report/download" && method === "GET") {
+          const month = (url.searchParams.get("month") || getBeijingDateStr(0).slice(0, 7)).trim();
+          if (!/^\d{4}-\d{2}$/.test(month)) {
+            return jsonResponse({ error: "月份格式无效，请使用 YYYY-MM" }, 400);
+          }
+          if (!env.VIDEO_R2) {
+            return jsonResponse({ error: "报表存储暂未就绪" }, 503);
+          }
+          const key = `attendance-reports/${month}/attendance_report_${month}.csv`;
+          const forceRefresh = url.searchParams.get("refresh") === "1";
+          let obj = forceRefresh ? null : await env.VIDEO_R2.get(key);
+          if (!obj) {
+            const genRes = await fetch(
+              `https://video-gw.guoshu.dev/api/internal/attendance/report/generate?month=${encodeURIComponent(month)}`,
+              { method: "POST", signal: AbortSignal.timeout(10000) },
+            );
+            if (!genRes.ok) {
+              return jsonResponse({ error: "生成月度报表失败，请稍后重试" }, 502);
+            }
+            obj = await env.VIDEO_R2.get(key);
+          }
+          if (!obj) {
+            return jsonResponse({ error: "未找到该月考勤报表" }, 404);
+          }
+          const headers = new Headers();
+          headers.set("Content-Type", "text/csv; charset=utf-8");
+          headers.set(
+            "Content-Disposition",
+            `attachment; filename*=UTF-8''${encodeURIComponent(`光明基地考勤月报_${month}.csv`)}`,
+          );
+          headers.set("Cache-Control", "private, no-store");
+          return new Response(obj.body, { status: 200, headers });
+        }
+
         if (path === "/api/attendance/quick-status" && method === "GET") {
           const personId = (url.searchParams.get("personId") || user.openId).trim();
           const date = (url.searchParams.get("date") || getBeijingDateStr(0)).trim();
