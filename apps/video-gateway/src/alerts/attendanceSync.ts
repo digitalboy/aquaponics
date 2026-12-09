@@ -182,8 +182,10 @@ export async function flushPendingLeaveAlerts(env: Env): Promise<{ sent: number 
     if (!job.last_message) continue;
     let payload: {
       action?: "apply" | "cancel";
+      personId?: string;
       personName?: string;
       date?: string;
+      period?: string;
       periodLabel?: string;
       hours?: number;
       leaveTypeLabel?: string;
@@ -213,7 +215,17 @@ export async function flushPendingLeaveAlerts(env: Env): Promise<{ sent: number 
           `> 请大家注意工作完成与互相协调顶替。`,
         ];
 
-    const ok = await sendAttendanceAlertBot(env, title, lines, isCancel ? "blue" : "orange");
+    const actions: CardActionLink[] =
+      !isCancel && payload.personId
+        ? [
+            {
+              text: "🔄 取消休息（恢复上班）",
+              url: `https://ops.guoshu.dev/rest?personId=${encodeURIComponent(payload.personId)}&date=${payload.date}&period=${encodeURIComponent(payload.period || "full_day")}`,
+            },
+          ]
+        : [];
+
+    const ok = await sendAttendanceAlertBot(env, title, lines, isCancel ? "blue" : "orange", actions);
     if (ok) {
       sentCount += 1;
       await upsertAlertState(env.VIDEO_DB, {
@@ -1068,6 +1080,130 @@ async function maybeSendWeeklyAttendanceReport(
  * 2. 上午 07:15 / 下午 14:15 后若仍未捕获考勤员工人脸，发一次温和补卡提醒。
  * 3. 每天 21:00 推送当日上下班时间日报；每周日 22:00 推送本周统计表格。
  */
+const AUTO_RESOLVE_PRESENCE_MS = 30 * 60 * 1000;
+
+/**
+ * 经验教训（防忘记撤销休息的自动兜底 + 防路过误判）：
+ * 若员工提前申请了当天休息，但实际人来上班且在同一半天内持续在厂 >= 30 分钟，
+ * 自动撤销或缩减对应的休息记录并退回额度；若仅路过门口摄像头 < 30 分钟，绝不误销假。
+ */
+async function autoResolveLeavesOnPresence(
+  env: Env,
+  siteId: string,
+  dateStr: string,
+  nowIso: string,
+): Promise<void> {
+  const { results: leaves } = await env.VIDEO_DB.prepare(
+    `SELECT leave_id, person_id, person_name, period, hours
+     FROM attendance_leaves
+     WHERE site_id = ?1 AND leave_date = ?2 AND period IN ('full_day', 'am', 'pm')`,
+  )
+    .bind(siteId, dateStr)
+    .all<{ leave_id: string; person_id: string; person_name: string; period: string; hours: number }>();
+
+  if (!leaves || leaves.length === 0) return;
+
+  const dayStartMs = Date.parse(`${dateStr}T00:00:00.000+08:00`);
+  const amStartMs = dayStartMs + 4.5 * 3600_000;
+  const amEndMs = dayStartMs + 12.5 * 3600_000;
+  const pmStartMs = dayStartMs + 13 * 3600_000;
+  const pmEndMs = dayStartMs + 20 * 3600_000;
+  const startIso = new Date(amStartMs).toISOString();
+  const endIso = new Date(pmEndMs).toISOString();
+
+  const personIds = Array.from(new Set(leaves.map((l) => l.person_id)));
+  for (const personId of personIds) {
+    const { results: sightings } = await env.VIDEO_DB.prepare(
+      `SELECT detected_at
+       FROM face_sightings
+       WHERE site_id = ?1 AND person_id = ?2 AND is_known = 1
+         AND detected_at >= ?3 AND detected_at <= ?4
+       ORDER BY detected_at ASC`,
+    )
+      .bind(siteId, personId, startIso, endIso)
+      .all<{ detected_at: string }>();
+
+    if (!sightings || sightings.length < 2) continue;
+
+    const amTimes: number[] = [];
+    const pmTimes: number[] = [];
+    for (const s of sightings) {
+      const ms = Date.parse(s.detected_at);
+      if (!Number.isFinite(ms)) continue;
+      if (ms >= amStartMs && ms <= amEndMs) amTimes.push(ms);
+      if (ms >= pmStartMs && ms <= pmEndMs) pmTimes.push(ms);
+    }
+
+    const amPresent = amTimes.length >= 2 && amTimes[amTimes.length - 1]! - amTimes[0]! >= AUTO_RESOLVE_PRESENCE_MS;
+    const pmPresent = pmTimes.length >= 2 && pmTimes[pmTimes.length - 1]! - pmTimes[0]! >= AUTO_RESOLVE_PRESENCE_MS;
+    if (!amPresent && !pmPresent) continue;
+
+    for (const lv of leaves.filter((l) => l.person_id === personId)) {
+      if (lv.period === "am" && amPresent) {
+        await env.VIDEO_DB.prepare(`DELETE FROM attendance_leaves WHERE leave_id = ?1`).bind(lv.leave_id).run();
+        await sendAttendanceAlertBot(
+          env,
+          `✅ 自动恢复出勤：${lv.person_name}（${dateStr} 上午）`,
+          [
+            `**${lv.person_name}** 今日上午已到厂工作超过 30 分钟，原登记的 **上午休息 (${lv.hours}h)** 已自动取消并退回额度。`,
+          ],
+          "green",
+        );
+      } else if (lv.period === "pm" && pmPresent) {
+        await env.VIDEO_DB.prepare(`DELETE FROM attendance_leaves WHERE leave_id = ?1`).bind(lv.leave_id).run();
+        await sendAttendanceAlertBot(
+          env,
+          `✅ 自动恢复出勤：${lv.person_name}（${dateStr} 下午）`,
+          [
+            `**${lv.person_name}** 今日下午已到厂工作超过 30 分钟，原登记的 **下午休息 (${lv.hours}h)** 已自动取消并退回额度。`,
+          ],
+          "green",
+        );
+      } else if (lv.period === "full_day") {
+        if (amPresent && pmPresent) {
+          await env.VIDEO_DB.prepare(`DELETE FROM attendance_leaves WHERE leave_id = ?1`).bind(lv.leave_id).run();
+          await sendAttendanceAlertBot(
+            env,
+            `✅ 自动恢复出勤：${lv.person_name}（${dateStr} 全天）`,
+            [
+              `**${lv.person_name}** 今日全天均已到厂工作，原登记的 **全天休息 (8h)** 已自动取消并退回额度。`,
+            ],
+            "green",
+          );
+        } else if (amPresent) {
+          await env.VIDEO_DB.prepare(
+            `UPDATE attendance_leaves SET period = 'pm', hours = 3.5, reason = COALESCE(reason, '') || '（上午已到厂，自动保留下午休）', updated_at = ?1 WHERE leave_id = ?2`,
+          )
+            .bind(nowIso, lv.leave_id)
+            .run();
+          await sendAttendanceAlertBot(
+            env,
+            `✅ 自动调整出勤：${lv.person_name}（${dateStr} 上午）`,
+            [
+              `**${lv.person_name}** 今日上午已到厂工作超过 30 分钟，原登记的 **全天休息 (8h)** 已自动调整为 **仅下午休息 (3.5h)**，退回上午 4.5 小时额度。`,
+            ],
+            "green",
+          );
+        } else if (pmPresent) {
+          await env.VIDEO_DB.prepare(
+            `UPDATE attendance_leaves SET period = 'am', hours = 4.5, reason = COALESCE(reason, '') || '（下午已到厂，自动保留上午休）', updated_at = ?1 WHERE leave_id = ?2`,
+          )
+            .bind(nowIso, lv.leave_id)
+            .run();
+          await sendAttendanceAlertBot(
+            env,
+            `✅ 自动调整出勤：${lv.person_name}（${dateStr} 下午）`,
+            [
+              `**${lv.person_name}** 今日下午已到厂工作超过 30 分钟，原登记的 **全天休息 (8h)** 已自动调整为 **仅上午休息 (4.5h)**，退回下午 3.5 小时额度。`,
+            ],
+            "green",
+          );
+        }
+      }
+    }
+  }
+}
+
 export async function runAttendanceGuardCheck(env: Env): Promise<void> {
   const siteId = env.DEFAULT_SITE_ID || "guangming-01";
   const { results: staffRows } = await env.VIDEO_DB.prepare(
@@ -1147,6 +1283,9 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
       }
     }
   }
+
+  // 先根据当天实际在厂 (>=30分钟) 自动撤销/缩减未手动取消的休息申请
+  await autoResolveLeavesOnPresence(env, siteId, dateStr, nowIso);
 
   // 4 个关键上下班检查窗口（07:15 上午上班、11:45 上午下班、14:15 下午上班、17:45 下午下班）：
   // 仅在普通工作日/调休补班日触发，并自动跳过已登记调休/请假（full_day 或对应 am/pm）的员工。

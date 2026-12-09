@@ -739,6 +739,7 @@ async function queueAndFlushLeaveNotification(
   env: Env,
   payload: {
     action: "apply" | "cancel";
+    personId: string;
     personName: string;
     date: string;
     period: string;
@@ -754,8 +755,10 @@ async function queueAndFlushLeaveNotification(
   const alertKey = `attendance_leave_notify:${payload.date}:${payload.action}:${Date.now()}`;
   const msgJson = JSON.stringify({
     action: payload.action,
+    personId: payload.personId,
     personName: payload.personName,
     date: payload.date,
+    period: payload.period,
     periodLabel,
     hours: payload.hours,
     leaveTypeLabel,
@@ -852,6 +855,7 @@ export async function createAttendanceLeave(
 
   await queueAndFlushLeaveNotification(env, {
     action: "apply",
+    personId: status.personId,
     personName: status.personName,
     date: params.date,
     period: params.period,
@@ -895,6 +899,7 @@ export async function deleteAttendanceLeave(
 
   await queueAndFlushLeaveNotification(env, {
     action: "cancel",
+    personId: row.person_id,
     personName: row.person_name,
     date: row.leave_date,
     period: row.period,
