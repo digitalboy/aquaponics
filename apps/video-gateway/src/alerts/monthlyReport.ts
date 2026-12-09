@@ -397,47 +397,26 @@ export async function buildAndStoreMonthlyReport(
   return { r2Key: key, summaries };
 }
 
-/** 每月第一个工作日 09:00~09:20 自动生成上月考勤报表存入 R2 并推送给财务群机器人 */
-export async function maybeSendFinanceMonthlyReport(
+/** 生成指定月份报表存入 R2，并向财务群机器人发送一次月度考勤卡片（受 alert_states 幂等保护，每月不重复发送） */
+export async function sendFinanceMonthlyReportCard(
   env: Env,
   siteId: string,
-  dateStr: string,
-  minsOfDay: number,
+  yearMonth: string,
   nowIso: string,
-): Promise<void> {
-  if (minsOfDay < 9 * 60 || minsOfDay > 9 * 60 + 20) return;
-
+): Promise<{ sent: boolean; r2Key: string; reason?: string }> {
   const webhookUrl = (env.FINANCE_ATTENDANCE_WEBHOOK_URL || "").trim();
-  if (!webhookUrl) return;
-
-  const [yStr, mStr, dStr] = dateStr.split("-");
-  const year = Number(yStr);
-  const month = Number(mStr);
-  const dayNum = Number(dStr);
-
-  // 检查今天是否为本月第一个工作日（月休4天灵活排班，排除法定节假日/厂休即可）
-  const todayCal = await ensureFactoryCalendarDay(env.VIDEO_DB, dateStr);
-  if (todayCal.day_type === "statutory_holiday" || todayCal.day_type === "company_holiday") return;
-
-  for (let d = 1; d < dayNum; d += 1) {
-    const prevDate = `${yStr}-${mStr}-${String(d).padStart(2, "0")}`;
-    const cal = await ensureFactoryCalendarDay(env.VIDEO_DB, prevDate);
-    if (cal.day_type !== "statutory_holiday" && cal.day_type !== "company_holiday") {
-      // 本月前面已经有过工作日了，今天不是第一个工作日
-      return;
-    }
+  if (!webhookUrl) {
+    return { sent: false, r2Key: reportR2Key(yearMonth), reason: "missing FINANCE_ATTENDANCE_WEBHOOK_URL" };
   }
 
-  const prevYear = month === 1 ? year - 1 : year;
-  const prevMonth = month === 1 ? 12 : month - 1;
-  const prevYm = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
-
-  const reportKey = `attendance_finance_monthly_report:${siteId}:${prevYm}`;
+  const reportKey = `attendance_finance_monthly_report:${siteId}:${yearMonth}`;
   const prev = await getAlertState(env.VIDEO_DB, reportKey);
-  if (prev?.status === "firing") return;
+  if (prev?.status === "firing") {
+    return { sent: false, r2Key: reportR2Key(yearMonth), reason: "already_sent" };
+  }
 
-  const { r2Key, summaries } = await buildAndStoreMonthlyReport(env, siteId, prevYm);
-  const downloadUrl = `https://ops.guoshu.dev/api/attendance/report/download?month=${encodeURIComponent(prevYm)}`;
+  const { r2Key, summaries } = await buildAndStoreMonthlyReport(env, siteId, yearMonth);
+  const downloadUrl = `https://ops.guoshu.dev/api/attendance/report/download?month=${encodeURIComponent(yearMonth)}`;
 
   const summaryLines = summaries.map(
     (s) =>
@@ -453,13 +432,13 @@ export async function maybeSendFinanceMonthlyReport(
         config: { wide_screen_mode: true },
         header: {
           template: "blue",
-          title: { tag: "plain_text", content: `📊 ${prevYm} 月度考勤明细表已生成（供财务核算）` },
+          title: { tag: "plain_text", content: `📊 ${yearMonth} 月度考勤明细表已生成（供财务核算）` },
         },
         elements: [
           {
             tag: "markdown",
             content: [
-              `今日为本月第一个工作日，**${prevYm}** 正式员工考勤报表已生成并存档：`,
+              `**${yearMonth}** 正式员工考勤报表已生成并存档：`,
               ...summaryLines,
               `> 说明：本报表仅客观记录出勤、迟到、早退与休息/调休事由，不计算工资。仅限正式员工登录后下载。`,
             ].join("\n"),
@@ -469,7 +448,7 @@ export async function maybeSendFinanceMonthlyReport(
             actions: [
               {
                 tag: "button",
-                text: { tag: "plain_text", content: `📥 下载 ${prevYm} 考勤明细表 (CSV)` },
+                text: { tag: "plain_text", content: `📥 下载 ${yearMonth} 考勤明细表 (CSV)` },
                 type: "primary",
                 url: downloadUrl,
               },
@@ -493,5 +472,41 @@ export async function maybeSendFinanceMonthlyReport(
       lastMessage: `sent ${r2Key}`,
       updatedAt: nowIso,
     });
+    return { sent: true, r2Key };
   }
+  return { sent: false, r2Key, reason: `webhook status ${res.status}` };
+}
+
+/** 每月第一个工作日 09:00~09:20（东八区北京时间）自动生成上月考勤报表存入 R2 并推送给财务群机器人 */
+export async function maybeSendFinanceMonthlyReport(
+  env: Env,
+  siteId: string,
+  dateStr: string,
+  minsOfDay: number,
+  nowIso: string,
+): Promise<void> {
+  if (minsOfDay < 9 * 60 || minsOfDay > 9 * 60 + 20) return;
+
+  const [yStr, mStr, dStr] = dateStr.split("-");
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const dayNum = Number(dStr);
+
+  // 检查今天是否为本月第一个工作日（月休4天灵活排班，排除法定节假日/厂休即可）
+  const todayCal = await ensureFactoryCalendarDay(env.VIDEO_DB, dateStr);
+  if (todayCal.day_type === "statutory_holiday" || todayCal.day_type === "company_holiday") return;
+
+  for (let d = 1; d < dayNum; d += 1) {
+    const prevDate = `${yStr}-${mStr}-${String(d).padStart(2, "0")}`;
+    const cal = await ensureFactoryCalendarDay(env.VIDEO_DB, prevDate);
+    if (cal.day_type !== "statutory_holiday" && cal.day_type !== "company_holiday") {
+      return;
+    }
+  }
+
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevYm = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
+
+  await sendFinanceMonthlyReportCard(env, siteId, prevYm, nowIso);
 }

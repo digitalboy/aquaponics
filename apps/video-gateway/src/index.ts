@@ -7,7 +7,7 @@ import {
   runPeriodicFeishuDigest,
 } from "./alerts";
 import { flushPendingLeaveAlerts } from "./alerts/attendanceSync";
-import { buildAndStoreMonthlyReport } from "./alerts/monthlyReport";
+import { buildAndStoreMonthlyReport, sendFinanceMonthlyReportCard } from "./alerts/monthlyReport";
 import {
   type ApprovalReportPeriod,
   inspectPurchaseApproval,
@@ -316,6 +316,10 @@ export default {
           return jsonResponse({ error: "Invalid month" }, 400, env.ALLOWED_ORIGINS);
         }
         const siteId = env.DEFAULT_SITE_ID || "guangming-01";
+        if (url.searchParams.get("notify") === "1") {
+          const result = await sendFinanceMonthlyReportCard(env, siteId, month, nowIsoUtc());
+          return jsonResponse({ ok: true, ...result }, 200, env.ALLOWED_ORIGINS);
+        }
         const { r2Key } = await buildAndStoreMonthlyReport(env, siteId, month);
         return jsonResponse({ ok: true, r2Key }, 200, env.ALLOWED_ORIGINS);
       }
