@@ -10,13 +10,14 @@ import {
   MarkdownView,
   ThemeToggle,
 } from "@aquaponics/ui";
-import { Bot, Map as MapIcon, MessageSquarePlus, RefreshCw, Send, Sparkles, User } from "lucide-react";
+import { Bot, Map as MapIcon, MessageSquarePlus, RefreshCw, Send, Sparkles, Sprout, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DraftCard } from "./components/DraftCard";
 import { LaborLedgerPanel } from "./components/LaborLedgerPanel";
 import { ReportDownloadPage } from "./components/ReportDownloadPage";
 import { RestQuickConfirmPage } from "./components/RestQuickConfirmPage";
 import { StaffFootprintPage } from "./components/StaffFootprintPage";
+import { VegManagementPage } from "./components/VegManagementPage";
 import type {
   AuthUser,
   DraftLaborPayload,
@@ -392,6 +393,10 @@ export default function App() {
     );
   }
 
+  if (pathname === "/veg") {
+    return <VegManagementPage today={today} onBackHome={() => navigateTo("/")} />;
+  }
+
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center justify-between border-b border-border bg-card px-4 py-2.5">
@@ -413,6 +418,16 @@ export default function App() {
           <Badge variant="outline" className="hidden sm:inline-flex">
             {user.name}
           </Badge>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => navigateTo("/veg")}
+            className="h-8 text-xs"
+          >
+            <Sprout className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
+            蔬菜台账
+          </Button>
           <Button
             type="button"
             variant="outline"

@@ -24,6 +24,18 @@ import {
   updateLaborLog,
 } from "./labor-service";
 import {
+  batchCreateVegContainers,
+  createVegBatch,
+  createVegEvent,
+  createVegProcurement,
+  enrichVegBatch,
+  listHydroRaceways,
+  listVegBatches,
+  listVegContainers,
+  listVegEvents,
+  listVegProcurements,
+} from "./veg-service";
+import {
   type AuthUser,
   type DraftLaborPayload,
   type DurationMode,
@@ -741,6 +753,74 @@ export default {
               },
               202,
             );
+          }
+        }
+
+        if (url.pathname.startsWith("/api/veg/")) {
+          const siteCode = env.DEFAULT_SITE_CODE || "GM01";
+          if (url.pathname === "/api/veg/overview" && request.method === "GET") {
+          const [raceways, containers, procurements, batches, events] = await Promise.all([
+            listHydroRaceways(env, siteCode),
+            listVegContainers(env, siteCode),
+            listVegProcurements(env, siteCode),
+            listVegBatches(env, siteCode),
+            listVegEvents(env, siteCode),
+          ]);
+          return jsonResponse({ raceways, containers, procurements, batches, events });
+        }
+
+        if (url.pathname === "/api/veg/containers/batch" && request.method === "POST") {
+          const body = (await request.json().catch(() => ({}))) as {
+            buildingId?: string;
+            zoneName?: string;
+            containerType?: "nursery_pot" | "substrate_bed" | "other";
+            prefix?: string;
+            startNo?: number;
+            endNo?: number;
+          };
+          const result = await batchCreateVegContainers(env, siteCode, {
+            buildingId: body.buildingId,
+            zoneName: body.zoneName,
+            containerType: body.containerType ?? "nursery_pot",
+            prefix: body.prefix,
+            startNo: Number(body.startNo ?? 1),
+            endNo: Number(body.endNo ?? 10),
+          });
+          return jsonResponse(result, 201);
+        }
+
+        if (url.pathname === "/api/veg/procurements" && request.method === "POST") {
+          const body = (await request.json().catch(() => ({}))) as Parameters<
+            typeof createVegProcurement
+          >[3];
+          const procurement = await createVegProcurement(env, user, siteCode, body);
+          return jsonResponse({ procurement }, 201);
+        }
+
+        if (url.pathname === "/api/veg/batches" && request.method === "POST") {
+          const body = (await request.json().catch(() => ({}))) as Parameters<
+            typeof createVegBatch
+          >[3];
+          const batch = await createVegBatch(env, user, siteCode, body);
+          return jsonResponse({ batch }, 201);
+        }
+
+        const vegEnrichMatch = url.pathname.match(/^\/api\/veg\/batches\/([^/]+)\/enrich$/);
+        if (vegEnrichMatch && request.method === "PATCH") {
+          const batchId = decodeURIComponent(vegEnrichMatch[1]);
+          const body = (await request.json().catch(() => ({}))) as Parameters<
+            typeof enrichVegBatch
+          >[3];
+          const batch = await enrichVegBatch(env, siteCode, batchId, body);
+          return jsonResponse({ batch });
+        }
+
+          if (url.pathname === "/api/veg/events" && request.method === "POST") {
+            const body = (await request.json().catch(() => ({}))) as Parameters<
+              typeof createVegEvent
+            >[3];
+            const result = await createVegEvent(env, user, siteCode, body);
+            return jsonResponse(result, 201);
           }
         }
 
