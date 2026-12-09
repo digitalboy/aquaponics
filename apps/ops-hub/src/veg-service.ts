@@ -164,6 +164,57 @@ function mapEvent(row: Record<string, unknown>): VegEventRow {
   };
 }
 
+const RACEWAY_LENGTH_OVERRIDES: Record<string, number> = {
+  "B3-HYDRO-NW-01": 31.23,
+  "B3-HYDRO-SW-05": 23.03,
+};
+const DEFAULT_RACEWAY_LENGTH_M = 35.03;
+
+function getRacewayMaxLengthM(assetId: string): number {
+  return RACEWAY_LENGTH_OVERRIDES[assetId] ?? DEFAULT_RACEWAY_LENGTH_M;
+}
+
+/** 校验菜池米数区间：不可为负、起始需小于结束、不可超过菜池实际总长 */
+function validateRacewayRange(
+  assetId: string | null | undefined,
+  rangeStartM: number | null | undefined,
+  rangeEndM: number | null | undefined,
+): void {
+  if (!assetId) return;
+  const maxLen = getRacewayMaxLengthM(assetId);
+  if (rangeStartM !== null && rangeStartM !== undefined) {
+    if (!Number.isFinite(rangeStartM) || rangeStartM < 0 || rangeStartM > maxLen) {
+      throw new BusinessError(`起始米数须在 0 ~ ${maxLen} 米之间。`, 400);
+    }
+  }
+  if (rangeEndM !== null && rangeEndM !== undefined) {
+    if (!Number.isFinite(rangeEndM) || rangeEndM <= 0 || rangeEndM > maxLen) {
+      throw new BusinessError(`结束米数须在 0 ~ ${maxLen} 米之间（该池总长 ${maxLen} 米）。`, 400);
+    }
+  }
+  if (
+    rangeStartM !== null &&
+    rangeStartM !== undefined &&
+    rangeEndM !== null &&
+    rangeEndM !== undefined &&
+    rangeStartM >= rangeEndM
+  ) {
+    throw new BusinessError("起始米数必须小于结束米数，请检查是否填反了。", 400);
+  }
+}
+
+function rangesOverlap(
+  aStart: number | null,
+  aEnd: number | null,
+  bStart: number | null,
+  bEnd: number | null,
+): boolean {
+  if (aStart === null || aEnd === null || bStart === null || bEnd === null) {
+    return true;
+  }
+  return aStart < bEnd && bStart < aEnd;
+}
+
 /** 读取全厂共享 assets 表中的固定水培菜池清单 */
 export async function listHydroRaceways(
   env: Env,
@@ -177,11 +228,15 @@ export async function listHydroRaceways(
   )
     .bind(siteCode)
     .all<Record<string, unknown>>();
-  return (res.results ?? []).map((r) => ({
-    id: String(r.id),
-    name: String(r.name),
-    lifecycleStatus: String(r.lifecycle_status ?? "in_use"),
-  }));
+  return (res.results ?? []).map((r) => {
+    const id = String(r.id);
+    return {
+      id,
+      name: String(r.name),
+      lifecycleStatus: String(r.lifecycle_status ?? "in_use"),
+      maxLengthM: getRacewayMaxLengthM(id),
+    };
+  });
 }
 
 export async function listVegContainers(env: Env, siteCode: string): Promise<VegContainerRow[]> {
@@ -256,7 +311,9 @@ export async function listVegProcurements(
   siteCode: string,
 ): Promise<VegProcurementRow[]> {
   const res = await env.CORE_DB.prepare(
-    `SELECT * FROM veg_procurements WHERE site_code = ? ORDER BY created_at_utc DESC LIMIT 100`,
+    `SELECT * FROM veg_procurements
+     WHERE site_code = ? AND record_status = 'active'
+     ORDER BY created_at_utc DESC LIMIT 100`,
   )
     .bind(siteCode)
     .all<Record<string, unknown>>();
@@ -328,7 +385,7 @@ export async function listVegBatches(
   siteCode: string,
   options?: { status?: string; completeness?: string },
 ): Promise<VegBatchRow[]> {
-  const conditions = [`site_code = ?`];
+  const conditions = [`site_code = ?`, `record_status = 'active'`];
   const binds: unknown[] = [siteCode];
   if (options?.status) {
     conditions.push(`status = ?`);
@@ -395,6 +452,13 @@ export async function createVegBatch(
   const cropName = input.cropName.trim();
   if (!cropName) {
     throw new BusinessError("请填写蔬菜品种名称。", 400);
+  }
+  if (input.allocation?.targetType === "asset_raceway") {
+    validateRacewayRange(
+      input.allocation.assetId,
+      input.allocation.rangeStartM,
+      input.allocation.rangeEndM,
+    );
   }
   const now = nowIsoUtc();
   const id = newVegId("vb");
@@ -560,7 +624,9 @@ export async function enrichVegBatch(
 
 export async function listVegEvents(env: Env, siteCode: string): Promise<VegEventRow[]> {
   const res = await env.CORE_DB.prepare(
-    `SELECT * FROM veg_events WHERE site_code = ? ORDER BY occurred_at_utc DESC LIMIT 120`,
+    `SELECT * FROM veg_events
+     WHERE site_code = ? AND record_status = 'active'
+     ORDER BY occurred_at_utc DESC LIMIT 120`,
   )
     .bind(siteCode)
     .all<Record<string, unknown>>();
@@ -591,6 +657,7 @@ export async function createVegEvent(
     rawNote: string;
     autoCreatePlaceholderBatch?: boolean;
     placeholderCropName?: string;
+    clearMode?: "full_batch" | "partial_only";
   },
 ): Promise<{ event: VegEventRow; autoCreatedBatchId: string | null }> {
   const rawNote = input.rawNote.trim();
@@ -605,27 +672,46 @@ export async function createVegEvent(
   if (!batchId && !assetId && !containerId) {
     throw new BusinessError("请至少选择一个菜池、育苗花盆或种植批次。", 400);
   }
+  if (assetId) {
+    validateRacewayRange(assetId, input.rangeStartM, input.rangeEndM);
+  }
 
-  // 若未指定 batchId，尝试匹配该位置唯一活跃批次
+  // 若未指定 batchId，尝试匹配该位置活跃批次；若有多批混种，则按米数区间重叠自动定位
   if (!batchId && (assetId || containerId)) {
     const activeAlloc = assetId
       ? await env.CORE_DB.prepare(
-          `SELECT batch_id FROM veg_batch_allocations
-           WHERE site_code = ? AND asset_id = ? AND cleared_at_utc IS NULL
-           ORDER BY placed_at_utc DESC LIMIT 2`,
+          `SELECT a.batch_id, a.range_start_m, a.range_end_m
+           FROM veg_batch_allocations a
+           INNER JOIN veg_batches b ON b.id = a.batch_id
+           WHERE a.site_code = ? AND a.asset_id = ? AND a.cleared_at_utc IS NULL AND b.record_status = 'active'
+           ORDER BY a.placed_at_utc DESC`,
         )
           .bind(siteCode, assetId)
           .all<Record<string, unknown>>()
       : await env.CORE_DB.prepare(
-          `SELECT batch_id FROM veg_batch_allocations
-           WHERE site_code = ? AND container_id = ? AND cleared_at_utc IS NULL
-           ORDER BY placed_at_utc DESC LIMIT 2`,
+          `SELECT a.batch_id, a.range_start_m, a.range_end_m
+           FROM veg_batch_allocations a
+           INNER JOIN veg_batches b ON b.id = a.batch_id
+           WHERE a.site_code = ? AND a.container_id = ? AND a.cleared_at_utc IS NULL AND b.record_status = 'active'
+           ORDER BY a.placed_at_utc DESC`,
         )
           .bind(siteCode, containerId)
           .all<Record<string, unknown>>();
     const rows = activeAlloc.results ?? [];
     if (rows.length === 1) {
       batchId = String(rows[0].batch_id);
+    } else if (rows.length > 1 && (input.rangeStartM !== undefined || input.rangeEndM !== undefined)) {
+      const matched = rows.filter((r) =>
+        rangesOverlap(
+          input.rangeStartM ?? null,
+          input.rangeEndM ?? null,
+          r.range_start_m !== null && r.range_start_m !== undefined ? Number(r.range_start_m) : null,
+          r.range_end_m !== null && r.range_end_m !== undefined ? Number(r.range_end_m) : null,
+        ),
+      );
+      if (matched.length === 1) {
+        batchId = String(matched[0].batch_id);
+      }
     } else if (rows.length === 0 && input.autoCreatePlaceholderBatch) {
       const placeholder = await createVegBatch(env, user, siteCode, {
         cropName: input.placeholderCropName?.trim() || "待补全蔬菜",
@@ -681,8 +767,8 @@ export async function createVegEvent(
     )
     .run();
 
-  // 若事件为清池/清盆，顺手释放活跃占用
-  if (input.eventType === "clear" && batchId) {
+  // 若事件为整批清池/清盆，释放活跃占用并关闭批次；局部清理则保留批次继续生长
+  if (input.eventType === "clear" && batchId && input.clearMode !== "partial_only") {
     await env.CORE_DB.prepare(
       `UPDATE veg_batch_allocations SET cleared_at_utc = ?, updated_at_utc = ? WHERE batch_id = ? AND cleared_at_utc IS NULL`,
     )
@@ -699,4 +785,49 @@ export async function createVegEvent(
     .bind(id)
     .first<Record<string, unknown>>();
   return { event: mapEvent(row!), autoCreatedBatchId };
+}
+
+/** 软删除（作废）误录的进货账、批次或事件记录 */
+export async function softDeleteVegRecord(
+  env: Env,
+  siteCode: string,
+  kind: "procurement" | "batch" | "event",
+  id: string,
+): Promise<void> {
+  const now = nowIsoUtc();
+  if (kind === "procurement") {
+    const res = await env.CORE_DB.prepare(
+      `UPDATE veg_procurements SET record_status = 'deleted', updated_at_utc = ? WHERE id = ? AND site_code = ? AND record_status = 'active'`,
+    )
+      .bind(now, id, siteCode)
+      .run();
+    if ((res.meta?.changes ?? 0) === 0) {
+      throw new BusinessError("未找到可作废的进货记录。", 404);
+    }
+    return;
+  }
+  if (kind === "batch") {
+    const res = await env.CORE_DB.prepare(
+      `UPDATE veg_batches SET record_status = 'deleted', updated_at_utc = ? WHERE id = ? AND site_code = ? AND record_status = 'active'`,
+    )
+      .bind(now, id, siteCode)
+      .run();
+    if ((res.meta?.changes ?? 0) === 0) {
+      throw new BusinessError("未找到可作废的种植批次。", 404);
+    }
+    await env.CORE_DB.prepare(
+      `UPDATE veg_batch_allocations SET cleared_at_utc = ?, updated_at_utc = ? WHERE batch_id = ? AND cleared_at_utc IS NULL`,
+    )
+      .bind(now, now, id)
+      .run();
+    return;
+  }
+  const res = await env.CORE_DB.prepare(
+    `UPDATE veg_events SET record_status = 'deleted' WHERE id = ? AND site_code = ? AND record_status = 'active'`,
+  )
+    .bind(id, siteCode)
+    .run();
+  if ((res.meta?.changes ?? 0) === 0) {
+    throw new BusinessError("未找到可作废的流水记录。", 404);
+  }
 }

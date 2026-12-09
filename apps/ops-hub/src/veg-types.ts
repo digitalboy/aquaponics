@@ -26,6 +26,7 @@ export interface HydroRacewayAsset {
   id: string;
   name: string;
   lifecycleStatus: string;
+  maxLengthM: number;
 }
 
 export interface VegContainerRow {

@@ -15,7 +15,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@aquaponics/ui";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Plus, RefreshCw, Sprout } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Plus, RefreshCw, Sprout, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type {
   HydroRacewayAsset,
@@ -121,12 +121,14 @@ export function VegManagementPage({
   const [eventTargetMode, setEventTargetMode] = useState<"raceway" | "container">("raceway");
   const [eventAssetId, setEventAssetId] = useState("");
   const [eventContainerId, setEventContainerId] = useState("");
+  const [eventBatchId, setEventBatchId] = useState("");
   const [eventRangeStart, setEventRangeStart] = useState("");
   const [eventRangeEnd, setEventRangeEnd] = useState("");
   const [eventSlotLabel, setEventSlotLabel] = useState("");
   const [eventNote, setEventNote] = useState("");
   const [autoPlaceholder, setAutoPlaceholder] = useState(true);
   const [placeholderCrop, setPlaceholderCrop] = useState("");
+  const [partialClearOnly, setPartialClearOnly] = useState(false);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -302,6 +304,27 @@ export function VegManagementPage({
     }
   };
 
+  const handleSoftDelete = async (
+    kind: "procurements" | "batches" | "events",
+    id: string,
+    label: string,
+  ) => {
+    if (!window.confirm(`确定要作废「${label}」吗？作废后将不再显示在台账中。`)) return;
+    setSaving(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/veg/${kind}/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "作废失败");
+      showSuccess("已作废该条记录");
+      await loadOverview();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "作废失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleCreateEvent = async () => {
     setSaving(true);
     setErrorMsg("");
@@ -311,6 +334,7 @@ export function VegManagementPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           eventType,
+          batchId: eventBatchId || null,
           assetId: eventTargetMode === "raceway" ? eventAssetId || null : null,
           containerId: eventTargetMode === "container" ? eventContainerId || null : null,
           rangeStartM: eventRangeStart !== "" ? Number(eventRangeStart) : null,
@@ -319,6 +343,7 @@ export function VegManagementPage({
           rawNote: eventNote,
           autoCreatePlaceholderBatch: autoPlaceholder,
           placeholderCropName: placeholderCrop,
+          clearMode: eventType === "clear" && partialClearOnly ? "partial_only" : "full_batch",
         }),
       });
       const json = (await res.json()) as {
@@ -327,9 +352,11 @@ export function VegManagementPage({
       };
       if (!res.ok) throw new Error(json.error || "记录提交失败");
       setEventNote("");
+      setEventBatchId("");
       setEventRangeStart("");
       setEventRangeEnd("");
       setEventSlotLabel("");
+      setPartialClearOnly(false);
       showSuccess(
         json.autoCreatedBatchId
           ? "已记录情况，并自动建了一条待补全占位批次"
@@ -342,6 +369,16 @@ export function VegManagementPage({
       setSaving(false);
     }
   };
+
+  const selectedRacewayForBatch = (data?.raceways ?? []).find((r) => r.id === targetAssetId);
+  const selectedRacewayForEvent = (data?.raceways ?? []).find((r) => r.id === eventAssetId);
+  const candidateBatchesAtEventTarget = (data?.batches ?? []).filter((b) =>
+    (b.allocations ?? []).some((a) =>
+      eventTargetMode === "raceway"
+        ? a.assetId === eventAssetId
+        : a.containerId === eventContainerId,
+    ),
+  );
 
   if (loading && !data) {
     return (
@@ -447,7 +484,12 @@ export function VegManagementPage({
                 {targetType === "asset_raceway" ? (
                   <>
                     <div className="space-y-1">
-                      <Label>选择菜池</Label>
+                      <Label>
+                        选择菜池
+                        {selectedRacewayForBatch
+                          ? `（总长 ${selectedRacewayForBatch.maxLengthM} 米）`
+                          : ""}
+                      </Label>
                       <select
                         className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                         value={targetAssetId}
@@ -465,6 +507,9 @@ export function VegManagementPage({
                         <Label>起始米数</Label>
                         <Input
                           type="number"
+                          min={0}
+                          max={selectedRacewayForBatch?.maxLengthM ?? 36}
+                          step="0.5"
                           placeholder="0"
                           value={rangeStartM}
                           onChange={(e) => setRangeStartM(e.target.value)}
@@ -474,7 +519,10 @@ export function VegManagementPage({
                         <Label>结束米数</Label>
                         <Input
                           type="number"
-                          placeholder="10"
+                          min={0}
+                          max={selectedRacewayForBatch?.maxLengthM ?? 36}
+                          step="0.5"
+                          placeholder={String(selectedRacewayForBatch?.maxLengthM ?? 10)}
                           value={rangeEndM}
                           onChange={(e) => setRangeEndM(e.target.value)}
                         />
@@ -604,21 +652,36 @@ export function VegManagementPage({
                           <Badge variant="outline">{CULTIVATION_LABELS[b.cultivationMode]}</Badge>
                           <Badge variant={meta.variant}>{meta.label}</Badge>
                         </div>
-                        {b.completenessStatus !== "complete" && (
+                        <div className="flex items-center gap-1.5">
+                          {b.completenessStatus !== "complete" && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setEnrichingBatchId(isEnriching ? null : b.id);
+                                setEnrichProcId(b.sourceProcurementId ?? "");
+                                setEnrichParentId(b.parentBatchId ?? "");
+                                setEnrichDate(b.startedDateApprox ?? "");
+                              }}
+                            >
+                              {isEnriching ? "收起" : "补充来源 / 日期"}
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setEnrichingBatchId(isEnriching ? null : b.id);
-                              setEnrichProcId(b.sourceProcurementId ?? "");
-                              setEnrichParentId(b.parentBatchId ?? "");
-                              setEnrichDate(b.startedDateApprox ?? "");
-                            }}
+                            variant="ghost"
+                            className="text-muted-foreground hover:text-destructive"
+                            disabled={saving}
+                            onClick={() =>
+                              void handleSoftDelete("batches", b.id, `${b.cropName} (${b.batchCode})`)
+                            }
+                            title="作废该条批次"
                           >
-                            {isEnriching ? "收起" : "补充来源 / 日期"}
+                            <Trash2 className="h-3.5 w-3.5" />
                           </Button>
-                        )}
+                        </div>
                       </div>
                       <div className="text-xs text-muted-foreground">
                         位置：
@@ -761,11 +824,19 @@ export function VegManagementPage({
 
                 {eventTargetMode === "raceway" ? (
                   <div className="space-y-1">
-                    <Label>选择菜池</Label>
+                    <Label>
+                      选择菜池
+                      {selectedRacewayForEvent
+                        ? `（总长 ${selectedRacewayForEvent.maxLengthM} 米）`
+                        : ""}
+                    </Label>
                     <select
                       className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                       value={eventAssetId}
-                      onChange={(e) => setEventAssetId(e.target.value)}
+                      onChange={(e) => {
+                        setEventAssetId(e.target.value);
+                        setEventBatchId("");
+                      }}
                     >
                       {(data?.raceways ?? []).map((r) => (
                         <option key={r.id} value={r.id}>
@@ -780,11 +851,32 @@ export function VegManagementPage({
                     <select
                       className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                       value={eventContainerId}
-                      onChange={(e) => setEventContainerId(e.target.value)}
+                      onChange={(e) => {
+                        setEventContainerId(e.target.value);
+                        setEventBatchId("");
+                      }}
                     >
                       {(data?.containers ?? []).map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.code}（{c.name}）
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {candidateBatchesAtEventTarget.length > 0 && (
+                  <div className="space-y-1">
+                    <Label>对应哪批菜（该位置当前有 {candidateBatchesAtEventTarget.length} 批）</Label>
+                    <select
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      value={eventBatchId}
+                      onChange={(e) => setEventBatchId(e.target.value)}
+                    >
+                      <option value="">自动按米数范围匹配</option>
+                      {candidateBatchesAtEventTarget.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.cropName} ({b.batchCode})
                         </option>
                       ))}
                     </select>
@@ -832,21 +924,34 @@ export function VegManagementPage({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={autoPlaceholder}
-                      onChange={(e) => setAutoPlaceholder(e.target.checked)}
-                    />
-                    如果该位置还没建档，自动生成“待补全来源”占位批次
-                  </label>
-                  {autoPlaceholder && (
-                    <Input
-                      className="h-8 w-44 text-xs"
-                      placeholder="蔬菜名(选填，如西洋菜)"
-                      value={placeholderCrop}
-                      onChange={(e) => setPlaceholderCrop(e.target.value)}
-                    />
+                  {eventType === "clear" ? (
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={partialClearOnly}
+                        onChange={(e) => setPartialClearOnly(e.target.checked)}
+                      />
+                      仅记录局部清理（不关闭整批，剩余菜继续长）
+                    </label>
+                  ) : (
+                    <>
+                      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={autoPlaceholder}
+                          onChange={(e) => setAutoPlaceholder(e.target.checked)}
+                        />
+                        如果该位置还没建档，自动生成“待补全来源”占位批次
+                      </label>
+                      {autoPlaceholder && (
+                        <Input
+                          className="h-8 w-44 text-xs"
+                          placeholder="蔬菜名(选填，如西洋菜)"
+                          value={placeholderCrop}
+                          onChange={(e) => setPlaceholderCrop(e.target.value)}
+                        />
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -886,9 +991,28 @@ export function VegManagementPage({
                           {ev.slotLabel ? ` · ${ev.slotLabel}` : ""}
                         </span>
                       </div>
-                      <span className="text-xs text-muted-foreground">
-                        {ev.recorderName} · {ev.occurredAtUtc.slice(0, 10)}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {ev.recorderName} · {ev.occurredAtUtc.slice(0, 10)}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-1.5 text-muted-foreground hover:text-destructive"
+                          disabled={saving}
+                          onClick={() =>
+                            void handleSoftDelete(
+                              "events",
+                              ev.id,
+                              `${EVENT_TYPE_LABELS[ev.eventType]} - ${ev.rawNote.slice(0, 12)}`,
+                            )
+                          }
+                          title="作废该条记录"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
                     <div className="text-xs text-foreground/90">{ev.rawNote}</div>
                   </CardContent>
@@ -983,8 +1107,23 @@ export function VegManagementPage({
                       <span className="mx-2 text-muted-foreground">·</span>
                       <span className="text-muted-foreground">供应商：{p.supplierName}</span>
                     </div>
-                    <div className="text-xs text-muted-foreground">
-                      {p.quantity ?? "-"} {p.unit} · {p.arrivedDateApprox || "日期未填"}
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>
+                        {p.quantity ?? "-"} {p.unit} · {p.arrivedDateApprox || "日期未填"}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-1.5 text-muted-foreground hover:text-destructive"
+                        disabled={saving}
+                        onClick={() =>
+                          void handleSoftDelete("procurements", p.id, `${p.supplierName} ${p.itemName}`)
+                        }
+                        title="作废该条进货账"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>

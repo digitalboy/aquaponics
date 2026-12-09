@@ -34,6 +34,7 @@ import {
   listVegContainers,
   listVegEvents,
   listVegProcurements,
+  softDeleteVegRecord,
 } from "./veg-service";
 import {
   type AuthUser,
@@ -821,6 +822,21 @@ export default {
             >[3];
             const result = await createVegEvent(env, user, siteCode, body);
             return jsonResponse(result, 201);
+          }
+
+          const vegDeleteMatch = url.pathname.match(
+            /^\/api\/veg\/(procurements|batches|events)\/([^/]+)$/,
+          );
+          if (vegDeleteMatch && request.method === "DELETE") {
+            const kindMap = {
+              procurements: "procurement",
+              batches: "batch",
+              events: "event",
+            } as const;
+            const kind = kindMap[vegDeleteMatch[1] as keyof typeof kindMap];
+            const id = decodeURIComponent(vegDeleteMatch[2]);
+            await softDeleteVegRecord(env, siteCode, kind, id);
+            return jsonResponse({ ok: true });
           }
         }
 
