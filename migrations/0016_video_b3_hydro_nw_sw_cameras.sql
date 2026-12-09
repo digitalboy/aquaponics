@@ -1,6 +1,6 @@
 -- 0016_video_b3_hydro_nw_sw_cameras.sql
 -- 接入 B3 新增两路摄像头：
--- 1. B3-CAM-HYDRO-NW-01 (192.168.0.203, 原 OSD: 门口 -> B3-西北区-向东南)
+-- 1. B3-CAM-HYDRO-NW-01 (192.168.0.203, 原 OSD: 门口 -> B3-西北区-向东北)
 -- 2. B3-CAM-HYDRO-SW-01 (192.168.0.212, 原 OSD: 鱼池2 -> B3-西南区-向东)
 
 INSERT INTO cameras (
@@ -8,8 +8,8 @@ INSERT INTO cameras (
   stream_mode, audio_enabled, online_status, created_at, updated_at
 ) VALUES
   (
-    'B3-CAM-HYDRO-NW-01', 'guangming-01', 'B3 · 西北区（向东南）', 'hydro', 'public_trace', '192.168.0.203', 102,
-    'on-demand', 0, 'unknown', '2026-12-09T09:07:00.000Z', '2026-12-09T09:07:00.000Z'
+    'B3-CAM-HYDRO-NW-01', 'guangming-01', 'B3 · 西北区（向东北）', 'hydro', 'public_trace', '192.168.0.203', 102,
+    'on-demand', 0, 'unknown', '2026-12-09T09:07:00.000Z', '2026-12-09T09:22:00.000Z'
   ),
   (
     'B3-CAM-HYDRO-SW-01', 'guangming-01', 'B3 · 西南区（向东）', 'hydro', 'public_trace', '192.168.0.212', 102,
@@ -29,8 +29,8 @@ INSERT INTO assets (
   id, name, category, category_label, quantity, completeness_status, lifecycle_status, source_note, reported_by_name, created_at_utc, updated_at_utc
 ) VALUES
   (
-    'B3-CAM-HYDRO-NW-01', 'B3 · 西北区（向东南）', 'camera', '视频监控', 1, 'draft_discovered', 'in_use',
-    'IP:192.168.0.203 | OSD:B3-西北区-向东南 | NVR通道:1', '系统标准库同步', '2026-12-09T09:07:00.000Z', '2026-12-09T09:07:00.000Z'
+    'B3-CAM-HYDRO-NW-01', 'B3 · 西北区（向东北）', 'camera', '视频监控', 1, 'draft_discovered', 'in_use',
+    'IP:192.168.0.203 | OSD:B3-西北区-向东北 | NVR通道:1', '系统标准库同步', '2026-12-09T09:07:00.000Z', '2026-12-09T09:22:00.000Z'
   ),
   (
     'B3-CAM-HYDRO-SW-01', 'B3 · 西南区（向东）', 'camera', '视频监控', 1, 'draft_discovered', 'in_use',
