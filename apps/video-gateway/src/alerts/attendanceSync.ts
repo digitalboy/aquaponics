@@ -70,6 +70,124 @@ function resolvePunchWindow(minsOfDay: number): { punchType: PunchType; label: s
   return null;
 }
 
+const PUNCH_LABELS: Record<PunchType, string> = {
+  am_in: "上午上班",
+  am_out: "上午下班",
+  pm_in: "下午上班",
+  pm_out: "下午下班",
+};
+
+async function sendPunchAckCardWithBalance(
+  env: Env,
+  params: {
+    siteId: string;
+    openId: string;
+    personName: string;
+    punchType: PunchType;
+    punchAtUtc: string;
+    camName: string;
+    joinedAt: string | null;
+    monthlyRestDays: number | null;
+  },
+): Promise<boolean> {
+  const info = toCstInfo(params.punchAtUtc);
+  const label = PUNCH_LABELS[params.punchType];
+  const extraLines =
+    params.punchType === "pm_out" && params.joinedAt
+      ? await buildPunchRestBalanceLines(
+          env.VIDEO_DB,
+          params.siteId,
+          params.openId,
+          info.dateStr,
+          Number(params.monthlyRestDays ?? 4),
+        )
+      : [];
+
+  return sendAttendanceAlertBot(
+    env,
+    `✅ ${params.personName} 已完成${label}打卡`,
+    [
+      `**${params.personName}** 已经打卡成功。`,
+      `- **班次**：${label}`,
+      `- **时间**：${info.dateStr} ${info.hhmm}（北京时间）`,
+      `- **位置**：${params.camName}`,
+      ...extraLines,
+    ],
+    "green",
+  );
+}
+
+/** 处理通过 alert_states (alert_type='attendance_resend_punch', status='firing') 触发的单次打卡卡片补发请求 */
+async function processPendingResendPunchCards(
+  env: Env,
+  siteId: string,
+  nowIso: string,
+): Promise<void> {
+  const { results: pending } = await env.VIDEO_DB.prepare(
+    `SELECT alert_key, last_message
+     FROM alert_states
+     WHERE site_id = ?1 AND alert_type = 'attendance_resend_punch' AND status = 'firing'`,
+  )
+    .bind(siteId)
+    .all<{ alert_key: string; last_message: string | null }>();
+
+  for (const job of pending ?? []) {
+    const parts = (job.last_message ?? "").split("|");
+    const workDate = parts[0]?.trim();
+    const personId = parts[1]?.trim();
+    const punchType = parts[2]?.trim() as PunchType | undefined;
+    if (!workDate || !personId || !punchType || !(punchType in PUNCH_LABELS)) continue;
+
+    const [rec, staff] = await Promise.all([
+      env.VIDEO_DB.prepare(
+        `SELECT r.punch_at, r.cam_id, c.name AS cam_name
+         FROM attendance_records r
+         LEFT JOIN cameras c ON c.site_id = r.site_id AND c.cam_id = r.cam_id
+         WHERE r.site_id = ?1 AND r.person_id = ?2 AND r.work_date = ?3 AND r.punch_type = ?4
+         ORDER BY r.punch_at DESC
+         LIMIT 1`,
+      )
+        .bind(siteId, personId, workDate, punchType)
+        .first<{ punch_at: string; cam_id: string | null; cam_name: string | null }>(),
+      env.VIDEO_DB.prepare(
+        `SELECT name, joined_at, monthly_rest_days
+         FROM staff_faces
+         WHERE site_id = ?1 AND person_id = ?2
+         LIMIT 1`,
+      )
+        .bind(siteId, personId)
+        .first<{ name: string; joined_at: string | null; monthly_rest_days: number | null }>(),
+    ]);
+
+    if (!rec || !staff) continue;
+
+    const sent = await sendPunchAckCardWithBalance(env, {
+      siteId,
+      openId: personId,
+      personName: staff.name,
+      punchType,
+      punchAtUtc: rec.punch_at,
+      camName: rec.cam_name || rec.cam_id || "人工补卡",
+      joinedAt: staff.joined_at,
+      monthlyRestDays: staff.monthly_rest_days,
+    });
+
+    if (sent) {
+      await upsertAlertState(env.VIDEO_DB, {
+        alertKey: job.alert_key,
+        siteId,
+        alertType: "attendance_resend_punch",
+        status: "ok",
+        lastTriggeredAt: nowIso,
+        lastNotifiedAt: nowIso,
+        lastResolvedAt: nowIso,
+        lastMessage: `${job.last_message} (resent)`,
+        updatedAt: nowIso,
+      });
+    }
+  }
+}
+
 /**
  * 将摄像头识别到的指定考勤人员（attendance_enabled=1）写入自有 D1 数据库考勤表 attendance_records，
  * 并在上下班关键班次首次识别成功时向群机器人推送“某某某已打卡成功”绿色确认卡片。
@@ -151,29 +269,16 @@ export async function syncSightingsToFeishuAttendance(
       updatedAt: now,
     });
 
-    const extraLines =
-      win.punchType === "pm_out" && cfg.joined_at
-        ? await buildPunchRestBalanceLines(
-            env.VIDEO_DB,
-            siteId,
-            openId,
-            info.dateStr,
-            Number(cfg.monthly_rest_days ?? 4),
-          )
-        : [];
-
-    await sendAttendanceAlertBot(
-      env,
-      `✅ ${cfg.name} 已完成${win.label}打卡`,
-      [
-        `**${cfg.name}** 已经打卡成功。`,
-        `- **班次**：${win.label}`,
-        `- **时间**：${info.dateStr} ${info.hhmm}（北京时间）`,
-        `- **位置**：${item.camName || item.camId}`,
-        ...extraLines,
-      ],
-      "green",
-    );
+    await sendPunchAckCardWithBalance(env, {
+      siteId,
+      openId,
+      personName: cfg.name,
+      punchType: win.punchType,
+      punchAtUtc: item.detectedAtUtc,
+      camName: item.camName || item.camId,
+      joinedAt: cfg.joined_at,
+      monthlyRestDays: cfg.monthly_rest_days,
+    });
   }
 }
 
@@ -1033,4 +1138,5 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
   await maybeSendDailyAttendanceReport(env, siteId, staffRows, dateStr, minsOfDay, nowIso);
   await maybeSendWeeklyAttendanceReport(env, siteId, staffRows, dateStr, cstWeekday, minsOfDay, nowIso);
   await maybeNightlyCalendarSync(env, siteId, dateStr, minsOfDay, nowMs);
+  await processPendingResendPunchCards(env, siteId, nowIso);
 }
