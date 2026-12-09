@@ -21,11 +21,36 @@ interface QuickStatusData {
   }>;
 }
 
-const PERIOD_OPTIONS: Array<{ value: "full_day" | "am" | "pm"; label: string; sub: string }> = [
+const PERIOD_OPTIONS: Array<{ value: "full_day" | "am" | "pm" | "hours"; label: string; sub: string }> = [
   { value: "full_day", label: "全天休息", sub: "8 小时" },
   { value: "am", label: "上午休息", sub: "4.5 小时" },
   { value: "pm", label: "下午休息", sub: "3.5 小时" },
+  { value: "hours", label: "按小时请假", sub: "晚来 / 早走" },
 ];
+
+type HourlySlot = "am_late" | "am_early" | "pm_late" | "pm_early";
+
+const HOURLY_SLOTS: Array<{ value: HourlySlot; label: string }> = [
+  { value: "am_late", label: "上午晚来" },
+  { value: "am_early", label: "上午早走" },
+  { value: "pm_late", label: "下午晚来" },
+  { value: "pm_early", label: "下午早走" },
+];
+
+const HOURLY_HOURS = [0.5, 1, 1.5, 2, 3];
+
+function describeHourlyTime(slot: HourlySlot, hours: number): string {
+  const mins = Math.round(hours * 60);
+  const toHhmm = (baseMins: number) => {
+    const h = Math.floor(baseMins / 60);
+    const m = baseMins % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  };
+  if (slot === "am_late") return `上午 ${toHhmm(7 * 60 + mins)} 前到岗即可（请假 ${hours} 小时）`;
+  if (slot === "am_early") return `上午 ${toHhmm(11 * 60 + 30 - mins)} 可提前离开（请假 ${hours} 小时）`;
+  if (slot === "pm_late") return `下午 ${toHhmm(14 * 60 + mins)} 前到岗即可（请假 ${hours} 小时）`;
+  return `下午 ${toHhmm(17 * 60 + 30 - mins)} 可提前离开（请假 ${hours} 小时）`;
+}
 
 const LEAVE_TYPE_TEXT: Record<string, string> = {
   other: "本月基础休息",
@@ -62,7 +87,9 @@ export function RestQuickConfirmPage({
     rawPeriod === "am" || rawPeriod === "pm" ? rawPeriod : "full_day";
 
   const [date, setDate] = useState(initialDate);
-  const [period, setPeriod] = useState<"full_day" | "am" | "pm">(initialPeriod);
+  const [period, setPeriod] = useState<"full_day" | "am" | "pm" | "hours">(initialPeriod);
+  const [hourlySlot, setHourlySlot] = useState<HourlySlot>("am_late");
+  const [hourlyHours, setHourlyHours] = useState<number>(1);
   const [leaveType, setLeaveType] = useState<"auto" | "other" | "comp_off" | "personal" | "sick">("auto");
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(true);
@@ -106,8 +133,10 @@ export function RestQuickConfirmPage({
           personId: targetPersonId,
           date,
           period,
+          hours: period === "hours" ? hourlyHours : undefined,
+          hourlySlot: period === "hours" ? hourlySlot : undefined,
           leaveType,
-          reason: reason.trim() || "手机快捷登记休息",
+          reason: reason.trim() || (period === "hours" ? "" : "手机快捷登记休息"),
         }),
       });
       const data = (await res.json()) as { ok?: boolean; error?: string; resolvedLeaveType?: string; hours?: number };
@@ -225,7 +254,7 @@ export function RestQuickConfirmPage({
                 <div key={lv.leaveId} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
                   <div>
                     <div className="text-base font-bold">
-                      {lv.period === "full_day" ? "全天" : lv.period === "am" ? "上午" : "下午"} · {lv.hours} 小时
+                      {lv.period === "full_day" ? "全天" : lv.period === "am" ? "上午" : lv.period === "pm" ? "下午" : "按小时"} · {lv.hours} 小时
                     </div>
                     <div className="text-sm text-muted-foreground">
                       <Badge variant="secondary" className="mr-1.5 text-xs">
@@ -255,8 +284,8 @@ export function RestQuickConfirmPage({
           {canOperate && (
             <div className="space-y-4 pt-1">
               <div>
-                <div className="mb-2 text-sm font-semibold">选择休息时段</div>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="mb-2 text-sm font-semibold">选择休息 / 请假时段</div>
+                <div className="grid grid-cols-2 gap-2.5">
                   {PERIOD_OPTIONS.map((opt) => {
                     const active = period === opt.value;
                     return (
@@ -277,6 +306,52 @@ export function RestQuickConfirmPage({
                   })}
                 </div>
               </div>
+
+              {period === "hours" && (
+                <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3.5">
+                  <div>
+                    <div className="mb-1.5 text-sm font-semibold">1. 哪种情况？</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {HOURLY_SLOTS.map((s) => (
+                        <button
+                          key={s.value}
+                          type="button"
+                          onClick={() => setHourlySlot(s.value)}
+                          className={`h-12 rounded-lg border text-base font-semibold ${
+                            hourlySlot === s.value
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-foreground"
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1.5 text-sm font-semibold">2. 几小时？</div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {HOURLY_HOURS.map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => setHourlyHours(h)}
+                          className={`h-11 rounded-lg border text-sm font-bold ${
+                            hourlyHours === h
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-foreground"
+                          }`}
+                        >
+                          {h}h
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-background p-2.5 text-center text-sm font-bold text-primary">
+                    {describeHourlyTime(hourlySlot, hourlyHours)}
+                  </div>
+                </div>
+              )}
 
               {user.role === "admin" && (
                 <div>

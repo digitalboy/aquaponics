@@ -1332,14 +1332,22 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
         // 仅对已设置入职日期（正式纳入考勤排班）的员工做未到岗提醒
         if (!s.joined_at) continue;
 
-        // 1) 若员工今天已报备全天或对应半天调休/请假，免发漏打卡提醒
+        // 1) 若员工今天已报备全天、对应半天或覆盖当前检查时段的按小时请假，免发漏打卡提醒
+        const hourlyKeyword =
+          shiftCheck.tag === "am_in"
+            ? "%上午晚来%"
+            : shiftCheck.tag === "am_out"
+              ? "%上午早走%"
+              : shiftCheck.tag === "pm_in"
+                ? "%下午晚来%"
+                : "%下午早走%";
         const onLeave = await env.VIDEO_DB.prepare(
           `SELECT leave_id FROM attendance_leaves
            WHERE site_id = ?1 AND person_id = ?2 AND leave_date = ?3
-             AND (period = 'full_day' OR period = ?4)
+             AND (period = 'full_day' OR period = ?4 OR (period = 'hours' AND COALESCE(reason, '') LIKE ?5))
            LIMIT 1`,
         )
-          .bind(siteId, s.open_id, dateStr, shiftCheck.half)
+          .bind(siteId, s.open_id, dateStr, shiftCheck.half, hourlyKeyword)
           .first<{ leave_id: string }>();
         if (onLeave) continue;
 

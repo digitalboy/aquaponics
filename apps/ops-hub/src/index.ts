@@ -393,7 +393,9 @@ export default {
           const body = (await request.json().catch(() => null)) as {
             personId?: string;
             date?: string;
-            period?: "full_day" | "am" | "pm";
+            period?: "full_day" | "am" | "pm" | "hours";
+            hours?: number;
+            hourlySlot?: "am_late" | "am_early" | "pm_late" | "pm_early";
             leaveType?: "auto" | "other" | "comp_off" | "personal" | "sick";
             reason?: string;
           } | null;
@@ -405,6 +407,8 @@ export default {
               personId: body.personId,
               date: body.date,
               period: body.period,
+              hours: body.hours,
+              hourlySlot: body.hourlySlot,
               leaveType: body.leaveType ?? "auto",
               reason: body.reason,
             });

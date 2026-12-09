@@ -550,19 +550,20 @@ export async function queryEmployeeMonthlyCalendar(
       }
     }
 
+    const allow = parseHourlyAllowances(dayLeaves);
     if (!hasAmLeave) {
-      if (amInMins !== null && amInMins > 7 * 60 + 10) {
+      if (amInMins !== null && amInMins > 7 * 60 + 10 + allow.amLateMins) {
         lateDetails.push(`上午迟到 (${amInHhmm})`);
       }
-      if (amOutMins !== null && amOutMins < 11 * 60 + 20) {
+      if (amOutMins !== null && amOutMins < 11 * 60 + 20 - allow.amEarlyMins) {
         earlyDetails.push(`上午早退 (${amOutHhmm})`);
       }
     }
     if (!hasPmLeave) {
-      if (pmInMins !== null && pmInMins > 14 * 60 + 10) {
+      if (pmInMins !== null && pmInMins > 14 * 60 + 10 + allow.pmLateMins) {
         lateDetails.push(`下午迟到 (${pmInHhmm})`);
       }
-      if (pmOutMins !== null && pmOutMins < 17 * 60 + 20) {
+      if (pmOutMins !== null && pmOutMins < 17 * 60 + 20 - allow.pmEarlyMins) {
         earlyDetails.push(`下午早退 (${pmOutHhmm})`);
       }
     }
@@ -641,6 +642,50 @@ const PERIOD_HOURS: Record<"full_day" | "am" | "pm", number> = {
   am: 4.5,
   pm: 3.5,
 };
+
+type HourlySlot = "am_late" | "am_early" | "pm_late" | "pm_early";
+
+const HOURLY_SLOT_LABEL: Record<HourlySlot, string> = {
+  am_late: "上午晚来",
+  am_early: "上午早走",
+  pm_late: "下午晚来",
+  pm_early: "下午早走",
+};
+
+function formatHourlySlotTag(slot: HourlySlot, hours: number): string {
+  const mins = Math.round(hours * 60);
+  const toHhmm = (baseMins: number) => {
+    const h = Math.floor(baseMins / 60);
+    const m = baseMins % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  };
+  if (slot === "am_late") return `[上午晚来 ${hours}h · ${toHhmm(7 * 60 + mins)}到]`;
+  if (slot === "am_early") return `[上午早走 ${hours}h · ${toHhmm(11 * 60 + 30 - mins)}走]`;
+  if (slot === "pm_late") return `[下午晚来 ${hours}h · ${toHhmm(14 * 60 + mins)}到]`;
+  return `[下午早走 ${hours}h · ${toHhmm(17 * 60 + 30 - mins)}走]`;
+}
+
+function parseHourlyAllowances(leaves: Array<{ period: string; hours: number; reason: string | null }>): {
+  amLateMins: number;
+  amEarlyMins: number;
+  pmLateMins: number;
+  pmEarlyMins: number;
+} {
+  let amLateMins = 0;
+  let amEarlyMins = 0;
+  let pmLateMins = 0;
+  let pmEarlyMins = 0;
+  for (const l of leaves) {
+    if (l.period !== "hours") continue;
+    const mins = Math.round(Number(l.hours || 0) * 60);
+    const r = l.reason || "";
+    if (r.includes("上午晚来")) amLateMins += mins;
+    else if (r.includes("上午早走")) amEarlyMins += mins;
+    else if (r.includes("下午晚来")) pmLateMins += mins;
+    else if (r.includes("下午早走")) pmEarlyMins += mins;
+  }
+  return { amLateMins, amEarlyMins, pmLateMins, pmEarlyMins };
+}
 
 function isManagerOrSelf(user: AuthUser, targetPersonId: string): boolean {
   return user.role === "admin" || user.openId === targetPersonId;
@@ -775,7 +820,14 @@ async function queueAndFlushLeaveNotification(
     operatorName: string;
   },
 ): Promise<void> {
-  const periodLabel = payload.period === "full_day" ? "全天" : payload.period === "am" ? "上午" : "下午";
+  const periodLabel =
+    payload.period === "full_day"
+      ? "全天"
+      : payload.period === "am"
+        ? "上午"
+        : payload.period === "pm"
+          ? "下午"
+          : payload.period;
   const leaveTypeLabel = LEAVE_TYPE_LABEL[payload.leaveType] || "休息";
   const now = nowIsoUtc();
   const alertKey = `attendance_leave_notify:${payload.date}:${payload.action}:${Date.now()}`;
@@ -818,7 +870,9 @@ export async function createAttendanceLeave(
   params: {
     personId: string;
     date: string;
-    period: "full_day" | "am" | "pm";
+    period: "full_day" | "am" | "pm" | "hours";
+    hours?: number;
+    hourlySlot?: HourlySlot;
     leaveType: "auto" | "other" | "comp_off" | "personal" | "sick";
     reason?: string;
   },
@@ -827,14 +881,27 @@ export async function createAttendanceLeave(
     throw new Error("仅限本人或主管操作");
   }
   const status = await queryAttendanceQuickStatus(env, params.personId, params.date);
-  const hasConflict = status.dayLeaves.some(
-    (l) => l.period === "full_day" || params.period === "full_day" || l.period === params.period,
-  );
-  if (hasConflict) {
-    throw new Error("当天该时段已有休息或请假记录，如需调整请先撤销原记录");
+  if (params.period !== "hours") {
+    const hasConflict = status.dayLeaves.some(
+      (l) => l.period === "full_day" || params.period === "full_day" || l.period === params.period,
+    );
+    if (hasConflict) {
+      throw new Error("当天该时段已有休息或请假记录，如需调整请先撤销原记录");
+    }
+  } else if (status.dayLeaves.some((l) => l.period === "full_day")) {
+    throw new Error("当天已有全天休息记录，如需调整请先撤销原记录");
   }
 
-  const hours = PERIOD_HOURS[params.period];
+  let hours: number;
+  if (params.period === "hours") {
+    const rawH = Number(params.hours ?? 1);
+    if (!Number.isFinite(rawH) || rawH <= 0 || rawH > 8) {
+      throw new Error("请假小时数需在 0.5 ~ 8 小时之间");
+    }
+    hours = Math.round(rawH * 10) / 10;
+  } else {
+    hours = PERIOD_HOURS[params.period];
+  }
   let resolvedType: "other" | "comp_off" | "personal" | "sick";
   if (params.leaveType === "auto") {
     // 优先使用本月基础月休，不够再用往期调休余额，再不够记为请假
@@ -853,7 +920,9 @@ export async function createAttendanceLeave(
   const leaveId = `lv_${params.date.replace(/-/g, "")}_${params.personId.slice(-8)}_${params.period}_${Date.now().toString().slice(-4)}`;
   const applyMode = params.date >= toBeijingParts(Date.now()).dateStr ? "advance" : "makeup";
 
-  const finalReason = (params.reason ?? "").trim() || "手机/管理端快捷登记";
+  const slotTag = params.period === "hours" && params.hourlySlot ? formatHourlySlotTag(params.hourlySlot, hours) : "";
+  const userReason = (params.reason ?? "").trim();
+  const finalReason = [slotTag, userReason].filter(Boolean).join(" ") || "手机/管理端快捷登记";
   await env.CORE_DB.prepare(
     `INSERT INTO attendance_leaves (
        leave_id, site_id, person_id, person_name, leave_date, period, hours,
@@ -884,7 +953,7 @@ export async function createAttendanceLeave(
     personId: status.personId,
     personName: status.personName,
     date: params.date,
-    period: params.period,
+    period: params.period === "hours" && params.hourlySlot ? HOURLY_SLOT_LABEL[params.hourlySlot] : params.period,
     hours,
     leaveType: resolvedType,
     reason: finalReason,

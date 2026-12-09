@@ -167,7 +167,9 @@ export function StaffFootprintPage({
   const [hoveredCalendarDate, setHoveredCalendarDate] = useState<string | null>(null);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [adminTab, setAdminTab] = useState<"leave" | "overtime" | "normal">("leave");
-  const [adminPeriod, setAdminPeriod] = useState<"full_day" | "am" | "pm">("full_day");
+  const [adminPeriod, setAdminPeriod] = useState<"full_day" | "am" | "pm" | "hours">("full_day");
+  const [adminHourlySlot, setAdminHourlySlot] = useState<"am_late" | "am_early" | "pm_late" | "pm_early">("am_late");
+  const [adminHourlyHours, setAdminHourlyHours] = useState<number>(1);
   const [adminLeaveType, setAdminLeaveType] = useState<"auto" | "other" | "comp_off" | "personal" | "sick">("auto");
   const [adminStartTime, setAdminStartTime] = useState("17:30");
   const [adminEndTime, setAdminEndTime] = useState("20:30");
@@ -1193,7 +1195,7 @@ export function StaffFootprintPage({
                 {adminDayLeaves.map((lv) => (
                   <div key={lv.leaveId} className="flex items-center justify-between gap-2 text-sm">
                     <span>
-                      {lv.period === "full_day" ? "全天" : lv.period === "am" ? "上午" : "下午"} · {lv.hours}h
+                      {lv.period === "full_day" ? "全天" : lv.period === "am" ? "上午" : lv.period === "pm" ? "下午" : "按小时"} · {lv.hours}h
                       {lv.reason ? `（${lv.reason}）` : ""}
                     </span>
                     <Button
@@ -1231,17 +1233,18 @@ export function StaffFootprintPage({
 
             {adminTab === "leave" && (
               <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {[
                     { value: "full_day", label: "全天 (8h)" },
                     { value: "am", label: "上午 (4.5h)" },
                     { value: "pm", label: "下午 (3.5h)" },
+                    { value: "hours", label: "按小时 (晚来/早走)" },
                   ].map((p) => (
                     <button
                       key={p.value}
                       type="button"
                       onClick={() => setAdminPeriod(p.value as typeof adminPeriod)}
-                      className={`h-12 rounded-lg border text-sm font-semibold ${
+                      className={`h-11 rounded-lg border text-sm font-semibold ${
                         adminPeriod === p.value
                           ? "border-primary bg-primary/15 text-primary"
                           : "border-border bg-background"
@@ -1251,6 +1254,47 @@ export function StaffFootprintPage({
                     </button>
                   ))}
                 </div>
+                {adminPeriod === "hours" && (
+                  <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-2.5">
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { value: "am_late", label: "上午晚来" },
+                        { value: "am_early", label: "上午早走" },
+                        { value: "pm_late", label: "下午晚来" },
+                        { value: "pm_early", label: "下午早走" },
+                      ].map((s) => (
+                        <button
+                          key={s.value}
+                          type="button"
+                          onClick={() => setAdminHourlySlot(s.value as typeof adminHourlySlot)}
+                          className={`h-9 rounded border text-xs font-semibold ${
+                            adminHourlySlot === s.value
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background"
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[0.5, 1, 1.5, 2, 3].map((h) => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => setAdminHourlyHours(h)}
+                          className={`h-9 rounded border text-xs font-bold ${
+                            adminHourlyHours === h
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background"
+                          }`}
+                        >
+                          {h}h
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { value: "auto", label: "自动优先扣月休" },
@@ -1294,8 +1338,10 @@ export function StaffFootprintPage({
                           personId: selectedEmployee.personId,
                           date: selectedDate,
                           period: adminPeriod,
+                          hours: adminPeriod === "hours" ? adminHourlyHours : undefined,
+                          hourlySlot: adminPeriod === "hours" ? adminHourlySlot : undefined,
                           leaveType: adminLeaveType,
-                          reason: adminNote.trim() || "主管日历登记",
+                          reason: adminNote.trim() || (adminPeriod === "hours" ? "" : "主管日历登记"),
                         }),
                       });
                       const data = (await res.json()) as { error?: string };
@@ -1416,7 +1462,7 @@ export function StaffFootprintPage({
                           personId: selectedEmployee.personId,
                           date: selectedDate,
                           mode: "normal_day",
-                          period: adminPeriod,
+                          period: adminPeriod === "hours" ? "full_day" : adminPeriod,
                           note: adminNote.trim(),
                         }),
                       });

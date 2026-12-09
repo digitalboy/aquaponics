@@ -265,19 +265,33 @@ export async function buildAndStoreMonthlyReport(
         if (lastPm && lastPm.minsOfDay - pmIn.mins >= 10) pmOut = { mins: lastPm.minsOfDay, hhmm: lastPm.hhmm };
       }
 
-      if (!hasAmLeave && amIn && amIn.mins > 7 * 60 + 10) {
+      let amLateAllow = 0;
+      let amEarlyAllow = 0;
+      let pmLateAllow = 0;
+      let pmEarlyAllow = 0;
+      for (const lv of dayLeaves) {
+        if (lv.period !== "hours") continue;
+        const m = Math.round(Number(lv.hours || 0) * 60);
+        const r = lv.reason || "";
+        if (r.includes("上午晚来")) amLateAllow += m;
+        else if (r.includes("上午早走")) amEarlyAllow += m;
+        else if (r.includes("下午晚来")) pmLateAllow += m;
+        else if (r.includes("下午早走")) pmEarlyAllow += m;
+      }
+
+      if (!hasAmLeave && amIn && amIn.mins > 7 * 60 + 10 + amLateAllow) {
         lateCount += 1;
         detailRows.push([dStr, wd, s.name, "迟到", `上午 ${amIn.hhmm}`, "", "超出 07:10 弹性窗口"]);
       }
-      if (!hasAmLeave && amOut && amOut.mins < 11 * 60 + 20) {
+      if (!hasAmLeave && amOut && amOut.mins < 11 * 60 + 20 - amEarlyAllow) {
         earlyCount += 1;
         detailRows.push([dStr, wd, s.name, "早退", `上午 ${amOut.hhmm}`, "", "早于 11:20 下班窗口"]);
       }
-      if (!hasPmLeave && pmIn && pmIn.mins > 14 * 60 + 10) {
+      if (!hasPmLeave && pmIn && pmIn.mins > 14 * 60 + 10 + pmLateAllow) {
         lateCount += 1;
         detailRows.push([dStr, wd, s.name, "迟到", `下午 ${pmIn.hhmm}`, "", "超出 14:10 弹性窗口"]);
       }
-      if (!hasPmLeave && pmOut && pmOut.mins < 17 * 60 + 20) {
+      if (!hasPmLeave && pmOut && pmOut.mins < 17 * 60 + 20 - pmEarlyAllow) {
         earlyCount += 1;
         detailRows.push([dStr, wd, s.name, "早退", `下午 ${pmOut.hhmm}`, "", "早于 17:20 下班窗口"]);
       }
