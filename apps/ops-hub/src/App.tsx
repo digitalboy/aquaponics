@@ -14,6 +14,7 @@ import { Bot, Map as MapIcon, MessageSquarePlus, RefreshCw, Send, Sparkles, User
 import { useEffect, useRef, useState } from "react";
 import { DraftCard } from "./components/DraftCard";
 import { LaborLedgerPanel } from "./components/LaborLedgerPanel";
+import { ReportDownloadPage } from "./components/ReportDownloadPage";
 import { RestQuickConfirmPage } from "./components/RestQuickConfirmPage";
 import { StaffFootprintPage } from "./components/StaffFootprintPage";
 import type {
@@ -357,6 +358,15 @@ export default function App() {
         onLogin={() => {
           window.location.href = buildFeishuLoginUrl(window.location.href);
         }}
+      />
+    );
+  }
+
+  if (pathname === "/report" || pathname === "/api/attendance/report/download") {
+    return (
+      <ReportDownloadPage
+        defaultMonth={today.slice(0, 7)}
+        onBackHome={() => navigateTo("/map")}
       />
     );
   }

@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AuthUser } from "../types";
+import { downloadMonthlyAttendanceCsv } from "./ReportDownloadPage";
 
 interface FootprintEvent {
   sightingId: string;
@@ -769,7 +770,9 @@ export function StaffFootprintPage({
             size="sm"
             onClick={() => {
               const ym = selectedDate.slice(0, 7);
-              window.open(`/api/attendance/report/download?month=${encodeURIComponent(ym)}&refresh=1`, "_blank");
+              void downloadMonthlyAttendanceCsv(ym, true).catch((err) => {
+                setErrorMsg(err instanceof Error ? err.message : "导出月报失败");
+              });
             }}
             className="h-8 gap-1 text-xs"
             title="导出当月全员考勤汇总与明细 (Excel CSV)"

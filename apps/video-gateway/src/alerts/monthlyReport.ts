@@ -416,7 +416,7 @@ export async function sendFinanceMonthlyReportCard(
   }
 
   const { r2Key, summaries } = await buildAndStoreMonthlyReport(env, siteId, yearMonth);
-  const downloadUrl = `https://ops.guoshu.dev/api/attendance/report/download?month=${encodeURIComponent(yearMonth)}`;
+  const downloadUrl = `https://ops.guoshu.dev/report?month=${encodeURIComponent(yearMonth)}`;
 
   const summaryLines = summaries.map(
     (s) =>
