@@ -524,6 +524,32 @@ export async function queryEmployeeMonthlyCalendar(
 
     const lateDetails: string[] = [];
     const earlyDetails: string[] = [];
+    const nowCst = toBeijingParts(Date.now());
+    const canCheckAmEarly = dateStr < todayStr || nowCst.minsOfDay > 11 * 60 + 40;
+    const canCheckPmEarly = dateStr < todayStr || nowCst.minsOfDay > 17 * 60 + 40;
+
+    // 兜底：若 attendance_records 缺少 am_out / pm_out，则取该半天 face_sightings 末次现身时间辅助判定早退
+    if (amOutMins === null && !hasAmLeave && canCheckAmEarly && amInMins !== null) {
+      const amSightings = daySightings
+        .map((ms) => toBeijingParts(ms))
+        .filter((p) => p.minsOfDay >= 4 * 60 + 30 && p.minsOfDay < 11 * 60 + 40);
+      const lastAm = amSightings[amSightings.length - 1];
+      if (lastAm && lastAm.minsOfDay - amInMins >= 10) {
+        amOutMins = lastAm.minsOfDay;
+        amOutHhmm = lastAm.hhmm;
+      }
+    }
+    if (pmOutMins === null && !hasPmLeave && canCheckPmEarly && pmInMins !== null) {
+      const pmSightings = daySightings
+        .map((ms) => toBeijingParts(ms))
+        .filter((p) => p.minsOfDay >= 13 * 60 && p.minsOfDay < 17 * 60 + 40);
+      const lastPm = pmSightings[pmSightings.length - 1];
+      if (lastPm && lastPm.minsOfDay - pmInMins >= 10) {
+        pmOutMins = lastPm.minsOfDay;
+        pmOutHhmm = lastPm.hhmm;
+      }
+    }
+
     if (!hasAmLeave) {
       if (amInMins !== null && amInMins > 7 * 60 + 10) {
         lateDetails.push(`上午迟到 (${amInHhmm})`);

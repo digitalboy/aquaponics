@@ -1370,6 +1370,63 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
         ]);
 
         if (seen || manualRec) continue;
+
+        // 3) 经验教训（早退落库兜底）：
+        // 若为下班检查 (am_out / pm_out)，员工可能提前早退（<11:20 或 <17:20），导致正负 10 分钟下班窗口内无刷脸。
+        // 若该半天已有上班记录且半天内有末次现身轨迹（晚于上班 >=10 分钟），自动写入 am_out / pm_out 以便台账与日历准确记录早退。
+        if (shiftCheck.tag === "am_out" || shiftCheck.tag === "pm_out") {
+          const halfStartIso =
+            shiftCheck.tag === "am_out"
+              ? new Date(Date.parse(`${dateStr}T04:30:00.000+08:00`)).toISOString()
+              : new Date(Date.parse(`${dateStr}T13:00:00.000+08:00`)).toISOString();
+          const inTag = shiftCheck.tag === "am_out" ? "am_in" : "pm_in";
+          const [inRec, lastHalfSeen] = await Promise.all([
+            env.VIDEO_DB.prepare(
+              `SELECT punch_at FROM attendance_records
+               WHERE site_id = ?1 AND person_id = ?2 AND work_date = ?3 AND punch_type = ?4
+               LIMIT 1`,
+            )
+              .bind(siteId, s.open_id, dateStr, inTag)
+              .first<{ punch_at: string }>(),
+            env.VIDEO_DB.prepare(
+              `SELECT sighting_id, cam_id, detected_at
+               FROM face_sightings
+               WHERE site_id = ?1 AND person_id = ?2 AND detected_at >= ?3 AND detected_at < ?4
+               ORDER BY detected_at DESC
+               LIMIT 1`,
+            )
+              .bind(siteId, s.open_id, halfStartIso, shiftCheck.sinceIso)
+              .first<{ sighting_id: string; cam_id: string; detected_at: string }>(),
+          ]);
+
+          if (inRec && lastHalfSeen && Date.parse(lastHalfSeen.detected_at) - Date.parse(inRec.punch_at) >= 10 * 60_000) {
+            const recordId = `att_${dateStr.replace(/-/g, "")}_${s.open_id.slice(-8)}_${shiftCheck.tag}`;
+            const earlyInfo = toCstInfo(lastHalfSeen.detected_at);
+            await env.VIDEO_DB.prepare(
+              `INSERT OR IGNORE INTO attendance_records
+                 (record_id, site_id, person_id, person_name, work_date, punch_type, punch_at, cam_id, sighting_id,
+                  punch_source, is_makeup, note, created_at, updated_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'video_auto', 0, ?10, ?11, ?12)`,
+            )
+              .bind(
+                recordId,
+                siteId,
+                s.open_id,
+                s.name,
+                dateStr,
+                shiftCheck.tag,
+                lastHalfSeen.detected_at,
+                lastHalfSeen.cam_id,
+                lastHalfSeen.sighting_id,
+                `未在下班窗口刷脸，按该半天末次现身 (${earlyInfo.hhmm}) 自动记为早退`,
+                nowIso,
+                nowIso,
+              )
+              .run();
+            continue;
+          }
+        }
+
         const missKey = `attendance_missing:${siteId}:${shiftCheck.tag}:${dateStr}:${s.open_id}`;
         const prev = await getAlertState(env.VIDEO_DB, missKey);
         if (prev?.status === "firing") continue;
