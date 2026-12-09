@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "site_id": "guangming-01",
   "site_name": "深圳光明科学城迳口鱼菜共生数字化生产基地 (B3 + B2)",
-  "calibrated_at_utc": "2026-12-09T09:32:00.000Z",
+  "calibrated_at_utc": "2026-12-09T09:37:00.000Z",
   "base_elevation_m": {
     "value_m": 60.0,
     "status": "estimated",
@@ -634,7 +634,7 @@
       "kind": "camera_mount",
       "cam_id": "B3-CAM-HYDRO-SW-01",
       "name": "B3 · 西南区（向东）",
-      "pose": { "x_m": 8.0, "y_m": 2.5, "z_m": 16.26, "yaw_deg": 90, "status": "confirmed", "note": "用户确认：安装于 B1 立柱(8.0, 16.05)南侧支架上，距柱边15cm(距柱心21cm)，高2.5m，向东(90°)俯视西南菜池区" },
+      "pose": { "x_m": 8.0, "y_m": 2.5, "z_m": 16.26, "yaw_deg": 75, "status": "confirmed", "note": "用户确认：安装于 B1 立柱(8.0, 16.05)南侧支架上，距柱边15cm(距柱心21cm)，高2.5m，正东向南偏15°(75°)俯视西南菜池区" },
       "pitch_deg": -20
     },
     {
