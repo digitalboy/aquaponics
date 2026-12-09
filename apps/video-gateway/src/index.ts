@@ -6,6 +6,7 @@ import {
   runHealthCheckAndAlert,
   runPeriodicFeishuDigest,
 } from "./alerts";
+import { flushPendingLeaveAlerts } from "./alerts/attendanceSync";
 import {
   type ApprovalReportPeriod,
   inspectPurchaseApproval,
@@ -301,6 +302,11 @@ export default {
           return jsonResponse({ error: "Unauthorized" }, 401, env.ALLOWED_ORIGINS);
         }
         return await handleInternalFacesRoutes(request, env, url);
+      }
+
+      if (url.pathname === "/api/internal/attendance/flush-leave-alerts" && request.method === "POST") {
+        const result = await flushPendingLeaveAlerts(env);
+        return jsonResponse({ ok: true, ...result }, 200, env.ALLOWED_ORIGINS);
       }
 
       if (url.pathname.startsWith("/api/internal/agent/")) {

@@ -735,6 +735,54 @@ export async function queryAttendanceQuickStatus(
   };
 }
 
+async function queueAndFlushLeaveNotification(
+  env: Env,
+  payload: {
+    action: "apply" | "cancel";
+    personName: string;
+    date: string;
+    period: string;
+    hours: number;
+    leaveType: string;
+    reason?: string;
+    operatorName: string;
+  },
+): Promise<void> {
+  const periodLabel = payload.period === "full_day" ? "全天" : payload.period === "am" ? "上午" : "下午";
+  const leaveTypeLabel = LEAVE_TYPE_LABEL[payload.leaveType] || "休息";
+  const now = nowIsoUtc();
+  const alertKey = `attendance_leave_notify:${payload.date}:${payload.action}:${Date.now()}`;
+  const msgJson = JSON.stringify({
+    action: payload.action,
+    personName: payload.personName,
+    date: payload.date,
+    periodLabel,
+    hours: payload.hours,
+    leaveTypeLabel,
+    reason: payload.reason || "",
+    operatorName: payload.operatorName,
+  });
+
+  await env.CORE_DB.prepare(
+    `INSERT OR REPLACE INTO alert_states (
+       alert_key, site_id, alert_type, status,
+       last_triggered_at, last_notified_at, last_resolved_at, last_message, updated_at
+     ) VALUES (?1, ?2, 'attendance_leave_notify', 'firing', ?3, NULL, NULL, ?4, ?5)`,
+  )
+    .bind(alertKey, DEFAULT_VIDEO_SITE_ID, now, msgJson, now)
+    .run();
+
+  try {
+    await fetch("https://video-gw.guoshu.dev/api/internal/attendance/flush-leave-alerts", {
+      method: "POST",
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (err) {
+    // 即使实时唤醒偶发超时，video-gateway 每 2 分钟定时任务也会自动兜底补发
+    console.warn("flush-leave-alerts wakeup failed (cron will retry):", err);
+  }
+}
+
 export async function createAttendanceLeave(
   env: Env,
   user: AuthUser,
@@ -776,6 +824,7 @@ export async function createAttendanceLeave(
   const leaveId = `lv_${params.date.replace(/-/g, "")}_${params.personId.slice(-8)}_${params.period}_${Date.now().toString().slice(-4)}`;
   const applyMode = params.date >= toBeijingParts(Date.now()).dateStr ? "advance" : "makeup";
 
+  const finalReason = (params.reason ?? "").trim() || "手机/管理端快捷登记";
   await env.CORE_DB.prepare(
     `INSERT INTO attendance_leaves (
        leave_id, site_id, person_id, person_name, leave_date, period, hours,
@@ -793,13 +842,24 @@ export async function createAttendanceLeave(
       resolvedType,
       applyMode,
       applyMode === "makeup" ? 1 : 0,
-      (params.reason ?? "").trim() || "手机/管理端快捷登记",
+      finalReason,
       user.openId,
       user.name,
       now,
       now,
     )
     .run();
+
+  await queueAndFlushLeaveNotification(env, {
+    action: "apply",
+    personName: status.personName,
+    date: params.date,
+    period: params.period,
+    hours,
+    leaveType: resolvedType,
+    reason: finalReason,
+    operatorName: user.name,
+  });
 
   return { leaveId, resolvedLeaveType: resolvedType, hours };
 }
@@ -810,10 +870,19 @@ export async function deleteAttendanceLeave(
   leaveId: string,
 ): Promise<void> {
   const row = await env.CORE_DB.prepare(
-    `SELECT leave_id, person_id FROM attendance_leaves WHERE leave_id = ?1 LIMIT 1`,
+    `SELECT leave_id, person_id, person_name, leave_date, period, hours, leave_type
+     FROM attendance_leaves WHERE leave_id = ?1 LIMIT 1`,
   )
     .bind(leaveId)
-    .first<{ leave_id: string; person_id: string }>();
+    .first<{
+      leave_id: string;
+      person_id: string;
+      person_name: string;
+      leave_date: string;
+      period: string;
+      hours: number;
+      leave_type: string;
+    }>();
   if (!row) {
     throw new Error("该记录不存在或已被撤销");
   }
@@ -823,6 +892,16 @@ export async function deleteAttendanceLeave(
   await env.CORE_DB.prepare(`DELETE FROM attendance_leaves WHERE leave_id = ?1`)
     .bind(leaveId)
     .run();
+
+  await queueAndFlushLeaveNotification(env, {
+    action: "cancel",
+    personName: row.person_name,
+    date: row.leave_date,
+    period: row.period,
+    hours: Number(row.hours),
+    leaveType: row.leave_type,
+    operatorName: user.name,
+  });
 }
 
 export async function upsertAttendanceMakeup(

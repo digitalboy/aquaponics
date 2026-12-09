@@ -165,6 +165,73 @@ async function sendPunchAckCardWithBalance(
   );
 }
 
+/** 消费 alert_states 中待发送的休息登记/撤销群通知（支持实时唤醒 + 定时兜底） */
+export async function flushPendingLeaveAlerts(env: Env): Promise<{ sent: number }> {
+  const siteId = env.DEFAULT_SITE_ID || "guangming-01";
+  const nowIso = nowIsoUtc();
+  const { results: pending } = await env.VIDEO_DB.prepare(
+    `SELECT alert_key, last_message
+     FROM alert_states
+     WHERE site_id = ?1 AND alert_type = 'attendance_leave_notify' AND status = 'firing'`,
+  )
+    .bind(siteId)
+    .all<{ alert_key: string; last_message: string | null }>();
+
+  let sentCount = 0;
+  for (const job of pending ?? []) {
+    if (!job.last_message) continue;
+    let payload: {
+      action?: "apply" | "cancel";
+      personName?: string;
+      date?: string;
+      periodLabel?: string;
+      hours?: number;
+      leaveTypeLabel?: string;
+      reason?: string;
+      operatorName?: string;
+    } | null = null;
+    try {
+      payload = JSON.parse(job.last_message);
+    } catch {
+      payload = null;
+    }
+    if (!payload?.personName || !payload?.date) continue;
+
+    const isCancel = payload.action === "cancel";
+    const title = isCancel
+      ? `🔄 休息撤销通知：${payload.personName}（${payload.date} ${payload.periodLabel || ""}）`
+      : `📅 休息通知：${payload.personName} 已申请 ${payload.date} ${payload.periodLabel || ""}休息`;
+    const lines = isCancel
+      ? [
+          `**${payload.personName}** 原登记的 **${payload.date} ${payload.periodLabel || ""}（${payload.hours ?? 0} 小时）** 休息已撤销，恢复正常排班。`,
+          `- **操作人**：${payload.operatorName || payload.personName}`,
+        ]
+      : [
+          `**${payload.personName}** 已申请 **${payload.date} ${payload.periodLabel || ""}（${payload.hours ?? 0} 小时）** ${payload.leaveTypeLabel || "休息"}。`,
+          `- **操作人**：${payload.operatorName || payload.personName}`,
+          ...(payload.reason ? [`- **备注**：${payload.reason}`] : []),
+          `> 请大家注意工作完成与互相协调顶替。`,
+        ];
+
+    const ok = await sendAttendanceAlertBot(env, title, lines, isCancel ? "blue" : "orange");
+    if (ok) {
+      sentCount += 1;
+      await upsertAlertState(env.VIDEO_DB, {
+        alertKey: job.alert_key,
+        siteId,
+        alertType: "attendance_leave_notify",
+        status: "ok",
+        lastTriggeredAt: nowIso,
+        lastNotifiedAt: nowIso,
+        lastResolvedAt: nowIso,
+        lastMessage: job.last_message,
+        updatedAt: nowIso,
+      });
+    }
+  }
+  return { sent: sentCount };
+}
+
 /** 处理通过 alert_states (alert_type='attendance_resend_punch', status='firing') 触发的单次打卡卡片补发请求 */
 async function processPendingResendPunchCards(
   env: Env,
@@ -1214,4 +1281,5 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
   await maybeSendWeeklyAttendanceReport(env, siteId, staffRows, dateStr, cstWeekday, minsOfDay, nowIso);
   await maybeNightlyCalendarSync(env, siteId, dateStr, minsOfDay, nowMs);
   await processPendingResendPunchCards(env, siteId, nowIso);
+  await flushPendingLeaveAlerts(env);
 }
