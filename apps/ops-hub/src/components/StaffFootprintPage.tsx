@@ -11,6 +11,11 @@ import {
   Calendar,
   CalendarDayButton,
   Card,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Input,
   LoadingState,
   Popover,
   PopoverContent,
@@ -30,7 +35,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AuthUser } from "../types";
 
 interface FootprintEvent {
@@ -158,6 +163,18 @@ export function StaffFootprintPage({
   const [calendarMarks, setCalendarMarks] = useState<Record<string, EmployeeCalendarDayMark>>({});
   const [calendarLoading, setCalendarLoading] = useState(false);
   const [hoveredCalendarDate, setHoveredCalendarDate] = useState<string | null>(null);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [adminTab, setAdminTab] = useState<"leave" | "overtime" | "normal">("leave");
+  const [adminPeriod, setAdminPeriod] = useState<"full_day" | "am" | "pm">("full_day");
+  const [adminLeaveType, setAdminLeaveType] = useState<"auto" | "other" | "comp_off" | "personal" | "sick">("auto");
+  const [adminStartTime, setAdminStartTime] = useState("17:30");
+  const [adminEndTime, setAdminEndTime] = useState("20:30");
+  const [adminNote, setAdminNote] = useState("");
+  const [adminSubmitting, setAdminSubmitting] = useState(false);
+  const [adminMsg, setAdminMsg] = useState("");
+  const [adminDayLeaves, setAdminDayLeaves] = useState<
+    Array<{ leaveId: string; period: string; hours: number; leaveType: string; reason: string | null }>
+  >([]);
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
   const [locateMode, setLocateMode] = useState<"person" | "all_latest">("person");
   const [loading, setLoading] = useState(true);
@@ -296,35 +313,59 @@ export function StaffFootprintPage({
 
   // 根据当前选中的员工与日历月份拉取月度特殊考勤标记（加班/迟到/早退/休息请假，正常出勤不标）
   const calendarMonthKey = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, "0")}`;
-  useEffect(() => {
+  const reloadCalendarMarks = useCallback(async () => {
     const personId = selectedEmployee?.personId;
     if (!personId) {
       setCalendarMarks({});
       return;
     }
-    let cancelled = false;
     setCalendarLoading(true);
-    fetch(`/api/footprints/calendar?personId=${encodeURIComponent(personId)}&month=${encodeURIComponent(calendarMonthKey)}`)
-      .then((res) =>
-        res.ok
-          ? (res.json() as Promise<{ marks?: Record<string, EmployeeCalendarDayMark> }>)
-          : null,
-      )
-      .then((data) => {
-        if (!cancelled) {
-          setCalendarMarks(data?.marks ?? {});
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setCalendarMarks({});
-      })
-      .finally(() => {
-        if (!cancelled) setCalendarLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const res = await fetch(
+        `/api/footprints/calendar?personId=${encodeURIComponent(personId)}&month=${encodeURIComponent(calendarMonthKey)}`,
+      );
+      const data = res.ok
+        ? ((await res.json()) as { marks?: Record<string, EmployeeCalendarDayMark> })
+        : null;
+      setCalendarMarks(data?.marks ?? {});
+    } catch {
+      setCalendarMarks({});
+    } finally {
+      setCalendarLoading(false);
+    }
   }, [selectedEmployee?.personId, calendarMonthKey]);
+
+  useEffect(() => {
+    void reloadCalendarMarks();
+  }, [reloadCalendarMarks]);
+
+  const loadAdminDayDetail = useCallback(async (personId: string, dStr: string) => {
+    try {
+      const res = await fetch(
+        `/api/attendance/quick-status?personId=${encodeURIComponent(personId)}&date=${encodeURIComponent(dStr)}`,
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        dayLeaves?: Array<{ leaveId: string; period: string; hours: number; leaveType: string; reason: string | null }>;
+      };
+      setAdminDayLeaves(data.dayLeaves ?? []);
+    } catch {
+      setAdminDayLeaves([]);
+    }
+  }, []);
+
+  const openAdminModalForDate = useCallback(
+    (dStr: string) => {
+      if (user.role !== "admin" || !selectedEmployee?.personId) return;
+      setSelectedDate(dStr);
+      setDatePickerOpen(false);
+      setAdminMsg("");
+      setAdminNote("");
+      setAdminModalOpen(true);
+      void loadAdminDayDetail(selectedEmployee.personId, dStr);
+    },
+    [user.role, selectedEmployee?.personId, loadAdminDayDetail],
+  );
 
   const activeHoverMark = useMemo(() => {
     const key = hoveredCalendarDate ?? selectedDate;
@@ -708,6 +749,16 @@ export function StaffFootprintPage({
                     正常上班日不显示标记；鼠标悬停带色条的日期可查看详情。
                   </div>
                 )}
+                {user.role === "admin" && selectedEmployee?.personId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => openAdminModalForDate(hoveredCalendarDate ?? selectedDate)}
+                    className="mt-2 h-9 w-full text-xs font-semibold"
+                  >
+                    主管登记休息 / 请假 / 补卡（{hoveredCalendarDate ?? selectedDate}）
+                  </Button>
+                )}
               </div>
             </PopoverContent>
           </Popover>
@@ -1084,6 +1135,297 @@ export function StaffFootprintPage({
           )}
         </main>
       </div>
+
+      {/* 主管日历考勤/休息/补卡弹窗 */}
+      <Dialog open={adminModalOpen} onOpenChange={setAdminModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-lg">
+              {selectedEmployee?.personName} · {selectedDate} 考勤处理
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { key: "leave", label: "登记休息/请假" },
+                { key: "overtime", label: "补录加班" },
+                { key: "normal", label: "补正常打卡" },
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => {
+                    setAdminTab(t.key as typeof adminTab);
+                    setAdminMsg("");
+                  }}
+                  className={`h-11 rounded-lg border text-sm font-semibold ${
+                    adminTab === t.key
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-foreground"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {adminDayLeaves.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-3">
+                <div className="text-xs font-semibold text-muted-foreground">当天已登记记录</div>
+                {adminDayLeaves.map((lv) => (
+                  <div key={lv.leaveId} className="flex items-center justify-between gap-2 text-sm">
+                    <span>
+                      {lv.period === "full_day" ? "全天" : lv.period === "am" ? "上午" : "下午"} · {lv.hours}h
+                      {lv.reason ? `（${lv.reason}）` : ""}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={adminSubmitting}
+                      onClick={async () => {
+                        if (!selectedEmployee?.personId) return;
+                        setAdminSubmitting(true);
+                        setAdminMsg("");
+                        try {
+                          const res = await fetch(`/api/attendance/leave/${encodeURIComponent(lv.leaveId)}`, {
+                            method: "DELETE",
+                          });
+                          if (!res.ok) throw new Error("撤销失败");
+                          setAdminMsg("已撤销记录");
+                          await Promise.all([
+                            loadAdminDayDetail(selectedEmployee.personId, selectedDate),
+                            reloadCalendarMarks(),
+                          ]);
+                        } catch (err) {
+                          setAdminMsg(err instanceof Error ? err.message : "撤销失败");
+                        } finally {
+                          setAdminSubmitting(false);
+                        }
+                      }}
+                    >
+                      撤销
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {adminTab === "leave" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: "full_day", label: "全天 (8h)" },
+                    { value: "am", label: "上午 (4.5h)" },
+                    { value: "pm", label: "下午 (3.5h)" },
+                  ].map((p) => (
+                    <button
+                      key={p.value}
+                      type="button"
+                      onClick={() => setAdminPeriod(p.value as typeof adminPeriod)}
+                      className={`h-12 rounded-lg border text-sm font-semibold ${
+                        adminPeriod === p.value
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { value: "auto", label: "自动优先扣月休" },
+                    { value: "other", label: "记为本月休息" },
+                    { value: "comp_off", label: "扣可调休余额" },
+                    { value: "personal", label: "记为事假/急事" },
+                  ].map((lt) => (
+                    <button
+                      key={lt.value}
+                      type="button"
+                      onClick={() => setAdminLeaveType(lt.value as typeof adminLeaveType)}
+                      className={`h-11 rounded-lg border text-sm font-medium ${
+                        adminLeaveType === lt.value
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background"
+                      }`}
+                    >
+                      {lt.label}
+                    </button>
+                  ))}
+                </div>
+                <Input
+                  value={adminNote}
+                  onChange={(e) => setAdminNote(e.target.value)}
+                  placeholder="填写原因（例如：家里有事临时请假）"
+                  className="h-11 text-base"
+                />
+                <Button
+                  type="button"
+                  disabled={adminSubmitting}
+                  className="h-12 w-full text-base font-bold"
+                  onClick={async () => {
+                    if (!selectedEmployee?.personId) return;
+                    setAdminSubmitting(true);
+                    setAdminMsg("");
+                    try {
+                      const res = await fetch("/api/attendance/leave", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          personId: selectedEmployee.personId,
+                          date: selectedDate,
+                          period: adminPeriod,
+                          leaveType: adminLeaveType,
+                          reason: adminNote.trim() || "主管日历登记",
+                        }),
+                      });
+                      const data = (await res.json()) as { error?: string };
+                      if (!res.ok) throw new Error(data.error || "保存失败");
+                      setAdminMsg("已登记成功！");
+                      await Promise.all([
+                        loadAdminDayDetail(selectedEmployee.personId, selectedDate),
+                        reloadCalendarMarks(),
+                      ]);
+                    } catch (err) {
+                      setAdminMsg(err instanceof Error ? err.message : "保存失败");
+                    } finally {
+                      setAdminSubmitting(false);
+                    }
+                  }}
+                >
+                  {adminSubmitting ? "正在保存..." : "确认登记"}
+                </Button>
+              </div>
+            )}
+
+            {adminTab === "overtime" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="mb-1 text-xs text-muted-foreground">开始时间</div>
+                    <Input type="time" value={adminStartTime} onChange={(e) => setAdminStartTime(e.target.value)} className="h-11 text-base" />
+                  </div>
+                  <div>
+                    <div className="mb-1 text-xs text-muted-foreground">结束时间</div>
+                    <Input type="time" value={adminEndTime} onChange={(e) => setAdminEndTime(e.target.value)} className="h-11 text-base" />
+                  </div>
+                </div>
+                <Input
+                  value={adminNote}
+                  onChange={(e) => setAdminNote(e.target.value)}
+                  placeholder="工作内容备注（例如：种西洋菜）"
+                  className="h-11 text-base"
+                />
+                <Button
+                  type="button"
+                  disabled={adminSubmitting}
+                  className="h-12 w-full text-base font-bold"
+                  onClick={async () => {
+                    if (!selectedEmployee?.personId) return;
+                    setAdminSubmitting(true);
+                    setAdminMsg("");
+                    try {
+                      const res = await fetch("/api/attendance/makeup", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          personId: selectedEmployee.personId,
+                          date: selectedDate,
+                          mode: "overtime",
+                          startTime: adminStartTime,
+                          endTime: adminEndTime,
+                          note: adminNote.trim(),
+                        }),
+                      });
+                      const data = (await res.json()) as { error?: string };
+                      if (!res.ok) throw new Error(data.error || "补录失败");
+                      setAdminMsg("已补录加班记录！");
+                      await reloadCalendarMarks();
+                    } catch (err) {
+                      setAdminMsg(err instanceof Error ? err.message : "补录失败");
+                    } finally {
+                      setAdminSubmitting(false);
+                    }
+                  }}
+                >
+                  {adminSubmitting ? "正在保存..." : "确认补录加班"}
+                </Button>
+              </div>
+            )}
+
+            {adminTab === "normal" && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: "full_day", label: "全天出勤" },
+                    { value: "am", label: "上午出勤" },
+                    { value: "pm", label: "下午出勤" },
+                  ].map((p) => (
+                    <button
+                      key={p.value}
+                      type="button"
+                      onClick={() => setAdminPeriod(p.value as typeof adminPeriod)}
+                      className={`h-12 rounded-lg border text-sm font-semibold ${
+                        adminPeriod === p.value
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <Input
+                  value={adminNote}
+                  onChange={(e) => setAdminNote(e.target.value)}
+                  placeholder="补卡备注（选填）"
+                  className="h-11 text-base"
+                />
+                <Button
+                  type="button"
+                  disabled={adminSubmitting}
+                  className="h-12 w-full text-base font-bold"
+                  onClick={async () => {
+                    if (!selectedEmployee?.personId) return;
+                    setAdminSubmitting(true);
+                    setAdminMsg("");
+                    try {
+                      const res = await fetch("/api/attendance/makeup", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          personId: selectedEmployee.personId,
+                          date: selectedDate,
+                          mode: "normal_day",
+                          period: adminPeriod,
+                          note: adminNote.trim(),
+                        }),
+                      });
+                      const data = (await res.json()) as { error?: string };
+                      if (!res.ok) throw new Error(data.error || "补卡失败");
+                      setAdminMsg("已补录正常出勤！");
+                      await reloadCalendarMarks();
+                    } catch (err) {
+                      setAdminMsg(err instanceof Error ? err.message : "补卡失败");
+                    } finally {
+                      setAdminSubmitting(false);
+                    }
+                  }}
+                >
+                  {adminSubmitting ? "正在保存..." : "确认补录出勤"}
+                </Button>
+              </div>
+            )}
+
+            {adminMsg && (
+              <div className="rounded-lg bg-muted px-3 py-2 text-sm font-medium text-foreground">
+                {adminMsg}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* 抓拍大图预览弹窗 */}
       {previewPhoto && (

@@ -17,14 +17,41 @@ export interface AttendanceSightingInput {
   detectedAtUtc: string;
 }
 
+export interface CardActionLink {
+  text: string;
+  url: string;
+  type?: "primary" | "default" | "danger";
+}
+
+function addDaysToYmd(ymd: string, deltaDays: number): string {
+  const ms = Date.parse(`${ymd}T00:00:00.000Z`);
+  return new Date(ms + deltaDays * 86_400_000).toISOString().slice(0, 10);
+}
+
 export async function sendAttendanceAlertBot(
   env: Env,
   title: string,
   markdownLines: string[],
   template: "red" | "orange" | "blue" | "green" = "orange",
+  actions?: CardActionLink[],
 ): Promise<boolean> {
   const webhookUrl = (env.ATTENDANCE_ALERT_WEBHOOK_URL || env.FEISHU_WEBHOOK_URL || "").trim();
   if (!webhookUrl) return false;
+
+  const elements: Array<Record<string, unknown>> = [
+    { tag: "markdown", content: markdownLines.join("\n") },
+  ];
+  if (actions && actions.length > 0) {
+    elements.push({
+      tag: "action",
+      actions: actions.map((a) => ({
+        tag: "button",
+        text: { tag: "plain_text", content: a.text },
+        type: a.type ?? "default",
+        url: a.url,
+      })),
+    });
+  }
 
   try {
     const res = await fetch(webhookUrl, {
@@ -38,9 +65,7 @@ export async function sendAttendanceAlertBot(
             template,
             title: { tag: "plain_text", content: title },
           },
-          elements: [
-            { tag: "markdown", content: markdownLines.join("\n") },
-          ],
+          elements,
         },
       }),
       signal: AbortSignal.timeout(4000),
@@ -103,6 +128,28 @@ async function sendPunchAckCardWithBalance(
         )
       : [];
 
+  const actions: CardActionLink[] = [];
+  if (params.joinedAt) {
+    if (params.punchType === "am_out") {
+      actions.push({
+        text: "📅 申请今天下午休息",
+        url: `https://ops.guoshu.dev/rest?personId=${encodeURIComponent(params.openId)}&date=${info.dateStr}&period=pm`,
+      });
+    } else if (params.punchType === "pm_out") {
+      const tomorrowStr = addDaysToYmd(info.dateStr, 1);
+      actions.push(
+        {
+          text: "📅 申请明天上午休息",
+          url: `https://ops.guoshu.dev/rest?personId=${encodeURIComponent(params.openId)}&date=${tomorrowStr}&period=am`,
+        },
+        {
+          text: "📅 申请明天全天休息",
+          url: `https://ops.guoshu.dev/rest?personId=${encodeURIComponent(params.openId)}&date=${tomorrowStr}&period=full_day`,
+        },
+      );
+    }
+  }
+
   return sendAttendanceAlertBot(
     env,
     `✅ ${params.personName} 已完成${label}打卡`,
@@ -114,6 +161,7 @@ async function sendPunchAckCardWithBalance(
       ...extraLines,
     ],
     "green",
+    actions,
   );
 }
 
@@ -956,7 +1004,7 @@ async function maybeSendWeeklyAttendanceReport(
 export async function runAttendanceGuardCheck(env: Env): Promise<void> {
   const siteId = env.DEFAULT_SITE_ID || "guangming-01";
   const { results: staffRows } = await env.VIDEO_DB.prepare(
-    `SELECT f.person_id AS open_id, u.name
+    `SELECT f.person_id AS open_id, u.name, f.joined_at
      FROM staff_faces f
      INNER JOIN org_users u ON u.open_id = f.person_id
      WHERE f.site_id = ?1
@@ -966,7 +1014,7 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
        AND u.is_resigned = 0`,
   )
     .bind(siteId)
-    .all<{ open_id: string; name: string }>();
+    .all<{ open_id: string; name: string; joined_at: string | null }>();
 
   if (!staffRows || staffRows.length === 0) return;
 
@@ -1072,8 +1120,11 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
     // 因此只要不是法定节假日或厂休，且员工未登记当天休息/请假，周日也正常纳入漏打卡检查，防止漏记出勤。
     const isWorkingDay = todayCal.day_type !== "statutory_holiday" && todayCal.day_type !== "company_holiday";
     if (isWorkingDay) {
-      const missingNames: string[] = [];
+      const missingStaff: Array<{ open_id: string; name: string }> = [];
       for (const s of staffRows) {
+        // 仅对已设置入职日期（正式纳入考勤排班）的员工做未到岗提醒
+        if (!s.joined_at) continue;
+
         // 1) 若员工今天已报备全天或对应半天调休/请假，免发漏打卡提醒
         const onLeave = await env.VIDEO_DB.prepare(
           `SELECT leave_id FROM attendance_leaves
@@ -1084,6 +1135,15 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
           .bind(siteId, s.open_id, dateStr, shiftCheck.half)
           .first<{ leave_id: string }>();
         if (onLeave) continue;
+
+        // 若上午已触发过“今日暂未到岗，请主管联系”，且全天仍未检测到任何到厂记录，避免一天内反复轰炸 4 次
+        if (shiftCheck.tag !== "am_in") {
+          const amAlert = await getAlertState(
+            env.VIDEO_DB,
+            `attendance_missing:${siteId}:am_in:${dateStr}:${s.open_id}`,
+          );
+          if (amAlert?.status === "firing") continue;
+        }
 
         // 2) 检查摄像头刷脸或自有库人工补卡
         const [seen, manualRec] = await Promise.all([
@@ -1107,7 +1167,7 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
         const missKey = `attendance_missing:${siteId}:${shiftCheck.tag}:${dateStr}:${s.open_id}`;
         const prev = await getAlertState(env.VIDEO_DB, missKey);
         if (prev?.status === "firing") continue;
-        missingNames.push(s.name);
+        missingStaff.push({ open_id: s.open_id, name: s.name });
         await upsertAlertState(env.VIDEO_DB, {
           alertKey: missKey,
           siteId,
@@ -1121,15 +1181,30 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
         });
       }
 
-      if (missingNames.length > 0) {
+      if (missingStaff.length > 0) {
+        const isMorningArrival = shiftCheck.tag === "am_in";
+        const namesText = missingStaff.map((m) => m.name).join("、");
+        const actions: CardActionLink[] = missingStaff.map((m) => ({
+          text: `👉 去登记 ${m.name}（休息/请假）`,
+          url: `https://ops.guoshu.dev/rest?personId=${encodeURIComponent(m.open_id)}&date=${dateStr}&period=${isMorningArrival ? "full_day" : shiftCheck.half}`,
+          type: "primary",
+        }));
         await sendAttendanceAlertBot(
           env,
-          `⏰ ${shiftCheck.label} 暂未检测到打卡记录`,
-          [
-            `截至目前，未检测到 **${missingNames.join("、")}** 的视频打卡或调休记录。`,
-            `- 如果您已在厂内工作，请在门口正视摄像头补刷一次，或提交人工补卡/调休说明。`,
-          ],
+          isMorningArrival
+            ? `⚠️ 今日应上班人员暂未到岗 (${dateStr})`
+            : `⏰ ${shiftCheck.label} 暂未检测到打卡记录`,
+          isMorningArrival
+            ? [
+                `**${namesText}** 今日应该上班，但截至目前暂未检测到到厂记录，请主管联系确认。`,
+                `- 如系临时有事、家里急事或调休，请点击下方按钮直接登记，免除后续重复提醒。`,
+              ]
+            : [
+                `截至目前，未检测到 **${namesText}** 的视频打卡或调休记录。`,
+                `- 如果已在厂内工作，请在门口正视摄像头补刷一次，或点击下方按钮登记休息/请假。`,
+              ],
           "orange",
+          actions,
         );
       }
     }

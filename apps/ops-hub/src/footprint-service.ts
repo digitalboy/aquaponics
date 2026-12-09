@@ -1,4 +1,5 @@
-import type { Env } from "./types";
+import type { AuthUser, Env } from "./types";
+import { nowIsoUtc } from "./types";
 
 export interface FootprintEvent {
   sightingId: string;
@@ -581,4 +582,361 @@ export async function queryEmployeeMonthlyCalendar(
   }
 
   return { personId, month, marks };
+}
+
+export interface AttendanceQuickStatus {
+  personId: string;
+  personName: string;
+  date: string;
+  monthlyRestDays: number;
+  usedBaseRestHours: number;
+  remainingBaseRestHours: number;
+  remainingCompHours: number;
+  dayLeaves: Array<{
+    leaveId: string;
+    period: string;
+    hours: number;
+    leaveType: string;
+    reason: string | null;
+    createdByName: string | null;
+  }>;
+  dayRecords: Array<{
+    recordId: string;
+    punchType: string;
+    punchAt: string;
+    hhmm: string;
+    punchSource: string;
+    note: string | null;
+  }>;
+}
+
+const PERIOD_HOURS: Record<"full_day" | "am" | "pm", number> = {
+  full_day: 8.0,
+  am: 4.5,
+  pm: 3.5,
+};
+
+function isManagerOrSelf(user: AuthUser, targetPersonId: string): boolean {
+  return user.role === "admin" || user.openId === targetPersonId;
+}
+
+export async function queryAttendanceQuickStatus(
+  env: Env,
+  personId: string,
+  dateStr: string,
+): Promise<AttendanceQuickStatus> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    throw new Error("日期格式无效");
+  }
+  const currentYm = dateStr.slice(0, 7);
+  const monthStart = `${currentYm}-01`;
+  const monthEnd = `${currentYm}-31`;
+
+  const [staff, balRow, monthOtherRow, compUsedRow, dayLeavesRes, dayRecordsRes] = await Promise.all([
+    env.CORE_DB.prepare(
+      `SELECT person_id, name, monthly_rest_days
+       FROM staff_faces
+       WHERE site_id = ?1 AND person_id = ?2
+       LIMIT 1`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId)
+      .first<{ person_id: string; name: string; monthly_rest_days: number | null }>(),
+    env.CORE_DB.prepare(
+      `SELECT COALESCE(SUM(delta_hours), 0) AS total_delta
+       FROM attendance_monthly_balances
+       WHERE site_id = ?1 AND person_id = ?2 AND year_month < ?3 AND status = 'confirmed'`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId, currentYm)
+      .first<{ total_delta: number }>(),
+    env.CORE_DB.prepare(
+      `SELECT COALESCE(SUM(hours), 0) AS total_hours
+       FROM attendance_leaves
+       WHERE site_id = ?1 AND person_id = ?2 AND leave_type = 'other'
+         AND leave_date >= ?3 AND leave_date <= ?4`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId, monthStart, monthEnd)
+      .first<{ total_hours: number }>(),
+    env.CORE_DB.prepare(
+      `SELECT COALESCE(SUM(hours), 0) AS used_hours
+       FROM attendance_leaves
+       WHERE site_id = ?1 AND person_id = ?2 AND leave_type = 'comp_off'
+         AND leave_date >= ?3`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId, monthStart)
+      .first<{ used_hours: number }>(),
+    env.CORE_DB.prepare(
+      `SELECT leave_id, period, hours, leave_type, reason, created_by_name
+       FROM attendance_leaves
+       WHERE site_id = ?1 AND person_id = ?2 AND leave_date = ?3
+       ORDER BY created_at ASC`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId, dateStr)
+      .all<{
+        leave_id: string;
+        period: string;
+        hours: number;
+        leave_type: string;
+        reason: string | null;
+        created_by_name: string | null;
+      }>(),
+    env.CORE_DB.prepare(
+      `SELECT record_id, punch_type, punch_at, punch_source, note
+       FROM attendance_records
+       WHERE site_id = ?1 AND person_id = ?2 AND work_date = ?3
+       ORDER BY punch_at ASC`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId, dateStr)
+      .all<{
+        record_id: string;
+        punch_type: string;
+        punch_at: string;
+        punch_source: string;
+        note: string | null;
+      }>(),
+  ]);
+
+  if (!staff) {
+    throw new Error("未找到该员工档案");
+  }
+
+  const monthlyRestDays = Math.max(0, Number(staff.monthly_rest_days ?? 4));
+  const baseRestHours = Math.round(monthlyRestDays * 8 * 10) / 10;
+  const usedBaseRestHours = Math.round(Number(monthOtherRow?.total_hours ?? 0) * 10) / 10;
+  const remainingBaseRestHours = Math.max(0, Math.round((baseRestHours - usedBaseRestHours) * 10) / 10);
+  const remainingCompHours = Math.max(
+    0,
+    Math.round((Number(balRow?.total_delta ?? 0) - Number(compUsedRow?.used_hours ?? 0)) * 10) / 10,
+  );
+
+  return {
+    personId: staff.person_id,
+    personName: staff.name,
+    date: dateStr,
+    monthlyRestDays,
+    usedBaseRestHours,
+    remainingBaseRestHours,
+    remainingCompHours,
+    dayLeaves: (dayLeavesRes.results ?? []).map((r) => ({
+      leaveId: r.leave_id,
+      period: r.period,
+      hours: Number(r.hours),
+      leaveType: r.leave_type,
+      reason: r.reason,
+      createdByName: r.created_by_name,
+    })),
+    dayRecords: (dayRecordsRes.results ?? []).map((r) => ({
+      recordId: r.record_id,
+      punchType: r.punch_type,
+      punchAt: r.punch_at,
+      hhmm: toBeijingParts(Date.parse(r.punch_at)).hhmm,
+      punchSource: r.punch_source,
+      note: r.note,
+    })),
+  };
+}
+
+export async function createAttendanceLeave(
+  env: Env,
+  user: AuthUser,
+  params: {
+    personId: string;
+    date: string;
+    period: "full_day" | "am" | "pm";
+    leaveType: "auto" | "other" | "comp_off" | "personal" | "sick";
+    reason?: string;
+  },
+): Promise<{ leaveId: string; resolvedLeaveType: string; hours: number }> {
+  if (!isManagerOrSelf(user, params.personId)) {
+    throw new Error("仅限本人或主管操作");
+  }
+  const status = await queryAttendanceQuickStatus(env, params.personId, params.date);
+  const hasConflict = status.dayLeaves.some(
+    (l) => l.period === "full_day" || params.period === "full_day" || l.period === params.period,
+  );
+  if (hasConflict) {
+    throw new Error("当天该时段已有休息或请假记录，如需调整请先撤销原记录");
+  }
+
+  const hours = PERIOD_HOURS[params.period];
+  let resolvedType: "other" | "comp_off" | "personal" | "sick";
+  if (params.leaveType === "auto") {
+    // 优先使用本月基础月休，不够再用往期调休余额，再不够记为请假
+    if (status.remainingBaseRestHours >= hours) {
+      resolvedType = "other";
+    } else if (status.remainingCompHours >= hours) {
+      resolvedType = "comp_off";
+    } else {
+      resolvedType = "personal";
+    }
+  } else {
+    resolvedType = params.leaveType;
+  }
+
+  const now = nowIsoUtc();
+  const leaveId = `lv_${params.date.replace(/-/g, "")}_${params.personId.slice(-8)}_${params.period}_${Date.now().toString().slice(-4)}`;
+  const applyMode = params.date >= toBeijingParts(Date.now()).dateStr ? "advance" : "makeup";
+
+  await env.CORE_DB.prepare(
+    `INSERT INTO attendance_leaves (
+       leave_id, site_id, person_id, person_name, leave_date, period, hours,
+       leave_type, apply_mode, is_makeup, reason, created_by_open_id, created_by_name, created_at, updated_at
+     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
+  )
+    .bind(
+      leaveId,
+      DEFAULT_VIDEO_SITE_ID,
+      status.personId,
+      status.personName,
+      params.date,
+      params.period,
+      hours,
+      resolvedType,
+      applyMode,
+      applyMode === "makeup" ? 1 : 0,
+      (params.reason ?? "").trim() || "手机/管理端快捷登记",
+      user.openId,
+      user.name,
+      now,
+      now,
+    )
+    .run();
+
+  return { leaveId, resolvedLeaveType: resolvedType, hours };
+}
+
+export async function deleteAttendanceLeave(
+  env: Env,
+  user: AuthUser,
+  leaveId: string,
+): Promise<void> {
+  const row = await env.CORE_DB.prepare(
+    `SELECT leave_id, person_id FROM attendance_leaves WHERE leave_id = ?1 LIMIT 1`,
+  )
+    .bind(leaveId)
+    .first<{ leave_id: string; person_id: string }>();
+  if (!row) {
+    throw new Error("该记录不存在或已被撤销");
+  }
+  if (!isManagerOrSelf(user, row.person_id)) {
+    throw new Error("仅限本人或主管撤销");
+  }
+  await env.CORE_DB.prepare(`DELETE FROM attendance_leaves WHERE leave_id = ?1`)
+    .bind(leaveId)
+    .run();
+}
+
+export async function upsertAttendanceMakeup(
+  env: Env,
+  user: AuthUser,
+  params: {
+    personId: string;
+    date: string;
+    mode: "overtime" | "normal_day";
+    startTime?: string; // HH:mm
+    endTime?: string;   // HH:mm
+    period?: "full_day" | "am" | "pm";
+    note?: string;
+  },
+): Promise<{ count: number }> {
+  if (user.role !== "admin") {
+    throw new Error("仅限主管补录打卡记录");
+  }
+  const staff = await env.CORE_DB.prepare(
+    `SELECT person_id, name FROM staff_faces WHERE site_id = ?1 AND person_id = ?2 LIMIT 1`,
+  )
+    .bind(DEFAULT_VIDEO_SITE_ID, params.personId)
+    .first<{ person_id: string; name: string }>();
+  if (!staff) {
+    throw new Error("未找到该员工档案");
+  }
+
+  const now = nowIsoUtc();
+  const suffix = staff.person_id.slice(-8);
+  const dateCompact = params.date.replace(/-/g, "");
+
+  const toUtcIso = (hhmm: string) => {
+    const ms = Date.parse(`${params.date}T${hhmm}:00.000+08:00`);
+    if (Number.isNaN(ms)) throw new Error(`时间格式无效: ${hhmm}`);
+    return new Date(ms).toISOString();
+  };
+
+  if (params.mode === "overtime") {
+    const start = (params.startTime || "17:30").trim();
+    const end = (params.endTime || "20:30").trim();
+    const startIso = toUtcIso(start);
+    const endIso = toUtcIso(end);
+    if (Date.parse(endIso) <= Date.parse(startIso)) {
+      throw new Error("结束时间必须晚于开始时间");
+    }
+    const noteText = (params.note ?? "").trim() || `晚间加班（${start}~${end}）`;
+    const items = [
+      { punchType: "overtime_in", punchAt: startIso },
+      { punchType: "overtime_out", punchAt: endIso },
+    ];
+    for (const it of items) {
+      const recordId = `att_${dateCompact}_${suffix}_${it.punchType}`;
+      await env.CORE_DB.prepare(
+        `INSERT OR REPLACE INTO attendance_records (
+           record_id, site_id, person_id, person_name, work_date, punch_type, punch_at,
+           cam_id, sighting_id, punch_source, is_makeup, makeup_reason,
+           makeup_by_open_id, makeup_by_name, makeup_at, note, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, NULL, 'manual_makeup', 1, '主管日历补录加班', ?8, ?9, ?10, ?11, ?12, ?13)`,
+      )
+        .bind(
+          recordId,
+          DEFAULT_VIDEO_SITE_ID,
+          staff.person_id,
+          staff.name,
+          params.date,
+          it.punchType,
+          it.punchAt,
+          user.openId,
+          user.name,
+          now,
+          noteText,
+          now,
+          now,
+        )
+        .run();
+    }
+    return { count: 2 };
+  }
+
+  // normal_day 补录正常班次
+  const period = params.period ?? "full_day";
+  const punches: Array<{ punchType: string; hhmm: string }> = [];
+  if (period === "full_day" || period === "am") {
+    punches.push({ punchType: "am_in", hhmm: "07:00" }, { punchType: "am_out", hhmm: "11:30" });
+  }
+  if (period === "full_day" || period === "pm") {
+    punches.push({ punchType: "pm_in", hhmm: "14:00" }, { punchType: "pm_out", hhmm: "17:30" });
+  }
+  const noteText = (params.note ?? "").trim() || "主管日历补录正常出勤";
+  for (const p of punches) {
+    const recordId = `att_${dateCompact}_${suffix}_${p.punchType}`;
+    await env.CORE_DB.prepare(
+      `INSERT OR REPLACE INTO attendance_records (
+         record_id, site_id, person_id, person_name, work_date, punch_type, punch_at,
+         cam_id, sighting_id, punch_source, is_makeup, makeup_reason,
+         makeup_by_open_id, makeup_by_name, makeup_at, note, created_at, updated_at
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, NULL, 'manual_makeup', 1, '主管日历补卡', ?8, ?9, ?10, ?11, ?12, ?13)`,
+    )
+      .bind(
+        recordId,
+        DEFAULT_VIDEO_SITE_ID,
+        staff.person_id,
+        staff.name,
+        params.date,
+        p.punchType,
+        toUtcIso(p.hhmm),
+        user.openId,
+        user.name,
+        now,
+        noteText,
+        now,
+        now,
+      )
+      .run();
+  }
+  return { count: punches.length };
 }

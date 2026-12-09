@@ -14,6 +14,7 @@ import { Bot, Map as MapIcon, MessageSquarePlus, RefreshCw, Send, Sparkles, User
 import { useEffect, useRef, useState } from "react";
 import { DraftCard } from "./components/DraftCard";
 import { LaborLedgerPanel } from "./components/LaborLedgerPanel";
+import { RestQuickConfirmPage } from "./components/RestQuickConfirmPage";
 import { StaffFootprintPage } from "./components/StaffFootprintPage";
 import type {
   AuthUser,
@@ -356,6 +357,16 @@ export default function App() {
         onLogin={() => {
           window.location.href = buildFeishuLoginUrl(window.location.href);
         }}
+      />
+    );
+  }
+
+  if (pathname === "/rest") {
+    return (
+      <RestQuickConfirmPage
+        user={user}
+        today={today}
+        onBackHome={() => navigateTo("/map")}
       />
     );
   }

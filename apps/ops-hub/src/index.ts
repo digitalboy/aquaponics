@@ -5,7 +5,14 @@ import {
   handleLaborQueryTurn,
 } from "./ai";
 import { authenticateRequest } from "./auth";
-import { queryDailyFootprints, queryEmployeeMonthlyCalendar } from "./footprint-service";
+import {
+  createAttendanceLeave,
+  deleteAttendanceLeave,
+  queryAttendanceQuickStatus,
+  queryDailyFootprints,
+  queryEmployeeMonthlyCalendar,
+  upsertAttendanceMakeup,
+} from "./footprint-service";
 import {
   BusinessError,
   listActiveWorkers,
@@ -339,6 +346,80 @@ export default {
           }
           const result = await queryEmployeeMonthlyCalendar(env, personId, month, getBeijingDateStr(0));
           return jsonResponse(result);
+        }
+
+        if (path === "/api/attendance/quick-status" && method === "GET") {
+          const personId = (url.searchParams.get("personId") || user.openId).trim();
+          const date = (url.searchParams.get("date") || getBeijingDateStr(0)).trim();
+          const result = await queryAttendanceQuickStatus(env, personId, date);
+          return jsonResponse(result);
+        }
+
+        if (path === "/api/attendance/leave" && method === "POST") {
+          const body = (await request.json().catch(() => null)) as {
+            personId?: string;
+            date?: string;
+            period?: "full_day" | "am" | "pm";
+            leaveType?: "auto" | "other" | "comp_off" | "personal" | "sick";
+            reason?: string;
+          } | null;
+          if (!body?.personId || !body?.date || !body?.period) {
+            return jsonResponse({ error: "请先选择人员、日期和时段" }, 400);
+          }
+          try {
+            const result = await createAttendanceLeave(env, user, {
+              personId: body.personId,
+              date: body.date,
+              period: body.period,
+              leaveType: body.leaveType ?? "auto",
+              reason: body.reason,
+            });
+            return jsonResponse({ ok: true, ...result }, 201);
+          } catch (err) {
+            return jsonResponse({ error: err instanceof Error ? err.message : "提交失败" }, 400);
+          }
+        }
+
+        if (path.startsWith("/api/attendance/leave/") && method === "DELETE") {
+          const leaveId = decodeURIComponent(path.slice("/api/attendance/leave/".length)).trim();
+          if (!leaveId) {
+            return jsonResponse({ error: "缺少记录编号" }, 400);
+          }
+          try {
+            await deleteAttendanceLeave(env, user, leaveId);
+            return jsonResponse({ ok: true });
+          } catch (err) {
+            return jsonResponse({ error: err instanceof Error ? err.message : "撤销失败" }, 400);
+          }
+        }
+
+        if (path === "/api/attendance/makeup" && method === "POST") {
+          const body = (await request.json().catch(() => null)) as {
+            personId?: string;
+            date?: string;
+            mode?: "overtime" | "normal_day";
+            startTime?: string;
+            endTime?: string;
+            period?: "full_day" | "am" | "pm";
+            note?: string;
+          } | null;
+          if (!body?.personId || !body?.date || !body?.mode) {
+            return jsonResponse({ error: "请填写完整补卡信息" }, 400);
+          }
+          try {
+            const result = await upsertAttendanceMakeup(env, user, {
+              personId: body.personId,
+              date: body.date,
+              mode: body.mode,
+              startTime: body.startTime,
+              endTime: body.endTime,
+              period: body.period,
+              note: body.note,
+            });
+            return jsonResponse({ ok: true, ...result }, 201);
+          } catch (err) {
+            return jsonResponse({ error: err instanceof Error ? err.message : "补录失败" }, 400);
+          }
         }
 
         if (path === "/api/footprints/image" && method === "GET") {
