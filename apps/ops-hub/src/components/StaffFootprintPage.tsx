@@ -9,6 +9,7 @@ import {
   Badge,
   Button,
   Calendar,
+  CalendarDayButton,
   Card,
   LoadingState,
   Popover,
@@ -69,6 +70,18 @@ interface EmployeeDailyFootprint {
 interface FootprintsResponse {
   date: string;
   employees: EmployeeDailyFootprint[];
+}
+
+interface EmployeeCalendarDayMark {
+  date: string;
+  kind: "overtime" | "late_early" | "leave" | "mixed";
+  badges: string[];
+  lateDetails: string[];
+  earlyDetails: string[];
+  overtimeHours: number;
+  overtimeRanges: string[];
+  overtimeNotes: string[];
+  leaveDetails: string[];
 }
 
 interface CameraCoord {
@@ -141,6 +154,10 @@ export function StaffFootprintPage({
 }) {
   const [selectedDate, setSelectedDate] = useState(today);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => parseYmdLocal(today) ?? new Date());
+  const [calendarMarks, setCalendarMarks] = useState<Record<string, EmployeeCalendarDayMark>>({});
+  const [calendarLoading, setCalendarLoading] = useState(false);
+  const [hoveredCalendarDate, setHoveredCalendarDate] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
   const [locateMode, setLocateMode] = useState<"person" | "all_latest">("person");
   const [loading, setLoading] = useState(true);
@@ -270,6 +287,49 @@ export function StaffFootprintPage({
     () => employeeStats.find((e) => e.personName === selectedPersonName) ?? null,
     [employeeStats, selectedPersonName],
   );
+
+  // 选中日期切换时同步日历展示月份
+  useEffect(() => {
+    const parsed = parseYmdLocal(selectedDate);
+    if (parsed) setCalendarMonth(parsed);
+  }, [selectedDate]);
+
+  // 根据当前选中的员工与日历月份拉取月度特殊考勤标记（加班/迟到/早退/休息请假，正常出勤不标）
+  const calendarMonthKey = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, "0")}`;
+  useEffect(() => {
+    const personId = selectedEmployee?.personId;
+    if (!personId) {
+      setCalendarMarks({});
+      return;
+    }
+    let cancelled = false;
+    setCalendarLoading(true);
+    fetch(`/api/footprints/calendar?personId=${encodeURIComponent(personId)}&month=${encodeURIComponent(calendarMonthKey)}`)
+      .then((res) =>
+        res.ok
+          ? (res.json() as Promise<{ marks?: Record<string, EmployeeCalendarDayMark> }>)
+          : null,
+      )
+      .then((data) => {
+        if (!cancelled) {
+          setCalendarMarks(data?.marks ?? {});
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCalendarMarks({});
+      })
+      .finally(() => {
+        if (!cancelled) setCalendarLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedEmployee?.personId, calendarMonthKey]);
+
+  const activeHoverMark = useMemo(() => {
+    const key = hoveredCalendarDate ?? selectedDate;
+    return calendarMarks[key] ?? null;
+  }, [hoveredCalendarDate, selectedDate, calendarMarks]);
 
   // 切换员工或日期时，游标默认定位到当天的最后一次识别记录
   useEffect(() => {
@@ -495,25 +555,160 @@ export function StaffFootprintPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+          <Popover
+            open={datePickerOpen}
+            onOpenChange={(open) => {
+              setDatePickerOpen(open);
+              if (!open) setHoveredCalendarDate(null);
+            }}
+          >
             <PopoverTrigger asChild>
               <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 font-mono text-xs">
                 <CalendarIcon data-icon="inline-start" />
                 {selectedDate}
+                {calendarMarks[selectedDate] && (
+                  <span
+                    className={`ml-0.5 inline-block h-1.5 w-1.5 rounded-full ${
+                      calendarMarks[selectedDate].kind === "overtime"
+                        ? "bg-amber-500"
+                        : calendarMarks[selectedDate].kind === "late_early"
+                          ? "bg-rose-500"
+                          : calendarMarks[selectedDate].kind === "leave"
+                            ? "bg-sky-500"
+                            : "bg-amber-400"
+                    }`}
+                  />
+                )}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="end">
+            <PopoverContent className="w-[300px] p-0" align="end">
+              <div className="flex items-center justify-between border-b border-border/70 px-3 py-2 text-xs">
+                <span className="font-medium text-foreground">
+                  {selectedEmployee ? `${selectedEmployee.personName} · 月度考勤标记` : "选择日期"}
+                </span>
+                {calendarLoading && <span className="text-[11px] text-muted-foreground">加载中...</span>}
+              </div>
               <Calendar
                 mode="single"
                 selected={parseYmdLocal(selectedDate)}
-                defaultMonth={parseYmdLocal(selectedDate)}
+                month={calendarMonth}
+                onMonthChange={(m) => {
+                  setCalendarMonth(m);
+                  setHoveredCalendarDate(null);
+                }}
                 disabled={today ? { after: parseYmdLocal(today) ?? new Date() } : undefined}
                 onSelect={(day) => {
                   if (!day) return;
                   setSelectedDate(formatYmdLocal(day));
                   setDatePickerOpen(false);
                 }}
+                components={{
+                  DayButton: ({ day, modifiers, children, className, onMouseEnter, onMouseLeave, ...btnProps }) => {
+                    const dStr = formatYmdLocal(day.date);
+                    const mark = !modifiers.outside ? calendarMarks[dStr] : undefined;
+                    // 根据加班时长动态计算进度条宽度 (1h~4h 对应 35%~100%)，正常出勤无进度条
+                    const otRatio = mark?.overtimeHours
+                      ? Math.min(100, Math.max(35, Math.round((mark.overtimeHours / 4) * 100)))
+                      : 100;
+                    const barColor =
+                      mark?.kind === "overtime"
+                        ? "bg-amber-500"
+                        : mark?.kind === "late_early"
+                          ? "bg-rose-500"
+                          : mark?.kind === "leave"
+                            ? "bg-sky-500"
+                            : "bg-gradient-to-r from-rose-500 via-amber-500 to-sky-500";
+                    return (
+                      <CalendarDayButton
+                        day={day}
+                        modifiers={modifiers}
+                        className={`relative pb-1.5 ${className ?? ""}`}
+                        onMouseEnter={(e) => {
+                          if (mark) setHoveredCalendarDate(dStr);
+                          onMouseEnter?.(e);
+                        }}
+                        onMouseLeave={(e) => {
+                          setHoveredCalendarDate((prev) => (prev === dStr ? null : prev));
+                          onMouseLeave?.(e);
+                        }}
+                        {...btnProps}
+                      >
+                        {children}
+                        {mark && (
+                          <span className="pointer-events-none absolute inset-x-1.5 bottom-1 h-1 overflow-hidden rounded-full bg-muted/60">
+                            <span
+                              className={`block h-full rounded-full ${barColor}`}
+                              style={{ width: `${mark.kind === "overtime" ? otRatio : 100}%` }}
+                            />
+                          </span>
+                        )}
+                      </CalendarDayButton>
+                    );
+                  },
+                }}
               />
+              <div className="border-t border-border/70 bg-muted/30 px-3 py-2 text-[11px]">
+                <div className="mb-1.5 flex items-center gap-3 text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-block h-1.5 w-3 rounded-full bg-amber-500" />
+                    加班
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-block h-1.5 w-3 rounded-full bg-rose-500" />
+                    迟到/早退
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-block h-1.5 w-3 rounded-full bg-sky-500" />
+                    休息/请假
+                  </span>
+                </div>
+                {activeHoverMark ? (
+                  <div className="space-y-1 rounded-md border border-border/70 bg-background/90 p-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-foreground">{activeHoverMark.date}</span>
+                      <div className="flex flex-wrap gap-1">
+                        {activeHoverMark.badges.map((b) => (
+                          <Badge key={b} variant="secondary" className="h-4 px-1.5 text-[10px]">
+                            {b}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                    {activeHoverMark.lateDetails.map((txt, idx) => (
+                      <div key={`late-${idx}`} className="text-rose-500 dark:text-rose-400">
+                        • {txt}
+                      </div>
+                    ))}
+                    {activeHoverMark.earlyDetails.map((txt, idx) => (
+                      <div key={`early-${idx}`} className="text-rose-500 dark:text-rose-400">
+                        • {txt}
+                      </div>
+                    ))}
+                    {activeHoverMark.overtimeHours > 0 && (
+                      <div className="text-amber-600 dark:text-amber-400">
+                        • 晚间加班 {activeHoverMark.overtimeHours}h
+                        {activeHoverMark.overtimeRanges.length > 0
+                          ? `（${activeHoverMark.overtimeRanges.join("、")}）`
+                          : ""}
+                      </div>
+                    )}
+                    {activeHoverMark.overtimeNotes.map((note, idx) => (
+                      <div key={`note-${idx}`} className="leading-snug text-muted-foreground">
+                        备注：{note}
+                      </div>
+                    ))}
+                    {activeHoverMark.leaveDetails.map((txt, idx) => (
+                      <div key={`lv-${idx}`} className="text-sky-600 dark:text-sky-400">
+                        • {txt}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-muted-foreground">
+                    正常上班日不显示标记；鼠标悬停带色条的日期可查看详情。
+                  </div>
+                )}
+              </div>
             </PopoverContent>
           </Popover>
           <Button

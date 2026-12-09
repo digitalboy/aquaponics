@@ -319,3 +319,266 @@ export async function queryDailyFootprints(
 
   return { date: dateStr, startUtc, endUtc, employees };
 }
+
+export interface EmployeeCalendarDayMark {
+  date: string; // YYYY-MM-DD
+  kind: "overtime" | "late_early" | "leave" | "mixed";
+  badges: string[]; // 简短标签，如 ["加班 3.5h", "迟到"]
+  lateDetails: string[];
+  earlyDetails: string[];
+  overtimeHours: number;
+  overtimeRanges: string[];
+  overtimeNotes: string[];
+  leaveDetails: string[];
+}
+
+interface MonthlyAttendanceRecordRow {
+  work_date: string;
+  punch_type: string;
+  punch_at: string;
+  note: string | null;
+  makeup_reason: string | null;
+}
+
+interface MonthlyLeaveRow {
+  leave_date: string;
+  period: string;
+  hours: number;
+  leave_type: string;
+  reason: string | null;
+}
+
+interface MonthlySightingRow {
+  detected_at: string;
+}
+
+const LEAVE_TYPE_LABEL: Record<string, string> = {
+  other: "休息",
+  comp_off: "调休",
+  personal: "事假",
+  sick: "病假",
+  annual: "年假",
+};
+
+/**
+ * 查询指定员工在某自然月 (YYYY-MM) 的特殊考勤日历标记：
+ * 仅返回有特殊情况（加班、迟到、早退、休息/请假）的日期，正常全天出勤不返回特殊标记。
+ */
+export async function queryEmployeeMonthlyCalendar(
+  env: Env,
+  personId: string,
+  month: string,
+  todayStr: string,
+): Promise<{ personId: string; month: string; marks: Record<string, EmployeeCalendarDayMark> }> {
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    throw new Error(`无效的月份格式: ${month}，请使用 YYYY-MM`);
+  }
+  const [yStr, mStr] = month.split("-");
+  const year = Number(yStr);
+  const mon = Number(mStr);
+  const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  const monthStartDate = `${month}-01`;
+  const monthEndDate = `${month}-${String(daysInMonth).padStart(2, "0")}`;
+
+  const { startUtc } = beijingDateToUtcRange(monthStartDate);
+  const { endUtc } = beijingDateToUtcRange(monthEndDate);
+
+  const [staffRow, recRes, leaveRes, sightRes] = await Promise.all([
+    env.CORE_DB.prepare(
+      `SELECT person_id, joined_at FROM staff_faces WHERE site_id = ?1 AND person_id = ?2 LIMIT 1`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId)
+      .first<{ person_id: string; joined_at: string | null }>(),
+    env.CORE_DB.prepare(
+      `SELECT work_date, punch_type, punch_at, note, makeup_reason
+       FROM attendance_records
+       WHERE site_id = ?1 AND person_id = ?2 AND work_date >= ?3 AND work_date <= ?4
+       ORDER BY punch_at ASC`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId, monthStartDate, monthEndDate)
+      .all<MonthlyAttendanceRecordRow>(),
+    env.CORE_DB.prepare(
+      `SELECT leave_date, period, hours, leave_type, reason
+       FROM attendance_leaves
+       WHERE site_id = ?1 AND person_id = ?2 AND leave_date >= ?3 AND leave_date <= ?4
+       ORDER BY leave_date ASC`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId, monthStartDate, monthEndDate)
+      .all<MonthlyLeaveRow>(),
+    env.CORE_DB.prepare(
+      `SELECT detected_at
+       FROM face_sightings
+       WHERE site_id = ?1 AND person_id = ?2 AND is_known = 1 AND detected_at >= ?3 AND detected_at <= ?4
+       ORDER BY detected_at ASC`,
+    )
+      .bind(DEFAULT_VIDEO_SITE_ID, personId, startUtc, endUtc)
+      .all<MonthlySightingRow>(),
+  ]);
+
+  const joinedAt = staffRow?.joined_at ?? null;
+  const recsByDate = new Map<string, MonthlyAttendanceRecordRow[]>();
+  for (const r of recRes.results ?? []) {
+    const arr = recsByDate.get(r.work_date) ?? [];
+    arr.push(r);
+    recsByDate.set(r.work_date, arr);
+  }
+
+  const leavesByDate = new Map<string, MonthlyLeaveRow[]>();
+  for (const l of leaveRes.results ?? []) {
+    const arr = leavesByDate.get(l.leave_date) ?? [];
+    arr.push(l);
+    leavesByDate.set(l.leave_date, arr);
+  }
+
+  const sightingsByDate = new Map<string, number[]>();
+  for (const s of sightRes.results ?? []) {
+    const ms = Date.parse(s.detected_at);
+    if (!Number.isFinite(ms)) continue;
+    const { dateStr } = toBeijingParts(ms);
+    const arr = sightingsByDate.get(dateStr) ?? [];
+    arr.push(ms);
+    sightingsByDate.set(dateStr, arr);
+  }
+
+  const marks: Record<string, EmployeeCalendarDayMark> = {};
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dateStr = `${month}-${String(day).padStart(2, "0")}`;
+    if (dateStr > todayStr) continue;
+    if (joinedAt && dateStr < joinedAt) continue;
+
+    const dayRecs = recsByDate.get(dateStr) ?? [];
+    const dayLeaves = leavesByDate.get(dateStr) ?? [];
+    const daySightings = sightingsByDate.get(dateStr) ?? [];
+
+    const hasFullDayLeave = dayLeaves.some((l) => l.period === "full_day");
+    const hasAmLeave = hasFullDayLeave || dayLeaves.some((l) => l.period === "am");
+    const hasPmLeave = hasFullDayLeave || dayLeaves.some((l) => l.period === "pm");
+
+    let amInMins: number | null = null;
+    let amInHhmm: string | null = null;
+    let amOutMins: number | null = null;
+    let amOutHhmm: string | null = null;
+    let pmInMins: number | null = null;
+    let pmInHhmm: string | null = null;
+    let pmOutMins: number | null = null;
+    let pmOutHhmm: string | null = null;
+
+    const otIns: number[] = [];
+    const otOuts: number[] = [];
+    const overtimeNotesSet = new Set<string>();
+
+    for (const r of dayRecs) {
+      const ms = Date.parse(r.punch_at);
+      if (!Number.isFinite(ms)) continue;
+      const parts = toBeijingParts(ms);
+
+      if (r.punch_type === "am_in" && (amInMins === null || parts.minsOfDay < amInMins)) {
+        amInMins = parts.minsOfDay;
+        amInHhmm = parts.hhmm;
+      } else if (r.punch_type === "am_out" && (amOutMins === null || parts.minsOfDay > amOutMins)) {
+        amOutMins = parts.minsOfDay;
+        amOutHhmm = parts.hhmm;
+      } else if (r.punch_type === "pm_in" && (pmInMins === null || parts.minsOfDay < pmInMins)) {
+        pmInMins = parts.minsOfDay;
+        pmInHhmm = parts.hhmm;
+      } else if (r.punch_type === "pm_out" && (pmOutMins === null || parts.minsOfDay > pmOutMins)) {
+        pmOutMins = parts.minsOfDay;
+        pmOutHhmm = parts.hhmm;
+      } else if (r.punch_type === "overtime_in") {
+        otIns.push(ms);
+        if (r.note?.trim()) overtimeNotesSet.add(r.note.trim());
+      } else if (r.punch_type === "overtime_out") {
+        otOuts.push(ms);
+        if (r.note?.trim()) overtimeNotesSet.add(r.note.trim());
+      }
+    }
+
+    let overtimeMs = 0;
+    const overtimeRanges: string[] = [];
+    const otPairs = Math.min(otIns.length, otOuts.length);
+    if (otPairs > 0) {
+      for (let i = 0; i < otPairs; i += 1) {
+        const sMs = otIns[i]!;
+        const eMs = otOuts[i]!;
+        if (eMs > sMs) {
+          overtimeMs += eMs - sMs;
+          overtimeRanges.push(`${toBeijingParts(sMs).hhmm}~${toBeijingParts(eMs).hhmm}`);
+        }
+      }
+    } else if (daySightings.length >= 2) {
+      const dayStartMs = Date.parse(`${dateStr}T00:00:00.000+08:00`);
+      const workEndMs = dayStartMs + 17.5 * 3600_000;
+      const eveningThresholdMs = dayStartMs + 17.75 * 3600_000;
+      const eveningPoints = daySightings.filter((ms) => ms >= workEndMs);
+      if (eveningPoints.length >= 2) {
+        const firstEv = eveningPoints[0]!;
+        const lastEv = eveningPoints[eveningPoints.length - 1]!;
+        if (lastEv > eveningThresholdMs && lastEv - firstEv >= MIN_OVERTIME_SESSION_MS) {
+          overtimeMs += lastEv - firstEv;
+          overtimeRanges.push(`${toBeijingParts(firstEv).hhmm}~${toBeijingParts(lastEv).hhmm}`);
+        }
+      }
+    }
+
+    const lateDetails: string[] = [];
+    const earlyDetails: string[] = [];
+    if (!hasAmLeave) {
+      if (amInMins !== null && amInMins > 7 * 60 + 10) {
+        lateDetails.push(`上午迟到 (${amInHhmm})`);
+      }
+      if (amOutMins !== null && amOutMins < 11 * 60 + 20) {
+        earlyDetails.push(`上午早退 (${amOutHhmm})`);
+      }
+    }
+    if (!hasPmLeave) {
+      if (pmInMins !== null && pmInMins > 14 * 60 + 10) {
+        lateDetails.push(`下午迟到 (${pmInHhmm})`);
+      }
+      if (pmOutMins !== null && pmOutMins < 17 * 60 + 20) {
+        earlyDetails.push(`下午早退 (${pmOutHhmm})`);
+      }
+    }
+
+    const leaveDetails = dayLeaves.map((l) => {
+      const typeTxt = LEAVE_TYPE_LABEL[l.leave_type] || "休息";
+      const periodTxt = l.period === "full_day" ? "全天" : l.period === "am" ? "上午" : l.period === "pm" ? "下午" : "时段";
+      const reasonTxt = l.reason ? `：${l.reason}` : "";
+      return `${periodTxt}${typeTxt} (${l.hours}h)${reasonTxt}`;
+    });
+
+    const overtimeHours = Math.round((overtimeMs / 3600_000) * 10) / 10;
+    const overtimeNotes = Array.from(overtimeNotesSet);
+
+    const hasOvertime = overtimeHours > 0;
+    const hasLateEarly = lateDetails.length > 0 || earlyDetails.length > 0;
+    const hasLeave = leaveDetails.length > 0;
+
+    // 正常上班（无任何特殊情况）则不返回特殊标记
+    if (!hasOvertime && !hasLateEarly && !hasLeave) continue;
+
+    const flagCount = [hasOvertime, hasLateEarly, hasLeave].filter(Boolean).length;
+    const kind: EmployeeCalendarDayMark["kind"] =
+      flagCount > 1 ? "mixed" : hasOvertime ? "overtime" : hasLateEarly ? "late_early" : "leave";
+
+    const badges: string[] = [];
+    if (hasOvertime) badges.push(`加班 ${overtimeHours}h`);
+    if (lateDetails.length > 0) badges.push("迟到");
+    if (earlyDetails.length > 0) badges.push("早退");
+    if (hasLeave) badges.push(dayLeaves.some((l) => l.leave_type === "other" || l.leave_type === "comp_off") ? "休息/调休" : "请假");
+
+    marks[dateStr] = {
+      date: dateStr,
+      kind,
+      badges,
+      lateDetails,
+      earlyDetails,
+      overtimeHours,
+      overtimeRanges,
+      overtimeNotes,
+      leaveDetails,
+    };
+  }
+
+  return { personId, month, marks };
+}

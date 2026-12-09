@@ -5,7 +5,7 @@ import {
   handleLaborQueryTurn,
 } from "./ai";
 import { authenticateRequest } from "./auth";
-import { queryDailyFootprints } from "./footprint-service";
+import { queryDailyFootprints, queryEmployeeMonthlyCalendar } from "./footprint-service";
 import {
   BusinessError,
   listActiveWorkers,
@@ -328,6 +328,16 @@ export default {
         if (path === "/api/footprints" && method === "GET") {
           const date = url.searchParams.get("date") || getBeijingDateStr(0);
           const result = await queryDailyFootprints(env, date);
+          return jsonResponse(result);
+        }
+
+        if (path === "/api/footprints/calendar" && method === "GET") {
+          const personId = (url.searchParams.get("personId") || "").trim();
+          const month = (url.searchParams.get("month") || getBeijingDateStr(0).slice(0, 7)).trim();
+          if (!personId) {
+            return jsonResponse({ error: "缺少员工标识 personId" }, 400);
+          }
+          const result = await queryEmployeeMonthlyCalendar(env, personId, month, getBeijingDateStr(0));
           return jsonResponse(result);
         }
 
