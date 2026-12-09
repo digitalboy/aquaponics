@@ -84,14 +84,14 @@ export async function syncSightingsToFeishuAttendance(
   if (candidates.length === 0) return;
 
   const { results: enabledRows } = await env.VIDEO_DB.prepare(
-    `SELECT person_id AS open_id, name
+    `SELECT person_id AS open_id, name, joined_at, monthly_rest_days
      FROM staff_faces
      WHERE site_id = ?1
        AND attendance_enabled = 1
        AND COALESCE(status, 'active') = 'active'`,
   )
     .bind(siteId)
-    .all<{ open_id: string; name: string }>();
+    .all<{ open_id: string; name: string; joined_at: string | null; monthly_rest_days: number | null }>();
 
   if (!enabledRows || enabledRows.length === 0) return;
   const enabledMap = new Map(enabledRows.map((r) => [r.open_id, r]));
@@ -151,6 +151,17 @@ export async function syncSightingsToFeishuAttendance(
       updatedAt: now,
     });
 
+    const extraLines =
+      win.punchType === "pm_out" && cfg.joined_at
+        ? await buildPunchRestBalanceLines(
+            env.VIDEO_DB,
+            siteId,
+            openId,
+            info.dateStr,
+            Number(cfg.monthly_rest_days ?? 4),
+          )
+        : [];
+
     await sendAttendanceAlertBot(
       env,
       `✅ ${cfg.name} 已完成${win.label}打卡`,
@@ -159,9 +170,133 @@ export async function syncSightingsToFeishuAttendance(
         `- **班次**：${win.label}`,
         `- **时间**：${info.dateStr} ${info.hhmm}（北京时间）`,
         `- **位置**：${item.camName || item.camId}`,
+        ...extraLines,
       ],
       "green",
     );
+  }
+}
+
+/** 按 8 小时 = 1 天将小时数格式化为通俗的“X 天 Y 小时”文案 */
+function formatHoursAsDaysAndHours(totalHours: number): string {
+  const rounded = Math.round(totalHours * 10) / 10;
+  if (rounded <= 0) return "0 小时";
+  const days = Math.floor(rounded / 8);
+  const rem = Math.round((rounded - days * 8) * 10) / 10;
+  if (days > 0 && rem > 0) return `${days} 天 ${rem} 小时`;
+  if (days > 0) return `${days} 天`;
+  return `${rem} 小时`;
+}
+
+/**
+ * 经验教训（合规与工人易懂原则）：
+ * 1. 下班打卡卡片绝对不能出现“加班 / 加班费 / 工资 / 欠休 / 负小时”等容易引发劳动争议的词汇；
+ * 2. 必须把“上月及之前已核定的可调休余额”与“本月基础 4 天月休额度”分开展示，避免月初误算或超出 4 天时出现负数；
+ * 3. 统一按 8 小时 = 1 天折算（由老板与员工约定确认）。
+ */
+async function buildPunchRestBalanceLines(
+  db: D1Database,
+  siteId: string,
+  personId: string,
+  dateStr: string,
+  monthlyRestDays: number,
+): Promise<string[]> {
+  try {
+    const currentYm = dateStr.slice(0, 7);
+    const monthStart = `${currentYm}-01`;
+    const monthEnd = `${currentYm}-31`;
+    const baseRestDays = Math.max(0, Number.isFinite(monthlyRestDays) ? monthlyRestDays : 4);
+    const baseRestHours = Math.round(baseRestDays * 8 * 10) / 10;
+
+    const [balRow, monthLeavesRes, compUsedRes] = await Promise.all([
+      db
+        .prepare(
+          `SELECT COALESCE(SUM(delta_hours), 0) AS total_delta,
+                  MAX(year_month) AS latest_ym
+           FROM attendance_monthly_balances
+           WHERE site_id = ?1 AND person_id = ?2 AND year_month < ?3 AND status = 'confirmed'`,
+        )
+        .bind(siteId, personId, currentYm)
+        .first<{ total_delta: number; latest_ym: string | null }>(),
+      db
+        .prepare(
+          `SELECT leave_type, COALESCE(SUM(hours), 0) AS total_hours
+           FROM attendance_leaves
+           WHERE site_id = ?1 AND person_id = ?2
+             AND leave_date >= ?3 AND leave_date <= ?4
+           GROUP BY leave_type`,
+        )
+        .bind(siteId, personId, monthStart, monthEnd)
+        .all<{ leave_type: string; total_hours: number }>(),
+      db
+        .prepare(
+          `SELECT COALESCE(SUM(hours), 0) AS used_hours
+           FROM attendance_leaves
+           WHERE site_id = ?1 AND person_id = ?2
+             AND leave_type = 'comp_off'
+             AND leave_date >= ?3`,
+        )
+        .bind(siteId, personId, monthStart)
+        .first<{ used_hours: number }>(),
+    ]);
+
+    const rawConfirmedDelta = Number(balRow?.total_delta ?? 0);
+    const compUsedSinceCurrentMonth = Number(compUsedRes?.used_hours ?? 0);
+    const remainingCompHours = Math.max(0, Math.round((rawConfirmedDelta - compUsedSinceCurrentMonth) * 10) / 10);
+
+    let monthOtherHours = 0;
+    let monthCompOffHours = 0;
+    let monthLeaveHours = 0; // personal / sick / annual
+    for (const r of monthLeavesRes.results ?? []) {
+      const h = Number(r.total_hours ?? 0);
+      if (r.leave_type === "other") monthOtherHours += h;
+      else if (r.leave_type === "comp_off") monthCompOffHours += h;
+      else monthLeaveHours += h;
+    }
+
+    const lines: string[] = [];
+    if (remainingCompHours > 0) {
+      lines.push(
+        `- **可调休余额**：**${formatHoursAsDaysAndHours(remainingCompHours)}**（共 ${remainingCompHours} 小时，农忙弹性排班结余，可随时找主管安排调休）`,
+      );
+    } else if (compUsedSinceCurrentMonth > 0) {
+      lines.push(`- **可调休余额**：当前剩余 **0 小时**（本月已抵扣 ${formatHoursAsDaysAndHours(compUsedSinceCurrentMonth)}）`);
+    }
+
+    const usedBaseHours = Math.min(baseRestHours, monthOtherHours);
+    const overflowOtherHours = Math.max(0, Math.round((monthOtherHours - baseRestHours) * 10) / 10);
+    const extraLeaveHours = Math.round((monthLeaveHours + overflowOtherHours) * 10) / 10;
+    const totalMonthOffHours = Math.round((monthOtherHours + monthCompOffHours + monthLeaveHours) * 10) / 10;
+
+    if (extraLeaveHours > 0) {
+      const compPart = monthCompOffHours > 0 ? `，另使用调休 ${formatHoursAsDaysAndHours(monthCompOffHours)}` : "";
+      lines.push(
+        `- **本月休息与请假**：本月基础 ${baseRestDays} 天已休完${compPart}；另登记请假 **${formatHoursAsDaysAndHours(extraLeaveHours)}**（本月累计休假 ${formatHoursAsDaysAndHours(totalMonthOffHours)}，超出基础休息部分按请假记录核算）`,
+      );
+    } else if (monthCompOffHours > 0) {
+      if (usedBaseHours >= baseRestHours) {
+        lines.push(
+          `- **本月休息与请假**：本月基础 ${baseRestDays} 天已休完；另使用调休 **${formatHoursAsDaysAndHours(monthCompOffHours)}**（本月累计休息 ${formatHoursAsDaysAndHours(totalMonthOffHours)}）`,
+        );
+      } else {
+        const remainBase = Math.round((baseRestHours - usedBaseHours) * 10) / 10;
+        lines.push(
+          `- **本月休息额度**：本月基础可休 ${baseRestDays} 天，已休 **${formatHoursAsDaysAndHours(usedBaseHours)}**，还剩 **${formatHoursAsDaysAndHours(remainBase)}**（另已使用调休 ${formatHoursAsDaysAndHours(monthCompOffHours)}）`,
+        );
+      }
+    } else if (usedBaseHours >= baseRestHours) {
+      lines.push(`- **本月休息额度**：本月基础可休 ${baseRestDays} 天，已休满 **${baseRestDays} 天**`);
+    } else {
+      const remainBase = Math.round((baseRestHours - usedBaseHours) * 10) / 10;
+      lines.push(
+        `- **本月休息额度**：本月基础可休 ${baseRestDays} 天，已休 **${formatHoursAsDaysAndHours(usedBaseHours)}**，还剩 **${formatHoursAsDaysAndHours(remainBase)}**`,
+      );
+    }
+
+    return lines;
+  } catch (err) {
+    console.warn("buildPunchRestBalanceLines failed:", err);
+    return [];
   }
 }
 
@@ -191,6 +326,7 @@ interface SightingRow {
   person_name: string;
   cam_id: string;
   detected_at: string;
+  punch_type?: string;
 }
 
 interface DaySummary {
@@ -255,6 +391,28 @@ function buildDailySummaries(
       sessions.push({ startMs: t, endMs: t });
     } else {
       last.endMs = t;
+    }
+  }
+
+  // 经验教训：人工补录的 overtime_in ~ overtime_out 之间通常无摄像头抓拍（间隔 > 60 分钟），
+  // 若仅按 60 分钟空档合并会被拆成孤立点导致工时算成 0；因此必须将成对的 overtime_in/overtime_out 直接合并为连续区间。
+  let openOtInMs: number | null = null;
+  for (const r of sorted) {
+    if (r.punch_type === "overtime_in") {
+      openOtInMs = r.info.ms;
+    } else if (r.punch_type === "overtime_out" && openOtInMs !== null && r.info.ms > openOtInMs) {
+      sessions.push({ startMs: openOtInMs, endMs: r.info.ms });
+      openOtInMs = null;
+    }
+  }
+  sessions.sort((a, b) => a.startMs - b.startMs);
+  const mergedSessions: Array<{ startMs: number; endMs: number }> = [];
+  for (const s of sessions) {
+    const prev = mergedSessions[mergedSessions.length - 1];
+    if (!prev || s.startMs > prev.endMs) {
+      mergedSessions.push({ startMs: s.startMs, endMs: s.endMs });
+    } else {
+      prev.endMs = Math.max(prev.endMs, s.endMs);
     }
   }
 
@@ -325,7 +483,7 @@ function buildDailySummaries(
     let overtimeMs = 0;
     let totalPresentMs = 0;
     const overtimeRanges: string[] = [];
-    for (const sess of sessions) {
+    for (const sess of mergedSessions) {
       if (sess.endMs <= dayStartMs || sess.startMs >= dayEndMs) continue;
       const clippedStart = Math.max(sess.startMs, dayStartMs);
       const clippedEnd = Math.min(sess.endMs, dayEndMs);
@@ -405,11 +563,11 @@ async function maybeSendDailyAttendanceReport(
   const queryStartIso = new Date(Date.parse(`${dateStr}T00:00:00.000+08:00`) - 2 * 3600_000).toISOString();
   const [{ results: sightingRows }, { results: camRows }] = await Promise.all([
     env.VIDEO_DB.prepare(
-      `SELECT person_id, person_name, cam_id, detected_at
+      `SELECT person_id, person_name, cam_id, detected_at, 'sighting' AS punch_type
        FROM face_sightings
        WHERE site_id = ?1 AND is_known = 1 AND person_id IS NOT NULL AND detected_at >= ?2
        UNION ALL
-       SELECT person_id, person_name, COALESCE(cam_id, '人工补卡') AS cam_id, punch_at AS detected_at
+       SELECT person_id, person_name, COALESCE(cam_id, '人工补卡') AS cam_id, punch_at AS detected_at, punch_type
        FROM attendance_records
        WHERE site_id = ?1 AND is_makeup = 1 AND punch_at >= ?2
        ORDER BY detected_at ASC`,
@@ -500,11 +658,11 @@ async function maybeSendWeeklyAttendanceReport(
 
   const [{ results: sightingRows }, { results: camRows }, { results: leaveRows }, calDays] = await Promise.all([
     env.VIDEO_DB.prepare(
-      `SELECT person_id, person_name, cam_id, detected_at
+      `SELECT person_id, person_name, cam_id, detected_at, 'sighting' AS punch_type
        FROM face_sightings
        WHERE site_id = ?1 AND is_known = 1 AND person_id IS NOT NULL AND detected_at >= ?2
        UNION ALL
-       SELECT person_id, person_name, COALESCE(cam_id, '人工补卡') AS cam_id, punch_at AS detected_at
+       SELECT person_id, person_name, COALESCE(cam_id, '人工补卡') AS cam_id, punch_at AS detected_at, punch_type
        FROM attendance_records
        WHERE site_id = ?1 AND is_makeup = 1 AND punch_at >= ?2
        ORDER BY detected_at ASC`,
@@ -805,7 +963,9 @@ export async function runAttendanceGuardCheck(env: Env): Promise<void> {
 
   if (shiftCheck) {
     const todayCal = await ensureFactoryCalendarDay(env.VIDEO_DB, dateStr);
-    const isWorkingDay = todayCal.day_type === "workday" || todayCal.day_type === "adjusted_workday";
+    // 经验教训：厂区实行“月休 4 天灵活排班”（周日正常上班，不固定周日休），
+    // 因此只要不是法定节假日或厂休，且员工未登记当天休息/请假，周日也正常纳入漏打卡检查，防止漏记出勤。
+    const isWorkingDay = todayCal.day_type !== "statutory_holiday" && todayCal.day_type !== "company_holiday";
     if (isWorkingDay) {
       const missingNames: string[] = [];
       for (const s of staffRows) {
