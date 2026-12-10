@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
   LoadingSpinner,
+  MarkdownView,
 } from "@aquaponics/ui";
 import { useState } from "react";
 import type { VegVisionReportItem } from "./vegLabels";
@@ -92,8 +93,8 @@ export function VegVisionTab({ reports, setErrorMsg, onSuccess }: VegVisionTabPr
                   </Badge>
                 </div>
               </CardHeader>
-              <CardContent className="whitespace-pre-wrap text-xs text-foreground/90">
-                {vr.summaryMd}
+              <CardContent>
+                <MarkdownView content={vr.summaryMd} className="text-xs" />
               </CardContent>
             </Card>
           ))
