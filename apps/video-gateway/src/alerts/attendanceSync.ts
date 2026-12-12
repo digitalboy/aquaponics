@@ -865,15 +865,19 @@ async function maybeSendDailyAttendanceReport(
 
   // 多往前拉 2 小时以完整合并跨越 00:00 的凌晨加班会话
   const queryStartIso = new Date(Date.parse(`${dateStr}T00:00:00.000+08:00`) - 2 * 3600_000).toISOString();
-  const [{ results: sightingRows }, { results: camRows }] = await Promise.all([
+  // 2026-12-12 经验教训：21:00 日报不能直接把低置信度单帧 face_sightings（如 0.41~0.44）当成到厂迟到；
+  // 必须以 attendance_records（全部已确认打卡）为主，face_sightings 仅纳入高置信度（>= 0.55）用于补充最晚轨迹，
+  // 且对当日已登记 full_day 休息/请假且无确认打卡的员工直接标为“休息/请假”。
+  const [{ results: sightingRows }, { results: camRows }, { results: leaveRows }, { results: confirmedAttRows }] = await Promise.all([
     env.VIDEO_DB.prepare(
       `SELECT person_id, person_name, cam_id, detected_at, 'sighting' AS punch_type
        FROM face_sightings
-       WHERE site_id = ?1 AND is_known = 1 AND person_id IS NOT NULL AND detected_at >= ?2
+       WHERE site_id = ?1 AND is_known = 1 AND person_id IS NOT NULL
+         AND similarity >= 0.55 AND detected_at >= ?2
        UNION ALL
        SELECT person_id, person_name, COALESCE(cam_id, '人工补卡') AS cam_id, punch_at AS detected_at, punch_type
        FROM attendance_records
-       WHERE site_id = ?1 AND is_makeup = 1 AND punch_at >= ?2
+       WHERE site_id = ?1 AND punch_at >= ?2
        ORDER BY detected_at ASC`,
     )
       .bind(siteId, queryStartIso)
@@ -881,7 +885,22 @@ async function maybeSendDailyAttendanceReport(
     env.VIDEO_DB.prepare(`SELECT cam_id, name FROM cameras WHERE site_id = ?1`)
       .bind(siteId)
       .all<{ cam_id: string; name: string }>(),
+    env.VIDEO_DB.prepare(
+      `SELECT person_id, period, reason FROM attendance_leaves
+       WHERE site_id = ?1 AND leave_date = ?2 AND period = 'full_day'`,
+    )
+      .bind(siteId, dateStr)
+      .all<{ person_id: string; period: string; reason: string | null }>(),
+    env.VIDEO_DB.prepare(
+      `SELECT DISTINCT person_id FROM attendance_records
+       WHERE site_id = ?1 AND work_date = ?2`,
+    )
+      .bind(siteId, dateStr)
+      .all<{ person_id: string }>(),
   ]);
+
+  const fullDayLeaveSet = new Set((leaveRows ?? []).map((l) => l.person_id));
+  const confirmedAttSet = new Set((confirmedAttRows ?? []).map((a) => a.person_id));
 
   const camMap = new Map((camRows ?? []).map((c) => [c.cam_id, c.name]));
   const byPerson = new Map<string, SightingRow[]>();
@@ -898,6 +917,10 @@ async function maybeSendDailyAttendanceReport(
   ];
 
   for (const s of staffRows) {
+    if (fullDayLeaveSet.has(s.open_id) && !confirmedAttSet.has(s.open_id)) {
+      lines.push(`**👤 ${s.name}**：今日已登记全天休息/请假（未在厂）\n`);
+      continue;
+    }
     const summary = buildDailySummaries(byPerson.get(s.open_id) ?? [], [dateStr], camMap).get(dateStr)!;
     if (!summary.hasRecords) {
       lines.push(`**👤 ${s.name}**：今日截至 21:00 未捕捉到识别记录（可能休息或请假）\n`);

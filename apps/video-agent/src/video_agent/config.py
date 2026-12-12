@@ -128,7 +128,8 @@ class AgentConfig:
             # 且梁凤娣 vs 蔡启燕跨人最高混淆分从 0.394 降至 0.309，类间分离度提升 69%。
             face_rec_model_path=Path(os.getenv("FACE_REC_MODEL_PATH", "/opt/aquaponics/models/edgeface_xxs.onnx")),
             face_gallery_path=Path(os.getenv("FACE_GALLERY_PATH", "/opt/aquaponics/faces/gallery.json")),
-            face_cos_threshold=float(os.getenv("FACE_COS_THRESHOLD", "0.38")),
+            # 2026-12-12 复盘：0.38 过松导致 0.41~0.44 区间频繁误入 face_sightings；提高至 0.45 过滤低分噪声
+            face_cos_threshold=float(os.getenv("FACE_COS_THRESHOLD", "0.45")),
             face_sighting_cooldown_sec=int(os.getenv("FACE_SIGHTING_COOLDOWN_SEC", "55")),
             reid_enabled=os.getenv("REID_ENABLED", "true").lower() in ("1", "true", "yes"),
             reid_model_path=Path(os.getenv("REID_MODEL_PATH", "/opt/aquaponics/models/osnet_x0_25_msmt17.onnx")),
