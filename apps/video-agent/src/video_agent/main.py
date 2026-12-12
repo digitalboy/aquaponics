@@ -121,8 +121,11 @@ class VideoAgent:
             return face_matches
 
         try:
-            dt_utc = datetime.fromisoformat(ts_iso.replace("Z", "+00:00"))
-            date_str = (dt_utc + timedelta(hours=8)).strftime("%Y-%m-%d")
+            dt_cst = datetime.fromisoformat(ts_iso.replace("Z", "+00:00")) + timedelta(hours=8)
+            # 2026-12-12 细节优化：上午与下午之间员工可能回家换衣服，且半天请假互不干扰；
+            # 以北京时间 12:30 为界划分 am / pm 半天班次，进入下午自动清空上午衣着特征。
+            half_slot = "am" if (dt_cst.hour * 60 + dt_cst.minute) < (12 * 60 + 30) else "pm"
+            date_str = f"{dt_cst.strftime('%Y-%m-%d')}#{half_slot}"
         except Exception:
             date_str = ts_iso[:10]
 

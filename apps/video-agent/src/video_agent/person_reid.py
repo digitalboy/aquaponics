@@ -48,7 +48,7 @@ class ReIDMatch:
 
 
 class PersonReID:
-    """加载 OSNet ONNX 提取 512 维人体外观特征，并维护按北京时间自然日自动重置的当天衣着库。"""
+    """加载 OSNet ONNX 提取 512 维人体外观特征，并维护按上下午半天班次（YYYY-MM-DD#am/pm）自动重置的衣着库。"""
 
     def __init__(
         self,
