@@ -373,7 +373,10 @@ export async function handleAgentRoutes(
       }
 
       // 仅正门外门禁机位 (gate_access) 弹出飞书卡片；其余机位仅记录轨迹与考勤流水
-      if (eventKind === "gate_access") {
+      // 防误判门控（2026-12-12 复盘）：侧脸/戴帽遮挡下 0.38~0.54 极易串人（如把梁凤娣误认成蔡启燕），
+      // 因此已知人员门禁放行蓝色卡片要求相似度 >= 0.55；低置信度仅静默落库，不向群内误报“放行”。
+      const GATE_NOTIFY_MIN_SIMILARITY = 0.55;
+      if (eventKind === "gate_access" && (!isKnown || similarity >= GATE_NOTIFY_MIN_SIMILARITY)) {
         notifyItems.push({
           sightingId,
           camId: item.cam_id,
