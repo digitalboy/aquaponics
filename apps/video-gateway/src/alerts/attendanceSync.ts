@@ -317,6 +317,29 @@ async function processPendingResendPunchCards(
 }
 
 /**
+ * ============================================================================
+ * 【防视频误判核心参数（2026-12-12 复盘经验沉淀，便于后续调优）】
+ * 1. 绝不信任单帧低置信度识别：2026-12-11/12 连续发生 4 起 38%~52% 的单帧误判，
+ *    导致休息日员工被错误打卡并推送群卡片。
+ * 2. 门禁近景相机（GATE-IN / GATE-OUT / BACK-IN）单帧相似度 >= 0.58 可直接确认；
+ *    低于 0.58 或远景全景相机（FISH-PAN / HYDRO-PAN 等），必须 10 分钟内累计 >= 2 次
+ *    （且每次 >= 0.42）才正式写入打卡，且 punch_at 取窗口内最早一次识别时间，不吃掉早到时间。
+ * 3. 已登记当日/该半天休息或请假（attendance_leaves）的员工，禁止直接写入打卡，
+ *    交由 autoResolveLeaves 确认其真实连续在厂 >= 30 分钟并消假后再恢复出勤。
+ * ============================================================================
+ */
+const GATE_CAMERA_IDS = new Set([
+  "B3-CAM-GATE-IN-01",
+  "B3-CAM-GATE-OUT-01",
+  "B3-CAM-BACK-IN-01",
+]);
+const SINGLE_FRAME_HIGH_SIM_GATE = 0.58;
+const MULTI_FRAME_MIN_SIM = 0.42;
+const MULTI_FRAME_WINDOW_MS = 10 * 60_000;
+const MULTI_FRAME_MIN_COUNT = 2;
+const AUTO_RESOLVE_MIN_SIMILARITY = 0.45;
+
+/**
  * 将摄像头识别到的指定考勤人员（attendance_enabled=1）写入自有 D1 数据库考勤表 attendance_records，
  * 并在上下班关键班次首次识别成功时向群机器人推送“某某某已打卡成功”绿色确认卡片。
  * 已完全脱离飞书官方考勤接口，所有工时/调休均在农业工厂自有数据库中独立运行。
@@ -358,10 +381,58 @@ export async function syncSightingsToFeishuAttendance(
 
     const ackKey = `attendance_punch_ack:${siteId}:${info.dateStr}:${openId}:${win.punchType}`;
     if (seenKeys.has(ackKey)) continue;
-    seenKeys.add(ackKey);
 
     const prev = await getAlertState(env.VIDEO_DB, ackKey);
-    if (prev?.status === "ok") continue;
+    if (prev?.status === "ok") {
+      seenKeys.add(ackKey);
+      continue;
+    }
+
+    // 防误判 1：若员工当前半天/全天已在 attendance_leaves 登记休息或请假，静默拦截，禁止误触发打卡卡片
+    const halfPeriod = win.punchType.startsWith("am_") ? "am" : "pm";
+    const activeLeave = await env.VIDEO_DB.prepare(
+      `SELECT leave_id FROM attendance_leaves
+       WHERE site_id = ?1 AND person_id = ?2 AND leave_date = ?3
+         AND period IN ('full_day', ?4)
+       LIMIT 1`,
+    )
+      .bind(siteId, openId, info.dateStr, halfPeriod)
+      .first<{ leave_id: string }>();
+    if (activeLeave) continue;
+
+    // 防误判 2：门禁相机高置信度（>= 0.58）单帧直通；否则需 10 分钟内累计 >= 2 次（>= 0.42）双确认
+    const isGateCam = GATE_CAMERA_IDS.has(item.camId);
+    let confirmedPunchAtUtc = item.detectedAtUtc;
+    let confirmedSimilarity = item.similarity;
+
+    if (!(isGateCam && item.similarity >= SINGLE_FRAME_HIGH_SIM_GATE)) {
+      if (item.similarity < MULTI_FRAME_MIN_SIM) continue;
+      const winStartIso = new Date(ms - MULTI_FRAME_WINDOW_MS).toISOString();
+      const { results: recentRows } = await env.VIDEO_DB.prepare(
+        `SELECT detected_at, similarity
+         FROM face_sightings
+         WHERE site_id = ?1 AND person_id = ?2 AND is_known = 1
+           AND similarity >= ?3
+           AND detected_at >= ?4 AND detected_at <= ?5
+         ORDER BY detected_at ASC`,
+      )
+        .bind(siteId, openId, MULTI_FRAME_MIN_SIM, winStartIso, item.detectedAtUtc)
+        .all<{ detected_at: string; similarity: number }>();
+
+      const count = recentRows?.length ?? 0;
+      if (count < MULTI_FRAME_MIN_COUNT) continue;
+      // 窗口内取最早一次有效识别时间，避免双确认延迟吃掉员工早到记录
+      if (recentRows && recentRows[0]?.detected_at) {
+        confirmedPunchAtUtc = recentRows[0].detected_at;
+      }
+      confirmedSimilarity = Math.max(
+        item.similarity,
+        ...(recentRows ?? []).map((r) => Number(r.similarity ?? 0)),
+      );
+    }
+
+    seenKeys.add(ackKey);
+    const confirmedInfo = toCstInfo(confirmedPunchAtUtc);
 
     const recordId = `att_${info.dateStr.replace(/-/g, "")}_${openId.slice(-8)}_${win.punchType}`;
     await env.VIDEO_DB.prepare(
@@ -377,9 +448,9 @@ export async function syncSightingsToFeishuAttendance(
         cfg.name,
         info.dateStr,
         win.punchType,
-        item.detectedAtUtc,
+        confirmedPunchAtUtc,
         item.camId,
-        `摄像头无感刷脸（相似度 ${Math.round(item.similarity * 100)}%）`,
+        `摄像头无感刷脸（相似度 ${Math.round(confirmedSimilarity * 100)}%）`,
         now,
         now,
       )
@@ -393,7 +464,7 @@ export async function syncSightingsToFeishuAttendance(
       lastTriggeredAt: now,
       lastNotifiedAt: now,
       lastResolvedAt: now,
-      lastMessage: `${cfg.name} ${win.label} ${info.hhmm}`,
+      lastMessage: `${cfg.name} ${win.label} ${confirmedInfo.hhmm}`,
       updatedAt: now,
     });
 
@@ -402,7 +473,7 @@ export async function syncSightingsToFeishuAttendance(
       openId,
       personName: cfg.name,
       punchType: win.punchType,
-      punchAtUtc: item.detectedAtUtc,
+      punchAtUtc: confirmedPunchAtUtc,
       camName: item.camName || item.camId,
       joinedAt: cfg.joined_at,
       monthlyRestDays: cfg.monthly_rest_days,
@@ -1114,14 +1185,16 @@ async function autoResolveLeavesOnPresence(
 
   const personIds = Array.from(new Set(leaves.map((l) => l.person_id)));
   for (const personId of personIds) {
+    // 过滤低相似度（< 0.45）误判抓拍，避免休息日连续两次低分误判误删正常请假/休息记录
     const { results: sightings } = await env.VIDEO_DB.prepare(
       `SELECT detected_at
        FROM face_sightings
        WHERE site_id = ?1 AND person_id = ?2 AND is_known = 1
-         AND detected_at >= ?3 AND detected_at <= ?4
+         AND similarity >= ?3
+         AND detected_at >= ?4 AND detected_at <= ?5
        ORDER BY detected_at ASC`,
     )
-      .bind(siteId, personId, startIso, endIso)
+      .bind(siteId, personId, AUTO_RESOLVE_MIN_SIMILARITY, startIso, endIso)
       .all<{ detected_at: string }>();
 
     if (!sightings || sightings.length < 2) continue;

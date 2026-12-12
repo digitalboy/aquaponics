@@ -104,7 +104,14 @@ def _box_iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> floa
 
 
 class FaceRecognizer:
-    """加载 InsightFace SCRFD 人脸检测 + ArcFace 人脸识别 ONNX，支持 ROI 裁剪与本地 1:N 身份匹配。"""
+    """加载 InsightFace SCRFD 人脸检测 + ArcFace 人脸识别 ONNX，支持 ROI 裁剪与本地 1:N 身份匹配。
+
+    防误判经验备注（2026-12-12 复盘）：
+    1. 远景极小人脸（宽高 < 36px）强行双线性插值拉伸到 112x112 会丢失五官纹理，极易在 0.38~0.48 区间串人；
+       因此增加 min_face_px 门控直接丢弃过小人脸。
+    2. 低置信度区间（< 0.58）容易出现“A 和 B 分数接近（如 0.43 vs 0.40）”的模棱两可误认；
+       增加 Top-1 与 Top-2 不同人之间的 Margin（差值）校验，摇摆不定则宁可判为陌生人。
+    """
 
     def __init__(
         self,
@@ -114,6 +121,9 @@ class FaceRecognizer:
         cos_threshold: float = 0.38,
         det_threshold: float = 0.50,
         det_input_size: int = 640,
+        min_face_px: int = 36,
+        margin_threshold: float = 0.07,
+        margin_bypass_sim: float = 0.58,
     ) -> None:
         self.det_model_path = det_model_path
         self.rec_model_path = rec_model_path
@@ -121,6 +131,9 @@ class FaceRecognizer:
         self.cos_threshold = cos_threshold
         self.det_threshold = det_threshold
         self.det_input_size = det_input_size
+        self.min_face_px = min_face_px
+        self.margin_threshold = margin_threshold
+        self.margin_bypass_sim = margin_bypass_sim
 
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = 2
@@ -318,21 +331,55 @@ class FaceRecognizer:
             vec = vec / norm
         return vec
 
-    def _match_embedding(self, vec: np.ndarray) -> tuple[str | None, float]:
-        best_name: str | None = None
-        best_sim = -1.0
+    def _match_embedding(
+        self,
+        vec: np.ndarray,
+        cos_threshold_override: float | None = None,
+    ) -> tuple[str | None, float]:
+        """在底库中做 1:N 余弦相似度匹配，带 Top-1/Top-2 Margin 防串人校验。"""
+        threshold = self.cos_threshold if cos_threshold_override is None else cos_threshold_override
+        per_person_best: list[tuple[str, float]] = []
         with self._lock:
             gallery_items = list(self.gallery.items())
         for name, ref_vecs in gallery_items:
+            person_max = -1.0
             for ref in ref_vecs:
                 if ref.shape[0] != vec.shape[0]:
                     continue
                 sim = float(np.dot(vec, ref))
-                if sim > best_sim:
-                    best_sim = sim
-                    best_name = name
-        matched_name = best_name if best_sim >= self.cos_threshold else None
-        return matched_name, max(0.0, best_sim)
+                if sim > person_max:
+                    person_max = sim
+            if person_max > -1.0:
+                per_person_best.append((name, person_max))
+
+        if not per_person_best:
+            return None, 0.0
+
+        per_person_best.sort(key=lambda item: item[1], reverse=True)
+        best_name, best_sim = per_person_best[0]
+        second_sim = per_person_best[1][1] if len(per_person_best) > 1 else 0.0
+
+        if best_sim < threshold:
+            return None, max(0.0, best_sim)
+
+        # 低/中置信度区间内，若与第二名差距过小（< margin_threshold），说明特征模糊易串人，宁可判为陌生人
+        if (
+            len(per_person_best) > 1
+            and best_sim < self.margin_bypass_sim
+            and (best_sim - second_sim) < self.margin_threshold
+        ):
+            logger.debug(
+                "Face match rejected by margin guard: top1=%s(%.3f) top2=%s(%.3f) diff=%.3f < %.3f",
+                best_name,
+                best_sim,
+                per_person_best[1][0],
+                second_sim,
+                best_sim - second_sim,
+                self.margin_threshold,
+            )
+            return None, max(0.0, best_sim)
+
+        return best_name, max(0.0, best_sim)
 
     def extract_largest_feature(self, image_bytes: bytes) -> np.ndarray | None:
         img = _decode_bgr(image_bytes, max_side=1600)
@@ -390,6 +437,7 @@ class FaceRecognizer:
         self,
         image_bytes: bytes,
         person_boxes: list[BoxLike] | None = None,
+        cos_threshold_override: float | None = None,
     ) -> list[FaceMatch]:
         img = _decode_bgr(image_bytes, max_side=2560)
         if img is None:
@@ -409,9 +457,12 @@ class FaceRecognizer:
             dets, kps = self._detect_faces_bgr(crop)
             for idx in range(len(dets)):
                 box = dets[idx]
+                # 过滤远景极小模糊人脸，避免低像素强行拉伸导致误认
+                if min(float(box[2] - box[0]), float(box[3] - box[1])) < self.min_face_px:
+                    continue
                 face_kps = kps[idx] if len(kps) > idx else None
                 vec = self._align_and_extract(crop, box, face_kps)
-                matched_name, best_sim = self._match_embedding(vec)
+                matched_name, best_sim = self._match_embedding(vec, cos_threshold_override=cos_threshold_override)
 
                 fx1 = max(0, min(w, rx1 + int(round(box[0]))))
                 fy1 = max(0, min(h, ry1 + int(round(box[1]))))
