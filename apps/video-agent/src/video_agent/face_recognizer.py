@@ -410,6 +410,23 @@ class FaceRecognizer:
 
         return best_name, max(0.0, best_sim)
 
+    def check_sample_consistency(
+        self,
+        person_name: str,
+        vec: np.ndarray,
+        min_avg_sim: float = 0.25,
+    ) -> tuple[bool, float]:
+        """新底库照入库前与该员工已有底库做一致性校验（已有 >= 3 张时生效），防止戴帽/口罩/传错人污染底库。"""
+        with self._lock:
+            ref_vecs = list(self.gallery.get(person_name, []))
+        if len(ref_vecs) < 3:
+            return True, 1.0
+        sims = [float(np.dot(vec, r)) for r in ref_vecs if r.shape[0] == vec.shape[0]]
+        if not sims:
+            return True, 1.0
+        avg_sim = float(sum(sims) / len(sims))
+        return avg_sim >= min_avg_sim, avg_sim
+
     def extract_largest_feature(self, image_bytes: bytes) -> np.ndarray | None:
         img = _decode_bgr(image_bytes, max_side=1600)
         if img is None:

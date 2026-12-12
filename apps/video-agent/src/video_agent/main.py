@@ -408,6 +408,22 @@ class VideoAgent:
             await self._signed_request(client, "POST", "/api/internal/agent/faces/sample-result", err_body)
             return False
 
+        person_name = str(payload.get("person_name") or "").strip()
+        if person_name:
+            ok_consist, avg_sim = self.face_rec.check_sample_consistency(person_name, feat)
+            if not ok_consist:
+                logger.warning("Rejected outlier face sample for %s (%s): avg_sim=%.3f < 0.25", person_name, sample_id, avg_sim)
+                err_body = json.dumps(
+                    {
+                        "sample_id": sample_id,
+                        "person_id": person_id,
+                        "status": "failed",
+                        "error_message": f"照片与已有底库差异过大(均分 {avg_sim:.2f})，可能戴帽/口罩遮挡或传错人",
+                    }
+                ).encode("utf-8")
+                await self._signed_request(client, "POST", "/api/internal/agent/faces/sample-result", err_body)
+                return False
+
         ok_body = json.dumps(
             {
                 "sample_id": sample_id,
@@ -496,7 +512,8 @@ class VideoAgent:
         for key, m in best_by_key.items():
             is_known = bool(m.name)
             if is_gate_cam:
-                if is_known:
+                # 边缘侧本地开锁门槛与云端门禁放行卡片（>= 0.55）保持一致，防止低置信度误开锁
+                if is_known and float(m.similarity) >= 0.55:
                     prev_unlock = self._last_gate_unlock_mono.get((cam_id, key), 0.0)
                     if prev_unlock == 0.0 or (now_mono - prev_unlock) >= self.cfg.gate_unlock_cooldown_sec:
                         self._last_gate_unlock_mono[(cam_id, key)] = now_mono
@@ -859,13 +876,15 @@ class VideoAgent:
                         if day_boxes and face_rec is not None:
                             day_matches = await asyncio.to_thread(face_rec.identify_bytes, raw_bytes, day_boxes)
                             if self.person_reid is not None:
+                                # 门禁/后门通道仅绑定衣着，绝不用 ReID 补全以防错打下班卡；仅厂内作业机位启用 ReID 轨迹延续
+                                allow_reid_fallback = cam_id not in ("B3-CAM-GATE-IN-01", "B3-CAM-GATE-OUT-01", "B3-CAM-BACK-IN-01")
                                 day_matches = await asyncio.to_thread(
                                     self._run_reid_bind_and_fallback_sync,
                                     raw_bytes,
                                     ts_iso,
                                     day_boxes,
                                     day_matches,
-                                    allow_fallback=True,
+                                    allow_fallback=allow_reid_fallback,
                                 )
                             if day_matches:
                                 self._maybe_flash_staff_confirm(cam_id, day_matches, is_night=False)
@@ -1239,6 +1258,7 @@ class VideoAgent:
                     now_mono = time.monotonic()
                     need_unlock = any(
                         m.name
+                        and float(m.similarity) >= 0.55
                         and (now_mono - self._last_gate_unlock_mono.get((cam_id, m.name), 0.0))
                         >= self.cfg.gate_unlock_cooldown_sec
                         for m in best_matches

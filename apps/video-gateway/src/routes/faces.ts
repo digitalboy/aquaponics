@@ -205,7 +205,7 @@ export async function handleInternalFacesRoutes(
       ).bind(
         cmdId,
         siteId,
-        JSON.stringify({ person_id: openId, sample_id: sampleId, r2_key: r2Key }),
+        JSON.stringify({ person_id: openId, person_name: orgUser.name, sample_id: sampleId, r2_key: r2Key }),
         expiresAt,
         now,
       ),
