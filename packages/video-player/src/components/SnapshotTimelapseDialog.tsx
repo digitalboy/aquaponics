@@ -51,6 +51,10 @@ export function SnapshotTimelapseDialog({
   const [loop, setLoop] = useState<boolean>(true);
   const [intervalMs, setIntervalMs] = useState<number>(800);
   const [hoursWindow, setHoursWindow] = useState<12 | 24>(24);
+  // 2026-12-12 经验教训：单张 2560x1440 高清图约 0.6~1.1MB，网络加载耗时常超过 400ms。
+  // 必须保留上一帧 displayedUrl（双缓冲）且等当前帧加载完成后再启动下一帧倒计时，否则快进播放时会持续黑屏。
+  const [displayedUrl, setDisplayedUrl] = useState<string>("");
+  const [frameReady, setFrameReady] = useState<boolean>(false);
 
   const client = useMemo(
     () => new VideoGatewayClient({ gatewayUrl, siteId, authToken }),
@@ -60,11 +64,15 @@ export function SnapshotTimelapseDialog({
   useEffect(() => {
     if (!open) {
       setPlaying(false);
+      setDisplayedUrl("");
+      setFrameReady(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
     setError("");
+    setDisplayedUrl("");
+    setFrameReady(false);
     const end = new Date().toISOString();
     const start = new Date(Date.now() - hoursWindow * 3600 * 1000).toISOString();
     void client
@@ -92,10 +100,43 @@ export function SnapshotTimelapseDialog({
     };
   }, [open, client, camId, hoursWindow]);
 
-  useEffect(() => {
-    if (!open || !playing || frames.length <= 1) return;
+  const current = frames[index];
+  const currentUrl = current?.url ?? "";
 
-    const timer = window.setInterval(() => {
+  // 双缓冲加载当前帧：新图加载成功后再替换 displayedUrl，期间保留上一张画面避免黑屏
+  useEffect(() => {
+    if (!open || !currentUrl) {
+      setFrameReady(false);
+      return;
+    }
+    if (displayedUrl === currentUrl) {
+      setFrameReady(true);
+      return;
+    }
+    let cancelled = false;
+    setFrameReady(false);
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      setDisplayedUrl(currentUrl);
+      setFrameReady(true);
+    };
+    img.onerror = () => {
+      if (cancelled) return;
+      // 加载失败也放行计时，避免播放永久卡死
+      setFrameReady(true);
+    };
+    img.src = currentUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [open, currentUrl, displayedUrl]);
+
+  // 仅在当前帧加载完成后再按 intervalMs 切下一帧
+  useEffect(() => {
+    if (!open || !playing || !frameReady || frames.length <= 1) return;
+
+    const timer = window.setTimeout(() => {
       setIndex((prev) => {
         const next = prev + 1;
         if (next >= frames.length) {
@@ -107,20 +148,18 @@ export function SnapshotTimelapseDialog({
       });
     }, intervalMs);
 
-    return () => window.clearInterval(timer);
-  }, [open, playing, frames.length, loop, intervalMs]);
+    return () => window.clearTimeout(timer);
+  }, [open, playing, frameReady, frames.length, loop, intervalMs]);
 
-  // 预加载后续 2 帧，保证大时间线切换流畅
+  // 并发预加载后续 3 帧，保证连续播放流畅
   useEffect(() => {
     if (!open || frames.length <= 1) return;
-    for (const offset of [1, 2]) {
+    for (const offset of [1, 2, 3]) {
       const preIdx = (index + offset) % frames.length;
       const pre = new Image();
       pre.src = frames[preIdx].url;
     }
   }, [open, index, frames]);
-
-  const current = frames[index];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -171,7 +210,20 @@ export function SnapshotTimelapseDialog({
 
           {!loading && current && (
             <>
-              <img src={current.url} alt={camName} className="h-full w-full object-contain" />
+              {displayedUrl ? (
+                <img src={displayedUrl} alt={camName} className="h-full w-full object-contain" />
+              ) : (
+                <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <span>正在缓冲首帧画面...</span>
+                </div>
+              )}
+              {!frameReady && displayedUrl && (
+                <div className="pointer-events-none absolute top-2.5 right-2.5 flex items-center gap-1.5 rounded bg-black/50 px-2 py-1 text-[11px] text-white/85">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>缓冲中</span>
+                </div>
+              )}
               <div className="pointer-events-none absolute right-2.5 bottom-2.5 flex items-center gap-2 rounded bg-black/15 px-2.5 py-1 text-xs text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.95)]">
                 {current.source === "night_person_ai" && (
                   <Badge variant="destructive" className="bg-destructive/80 text-destructive-foreground px-1.5 py-0 text-[10px]">
