@@ -336,21 +336,46 @@ class FaceRecognizer:
         vec: np.ndarray,
         cos_threshold_override: float | None = None,
     ) -> tuple[str | None, float]:
-        """在底库中做 1:N 余弦相似度匹配，带 Top-1/Top-2 Margin 防串人校验。"""
+        """在底库中做 1:N 余弦相似度匹配，带防单张脏底库碰瓷校验与 Top-1/Top-2 Margin 防串人校验。
+
+        经验教训备注（2026-12-12 10:38 复盘）：
+        1. 若某员工底库中混入 1~2 张离群照（如戴帽/背光/低质抓拍），陌生人路过时可能与该离群照碰出 0.60+ 高分，
+           但与该员工其余十几张正常照片相似度只有 0.20~0.30（top1 - top2 > 0.16 且 top2 < 0.34）。
+        2. 因此当底库样本 >= 3 张时，必须要求“至少第 2 张底库照也支持匹配”（top2 >= 0.34 且 top1 - top2 <= 0.16），
+           防止“单张离群样本一票误认”，同时对本人多角度照毫无影响。
+        """
         threshold = self.cos_threshold if cos_threshold_override is None else cos_threshold_override
         per_person_best: list[tuple[str, float]] = []
         with self._lock:
             gallery_items = list(self.gallery.items())
         for name, ref_vecs in gallery_items:
-            person_max = -1.0
+            sims: list[float] = []
             for ref in ref_vecs:
                 if ref.shape[0] != vec.shape[0]:
                     continue
-                sim = float(np.dot(vec, ref))
-                if sim > person_max:
-                    person_max = sim
-            if person_max > -1.0:
-                per_person_best.append((name, person_max))
+                sims.append(float(np.dot(vec, ref)))
+            if not sims:
+                continue
+
+            sims.sort(reverse=True)
+            top1 = sims[0]
+            if len(sims) >= 3:
+                top2 = sims[1]
+                # 单张离群样本防碰瓷：若第 2 高分 < 0.34 或断崖暴跌 > 0.16，降权取前三均值，不让孤立高分过线
+                if top2 < 0.34 or (top1 - top2) > 0.16:
+                    effective_sim = float(sum(sims[:3]) / 3.0)
+                    logger.debug(
+                        "Outlier gallery hit suppressed for %s: top3=%s -> effective=%.3f",
+                        name,
+                        [round(s, 3) for s in sims[:3]],
+                        effective_sim,
+                    )
+                else:
+                    effective_sim = top1
+            else:
+                effective_sim = top1
+
+            per_person_best.append((name, effective_sim))
 
         if not per_person_best:
             return None, 0.0
