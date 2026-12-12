@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 from pathlib import Path
@@ -9,7 +9,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import AgentConfig
-from .face_recognizer import FaceRecognizer, draw_face_boxes
+from .face_recognizer import FaceMatch, FaceRecognizer, draw_face_boxes
 from .ffmpeg_runner import FFmpegRunner, RtspFrameBuffer
 from .hik_light import (
     NightStrangerLightController,
@@ -17,6 +17,7 @@ from .hik_light import (
     set_stranger_floodlight,
 )
 from .person_detector import MotionGateFilter, PersonDetector, draw_person_boxes
+from .person_reid import PersonReID
 from .sun_schedule import is_night_guard_window
 from .utils import (
     atomic_spool_file,
@@ -58,6 +59,7 @@ class VideoAgent:
         )
         self.face_rec: FaceRecognizer | None = self._init_face_recognizer()
         self.person_detector: PersonDetector | None = self._init_person_detector()
+        self.person_reid: PersonReID | None = self._init_person_reid()
 
     def _init_person_detector(self) -> PersonDetector | None:
         if not self.cfg.night_ai_model_path.exists():
@@ -89,6 +91,100 @@ class VideoAgent:
         except Exception as exc:
             logger.warning("Face recognizer init failed: %s", exc)
             return None
+
+    def _init_person_reid(self) -> PersonReID | None:
+        if not self.cfg.reid_enabled or not self.cfg.reid_model_path.exists():
+            return None
+        try:
+            reid = PersonReID(
+                model_path=self.cfg.reid_model_path,
+                sim_threshold=self.cfg.reid_sim_threshold,
+            )
+            logger.info("Person ReID ready (%s, thres=%.2f)", self.cfg.reid_model_path.name, self.cfg.reid_sim_threshold)
+            return reid
+        except Exception as exc:
+            logger.warning("Person ReID init failed: %s", exc)
+            return None
+
+    def _run_reid_bind_and_fallback_sync(
+        self,
+        raw_bytes: bytes,
+        ts_iso: str,
+        person_boxes: list,
+        face_matches: list[FaceMatch],
+        *,
+        allow_fallback: bool,
+    ) -> list[FaceMatch]:
+        """在工作线程中执行当天衣着特征绑定（高置信人脸）与戴帽/低头场景下的衣着轨迹补全。"""
+        reid = self.person_reid
+        if reid is None or not person_boxes:
+            return face_matches
+
+        try:
+            dt_utc = datetime.fromisoformat(ts_iso.replace("Z", "+00:00"))
+            date_str = (dt_utc + timedelta(hours=8)).strftime("%Y-%m-%d")
+        except Exception:
+            date_str = ts_iso[:10]
+
+        high_faces = [m for m in face_matches if m.name and m.similarity >= reid.min_bind_face_sim]
+        if not high_faces and not allow_fallback:
+            return face_matches
+
+        img_bgr = reid.decode_bgr(raw_bytes)
+        if img_bgr is None:
+            return face_matches
+
+        def _find_owner_box(face_m: FaceMatch):
+            cx = (face_m.x1 + face_m.x2) * 0.5
+            cy = (face_m.y1 + face_m.y2) * 0.5
+            cands = [b for b in person_boxes if b.x1 <= cx <= b.x2 and b.y1 <= cy <= b.y2]
+            if not cands:
+                return None
+            return min(cands, key=lambda b: (b.x2 - b.x1) * (b.y2 - b.y1))
+
+        bound_box_ids: set[int] = set()
+        for fm in high_faces:
+            owner = _find_owner_box(fm)
+            if owner is None:
+                continue
+            bound_box_ids.add(id(owner))
+            vec = reid.extract_embedding_from_bgr(img_bgr, owner)
+            if vec is not None and fm.name:
+                reid.bind_appearance(date_str, fm.name, vec, fm.similarity)
+
+        if not allow_fallback:
+            return face_matches
+
+        known_names = {m.name for m in face_matches if m.name}
+        # 若该人体框内已有已知人脸，不重复用 ReID 匹配
+        for fm in face_matches:
+            if fm.name:
+                owner = _find_owner_box(fm)
+                if owner is not None:
+                    bound_box_ids.add(id(owner))
+
+        merged = list(face_matches)
+        for box in person_boxes:
+            if id(box) in bound_box_ids:
+                continue
+            vec = reid.extract_embedding_from_bgr(img_bgr, box)
+            if vec is None:
+                continue
+            rm = reid.match_box(date_str, vec, box)
+            if rm is not None and rm.name not in known_names:
+                known_names.add(rm.name)
+                logger.info("Day ReID matched %s (sim=%.3f) without visible face", rm.name, rm.similarity)
+                merged.append(
+                    FaceMatch(
+                        name=rm.name,
+                        similarity=rm.similarity,
+                        x1=rm.x1,
+                        y1=rm.y1,
+                        x2=rm.x2,
+                        y2=rm.y2,
+                    )
+                )
+        return merged
 
     async def _sync_faces_if_needed(self, client: httpx.AsyncClient, cloud_version: str | None) -> None:
         if not self.face_rec or not cloud_version or cloud_version == self._faces_version:
@@ -759,6 +855,15 @@ class VideoAgent:
                                 logger.info("Day work snapshot tagged: cam=%s person_count=%d", cam_id, len(day_boxes))
                         if day_boxes and face_rec is not None:
                             day_matches = await asyncio.to_thread(face_rec.identify_bytes, raw_bytes, day_boxes)
+                            if self.person_reid is not None:
+                                day_matches = await asyncio.to_thread(
+                                    self._run_reid_bind_and_fallback_sync,
+                                    raw_bytes,
+                                    ts_iso,
+                                    day_boxes,
+                                    day_matches,
+                                    allow_fallback=True,
+                                )
                             if day_matches:
                                 self._maybe_flash_staff_confirm(cam_id, day_matches, is_night=False)
                                 await self._record_face_sightings_and_gate(
@@ -1098,6 +1203,16 @@ class VideoAgent:
                         return (0, max(m.similarity for m in matches), max_area)
 
                     best_bytes, best_ts, _best_boxes, best_matches = max(with_faces, key=_score_candidate)
+                    if self.person_reid is not None and _best_boxes:
+                        # 门禁机位仅在高置信人脸识别成功时绑定当天衣着，绝不用 ReID 反向开门
+                        await asyncio.to_thread(
+                            self._run_reid_bind_and_fallback_sync,
+                            best_bytes,
+                            best_ts,
+                            _best_boxes,
+                            best_matches,
+                            allow_fallback=False,
+                        )
 
                     # 夜间陌生人照明续期/滞留告警；若熟人出现则撤销陌生人照明并双闪
                     has_known = any(m.name for m in best_matches)

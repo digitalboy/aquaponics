@@ -53,6 +53,9 @@ class AgentConfig:
     face_gallery_path: Path
     face_cos_threshold: float
     face_sighting_cooldown_sec: int
+    reid_enabled: bool
+    reid_model_path: Path
+    reid_sim_threshold: float
     gate_access_cameras: list[str]
     gate_access_webhook_url: str
     gate_access_cooldown_sec: int
@@ -127,6 +130,9 @@ class AgentConfig:
             face_gallery_path=Path(os.getenv("FACE_GALLERY_PATH", "/opt/aquaponics/faces/gallery.json")),
             face_cos_threshold=float(os.getenv("FACE_COS_THRESHOLD", "0.38")),
             face_sighting_cooldown_sec=int(os.getenv("FACE_SIGHTING_COOLDOWN_SEC", "55")),
+            reid_enabled=os.getenv("REID_ENABLED", "true").lower() in ("1", "true", "yes"),
+            reid_model_path=Path(os.getenv("REID_MODEL_PATH", "/opt/aquaponics/models/osnet_x0_25_msmt17.onnx")),
+            reid_sim_threshold=float(os.getenv("REID_SIM_THRESHOLD", "0.70")),
             gate_access_cameras=[
                 c.strip()
                 for c in os.getenv("GATE_ACCESS_CAMERAS", "B3-CAM-GATE-OUT-01").split(",")
