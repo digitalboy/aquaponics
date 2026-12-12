@@ -141,7 +141,8 @@ class AgentConfig:
             gate_access_webhook_url=os.getenv("GATE_ACCESS_WEBHOOK_URL", "").strip(),
             gate_access_cooldown_sec=int(os.getenv("GATE_ACCESS_COOLDOWN_SEC", "30")),
             gate_unlock_cooldown_sec=float(os.getenv("GATE_UNLOCK_COOLDOWN_SEC", "2.5")),
-            gate_dwelling_suppress_sec=float(os.getenv("GATE_DWELLING_SUPPRESS_SEC", "15.0")),
+            # 2026-12-12 复盘：15s 逗留抑制过短，员工在正门厅摘帽/系围裙超过 15s 后再抬头看镜头会被跳过；放宽至 120s
+            gate_dwelling_suppress_sec=float(os.getenv("GATE_DWELLING_SUPPRESS_SEC", "120.0")),
             gate_poll_interval_sec=float(os.getenv("GATE_POLL_INTERVAL_SEC", "0.4")),
             hik_user=os.getenv("HIK_USER", "admin"),
             hik_pass=os.getenv("HIK_PASS", ""),

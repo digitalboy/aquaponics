@@ -119,7 +119,7 @@ class FaceRecognizer:
         rec_model_path: Path,
         gallery_path: Path,
         cos_threshold: float = 0.38,
-        det_threshold: float = 0.50,
+        det_threshold: float = 0.60,
         det_input_size: int = 640,
         min_face_px: int = 36,
         margin_threshold: float = 0.10,
@@ -489,6 +489,13 @@ class FaceRecognizer:
                 # 过滤远景极小模糊人脸，避免低像素强行拉伸导致误认
                 if min(float(box[2] - box[0]), float(box[3] - box[1])) < self.min_face_px:
                     continue
+                # 过滤全黑帽兜/后脑勺误检（2026-12-12 13:57 复盘：gray_mean=41.6 的黑帽兜被误框为人脸）
+                bx1, by1, bx2, by2 = max(0, int(box[0])), max(0, int(box[1])), int(box[2]), int(box[3])
+                face_patch = crop[by1:by2, bx1:bx2]
+                if face_patch.size > 0:
+                    gray_patch = cv2.cvtColor(face_patch, cv2.COLOR_BGR2GRAY)
+                    if float(gray_patch.mean()) < 48.0 and float(gray_patch.std()) < 40.0:
+                        continue
                 face_kps = kps[idx] if len(kps) > idx else None
                 vec = self._align_and_extract(crop, box, face_kps)
                 matched_name, best_sim = self._match_embedding(vec, cos_threshold_override=cos_threshold_override)
