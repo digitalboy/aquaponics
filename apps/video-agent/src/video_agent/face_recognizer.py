@@ -122,8 +122,8 @@ class FaceRecognizer:
         det_threshold: float = 0.50,
         det_input_size: int = 640,
         min_face_px: int = 36,
-        margin_threshold: float = 0.07,
-        margin_bypass_sim: float = 0.58,
+        margin_threshold: float = 0.10,
+        margin_bypass_sim: float = 0.85,
     ) -> None:
         self.det_model_path = det_model_path
         self.rec_model_path = rec_model_path
@@ -345,7 +345,7 @@ class FaceRecognizer:
            防止“单张离群样本一票误认”，同时对本人多角度照毫无影响。
         """
         threshold = self.cos_threshold if cos_threshold_override is None else cos_threshold_override
-        per_person_best: list[tuple[str, float]] = []
+        per_person_best: list[tuple[str, float, float]] = []
         with self._lock:
             gallery_items = list(self.gallery.items())
         for name, ref_vecs in gallery_items:
@@ -375,32 +375,36 @@ class FaceRecognizer:
             else:
                 effective_sim = top1
 
-            per_person_best.append((name, effective_sim))
+            per_person_best.append((name, effective_sim, top1))
 
         if not per_person_best:
             return None, 0.0
 
         per_person_best.sort(key=lambda item: item[1], reverse=True)
-        best_name, best_sim = per_person_best[0]
+        best_name, best_sim, best_raw_top1 = per_person_best[0]
         second_sim = per_person_best[1][1] if len(per_person_best) > 1 else 0.0
+        # 同时检查第二高原始分（防止其他人在防碰瓷降权后，反而拉大了与第一名的“假分差”）
+        other_raw_top1 = max((item[2] for item in per_person_best[1:]), default=0.0)
 
         if best_sim < threshold:
             return None, max(0.0, best_sim)
 
-        # 低/中置信度区间内，若与第二名差距过小（< margin_threshold），说明特征模糊易串人，宁可判为陌生人
+        # 低/中置信度区间内（< margin_bypass_sim），若与第二名（含原始最高分）差距过小，说明遮挡/模糊易串人，宁可判为陌生人
         if (
             len(per_person_best) > 1
             and best_sim < self.margin_bypass_sim
-            and (best_sim - second_sim) < self.margin_threshold
+            and (
+                (best_sim - second_sim) < self.margin_threshold
+                or (best_raw_top1 - other_raw_top1) < self.margin_threshold
+            )
         ):
             logger.debug(
-                "Face match rejected by margin guard: top1=%s(%.3f) top2=%s(%.3f) diff=%.3f < %.3f",
+                "Face match rejected by margin guard: top1=%s(%.3f, raw=%.3f) second=%.3f other_raw=%.3f",
                 best_name,
                 best_sim,
-                per_person_best[1][0],
+                best_raw_top1,
                 second_sim,
-                best_sim - second_sim,
-                self.margin_threshold,
+                other_raw_top1,
             )
             return None, max(0.0, best_sim)
 
