@@ -124,6 +124,9 @@ class FaceRecognizer:
         min_face_px: int = 36,
         margin_threshold: float = 0.10,
         margin_bypass_sim: float = 0.85,
+        strong_margin_min_sim: float = 0.32,
+        strong_margin_diff: float = 0.14,
+        strong_margin_min_det: float = 0.70,
     ) -> None:
         self.det_model_path = det_model_path
         self.rec_model_path = rec_model_path
@@ -134,6 +137,9 @@ class FaceRecognizer:
         self.min_face_px = min_face_px
         self.margin_threshold = margin_threshold
         self.margin_bypass_sim = margin_bypass_sim
+        self.strong_margin_min_sim = strong_margin_min_sim
+        self.strong_margin_diff = strong_margin_diff
+        self.strong_margin_min_det = strong_margin_min_det
 
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = 2
@@ -335,14 +341,15 @@ class FaceRecognizer:
         self,
         vec: np.ndarray,
         cos_threshold_override: float | None = None,
+        det_score: float = 1.0,
     ) -> tuple[str | None, float]:
-        """在底库中做 1:N 余弦相似度匹配，带防单张脏底库碰瓷校验与 Top-1/Top-2 Margin 防串人校验。
+        """在底库中做 1:N 余弦相似度匹配，带防单张脏底库碰瓷校验与阶梯 Margin 防串人校验。
 
-        经验教训备注（2026-12-12 10:38 复盘）：
-        1. 若某员工底库中混入 1~2 张离群照（如戴帽/背光/低质抓拍），陌生人路过时可能与该离群照碰出 0.60+ 高分，
-           但与该员工其余十几张正常照片相似度只有 0.20~0.30（top1 - top2 > 0.16 且 top2 < 0.34）。
-        2. 因此当底库样本 >= 3 张时，必须要求“至少第 2 张底库照也支持匹配”（top2 >= 0.34 且 top1 - top2 <= 0.16），
-           防止“单张离群样本一票误认”，同时对本人多角度照毫无影响。
+        经验教训备注（2026-12-12 ~ 12-13 复盘）：
+        1. 若某员工底库中混入 1~2 张离群照，陌生人路过时可能与该离群照碰出高分，
+           但与该员工其余正常照片相似度很低（top1 - top2 > 0.16 且 top2 < 0.25）。
+        2. 远景清晰正脸（det_score >= 0.70）在 edgeface_xxs 下绝对分常落在 0.32~0.44 区间，
+           只要与第二名员工分差高达 >= 0.14（强领先），即可安全放行并交由云端 10 分钟双确认。
         """
         threshold = self.cos_threshold if cos_threshold_override is None else cos_threshold_override
         per_person_best: list[tuple[str, float, float]] = []
@@ -361,8 +368,8 @@ class FaceRecognizer:
             top1 = sims[0]
             if len(sims) >= 3:
                 top2 = sims[1]
-                # 单张离群样本防碰瓷：若第 2 高分 < 0.34 或断崖暴跌 > 0.16，降权取前三均值，不让孤立高分过线
-                if top2 < 0.34 or (top1 - top2) > 0.16:
+                # 单张离群样本防碰瓷：若第 2 高分 < 0.25 或断崖暴跌 > 0.16，降权取前三均值，不让孤立高分过线
+                if top2 < 0.25 or (top1 - top2) > 0.16:
                     effective_sim = float(sum(sims[:3]) / 3.0)
                     logger.debug(
                         "Outlier gallery hit suppressed for %s: top3=%s -> effective=%.3f",
@@ -385,18 +392,32 @@ class FaceRecognizer:
         second_sim = per_person_best[1][1] if len(per_person_best) > 1 else 0.0
         # 同时检查第二高原始分（防止其他人在防碰瓷降权后，反而拉大了与第一名的“假分差”）
         other_raw_top1 = max((item[2] for item in per_person_best[1:]), default=0.0)
+        eff_gap = best_sim - second_sim
+        raw_gap = best_raw_top1 - other_raw_top1
 
         if best_sim < threshold:
-            return None, max(0.0, best_sim)
+            # 阶梯放行区：清晰人脸（det_score >= 0.70）、有效分 >= 0.32 且与第二名强领先 >= 0.14
+            is_strong_margin = (
+                det_score >= self.strong_margin_min_det
+                and best_sim >= self.strong_margin_min_sim
+                and (len(per_person_best) == 1 or (eff_gap >= self.strong_margin_diff and raw_gap >= self.strong_margin_diff))
+            )
+            if not is_strong_margin:
+                return None, max(0.0, best_sim)
+            logger.debug(
+                "Face match accepted by strong margin: top1=%s(%.3f) det=%.3f gap=%.3f",
+                best_name,
+                best_sim,
+                det_score,
+                min(eff_gap, raw_gap),
+            )
+            return best_name, max(0.0, best_sim)
 
         # 低/中置信度区间内（< margin_bypass_sim），若与第二名（含原始最高分）差距过小，说明遮挡/模糊易串人，宁可判为陌生人
         if (
             len(per_person_best) > 1
             and best_sim < self.margin_bypass_sim
-            and (
-                (best_sim - second_sim) < self.margin_threshold
-                or (best_raw_top1 - other_raw_top1) < self.margin_threshold
-            )
+            and (eff_gap < self.margin_threshold or raw_gap < self.margin_threshold)
         ):
             logger.debug(
                 "Face match rejected by margin guard: top1=%s(%.3f, raw=%.3f) second=%.3f other_raw=%.3f",
@@ -515,7 +536,11 @@ class FaceRecognizer:
                         continue
                 face_kps = kps[idx] if len(kps) > idx else None
                 vec = self._align_and_extract(crop, box, face_kps)
-                matched_name, best_sim = self._match_embedding(vec, cos_threshold_override=cos_threshold_override)
+                matched_name, best_sim = self._match_embedding(
+                    vec,
+                    cos_threshold_override=cos_threshold_override,
+                    det_score=float(box[4]),
+                )
 
                 fx1 = max(0, min(w, rx1 + int(round(box[0]))))
                 fy1 = max(0, min(h, ry1 + int(round(box[1]))))
