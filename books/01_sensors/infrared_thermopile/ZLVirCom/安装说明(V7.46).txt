@@ -1,0 +1,9 @@
+zlvircom安装说明：
+
+1.ZLVirCom_Setup_x64_V7.46.exe支持一键安装  虚拟串口，配置开机自启动，自行选择安装路径。
+
+2.安装程序时忘记勾选开机自启动，后续需配置自启动的，需使用管理员权限运行zlvircom.exe，然后进入菜单”配置“-》“软件配置”-》将”开机启动vircom”选择为“启动”。点击确定
+
+4. 虚拟串口的使用，请参考视频：http://www.zlmcu.com/videos/9b73f9e6247d40a99ea943b6e0f286c3.mp4
+
+5.卸载zlivrcom.exe点击安装目录（默认路径：C:\Program Files\ZLVirCom，具体安装目录根据用户当时选择的安装路径）下的unins000.exe，同时可以选择是否卸载虚拟串口驱动。
