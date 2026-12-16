@@ -334,7 +334,9 @@ const GATE_CAMERA_IDS = new Set([
   "B3-CAM-BACK-IN-01",
 ]);
 const SINGLE_FRAME_HIGH_SIM_GATE = 0.58;
-const MULTI_FRAME_MIN_SIM = 0.42;
+// 2026-12-16 经验教训：边缘侧已启用“清晰正脸强领先通道”(det>=0.70, sim>=0.32, gap>=0.14)，
+// 因此云端多帧双确认下限需对齐至 0.32，否则边缘侧连续认出(如 0.35 + 0.36)仍会被云端 0.42 拦截。
+const MULTI_FRAME_MIN_SIM = 0.32;
 const MULTI_FRAME_WINDOW_MS = 10 * 60_000;
 const MULTI_FRAME_MIN_COUNT = 2;
 const AUTO_RESOLVE_MIN_SIMILARITY = 0.45;
