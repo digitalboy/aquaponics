@@ -282,14 +282,16 @@ export function AdminFacePanel({
     } finally {
       setLoading(false);
     }
-  }, [gatewayUrl, token, calendarMonth, selectedDate]);
+  }, [gatewayUrl, token, sessionReady, calendarMonth, selectedDate]);
+
+  // 2026-12-20 经验教训：飞书统一登录(Cookie gs_session)模式下 token 为空、仅 sessionReady=true；
+  // 必须同时判断 token || sessionReady，否则首次进入管理页不会触发 fetchAll()，导致员工库与记录均显示 0。
+  useEffect(() => {
+    if (token || sessionReady) void fetchAll();
+  }, [token, sessionReady, fetchAll]);
 
   useEffect(() => {
-    if (token) void fetchAll();
-  }, [token, fetchAll]);
-
-  useEffect(() => {
-    if (!token) return;
+    if (!token && !sessionReady) return;
     const hasPending = staff.some((s) => s.samples.some((smp) => smp.status === "pending"));
     if (!hasPending) return;
     const timer = window.setInterval(() => void fetchAll(), 3000);
