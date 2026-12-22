@@ -321,9 +321,14 @@ async function processPendingResendPunchCards(
  * 【防视频误判核心参数（2026-12-12 复盘经验沉淀，便于后续调优）】
  * 1. 绝不信任单帧低置信度识别：2026-12-11/12 连续发生 4 起 38%~52% 的单帧误判，
  *    导致休息日员工被错误打卡并推送群卡片。
- * 2. 门禁近景相机（GATE-IN / GATE-OUT / BACK-IN）单帧相似度 >= 0.58 可直接确认；
- *    低于 0.58 或远景全景相机（FISH-PAN / HYDRO-PAN 等），必须 10 分钟内累计 >= 2 次
- *    （且每次 >= 0.42）才正式写入打卡，且 punch_at 取窗口内最早一次识别时间，不吃掉早到时间。
+ * 2. 门禁近景相机（GATE-IN / GATE-OUT / BACK-IN）单帧相似度 >= 0.43 可直接确认；
+ *    低于 0.43 或远景全景相机（FISH-PAN / HYDRO-PAN 等），必须 10 分钟内累计 >= 2 次
+ *    （且每次 >= 0.32）才正式写入打卡，且 punch_at 取窗口内最早一次识别时间，不吃掉早到时间。
+ *    2026-12-22 经验教训：原值 0.58 过于保守。实际员工通过正门厅只有 3~5 秒单次抓拍，
+ *    edgeface_xxs 在门禁距离下的真实得分集中在 0.40~0.56，导致已通过 N100 多重防误判过滤的
+ *    准确识别（如 14:01:51 @ 0.437）仍被丢弃，直到稍后碰巧 10 分钟内路过两次才滞后打卡。
+ *    在已完成底库脏样本清理且 N100 边缘侧已启用 det>=0.60/离群抑制/跨人 Margin/请假拦截后，
+ *    将门禁单帧直通阈值调至 0.43；0.32~0.42 与远景相机仍保持 10 分钟双帧确认。
  * 3. 已登记当日/该半天休息或请假（attendance_leaves）的员工，禁止直接写入打卡，
  *    交由 autoResolveLeaves 确认其真实连续在厂 >= 30 分钟并消假后再恢复出勤。
  * ============================================================================
@@ -333,7 +338,7 @@ const GATE_CAMERA_IDS = new Set([
   "B3-CAM-GATE-OUT-01",
   "B3-CAM-BACK-IN-01",
 ]);
-const SINGLE_FRAME_HIGH_SIM_GATE = 0.58;
+const SINGLE_FRAME_HIGH_SIM_GATE = 0.43;
 // 2026-12-16 经验教训：边缘侧已启用“清晰正脸强领先通道”(det>=0.70, sim>=0.32, gap>=0.14)，
 // 因此云端多帧双确认下限需对齐至 0.32，否则边缘侧连续认出(如 0.35 + 0.36)仍会被云端 0.42 拦截。
 const MULTI_FRAME_MIN_SIM = 0.32;
@@ -402,7 +407,7 @@ export async function syncSightingsToFeishuAttendance(
       .first<{ leave_id: string }>();
     if (activeLeave) continue;
 
-    // 防误判 2：门禁相机高置信度（>= 0.58）单帧直通；否则需 10 分钟内累计 >= 2 次（>= 0.42）双确认
+    // 防误判 2：门禁相机高置信度（>= 0.43）单帧直通；否则需 10 分钟内累计 >= 2 次（>= 0.32）双确认
     const isGateCam = GATE_CAMERA_IDS.has(item.camId);
     let confirmedPunchAtUtc = item.detectedAtUtc;
     let confirmedSimilarity = item.similarity;
