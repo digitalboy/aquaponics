@@ -40,7 +40,7 @@
       "diameter_mm": 16.5,
       "quantity": 6,
       "position": "bottom_plate",
-      "purpose": "1.0m 四合一、4.0m/7.5m 温湿度、Cat6 STP 网线及备用"
+      "purpose": "1.0m 四合一、4.0m/6.0m 温湿度、Cat6 STP 网线及备用"
     },
     {
       "gland_size": "M20L",
@@ -146,7 +146,7 @@
       "modbus_slaves": [
         { "slave_id": 2, "sensor_name": "1.0m 冠层 塞恩 CO2+温湿度+光照四合一", "fuse_terminal_ref": "-F1", "power_w": 2.0 },
         { "slave_id": 3, "sensor_name": "4.0m 中层 塞恩高精度 RS485 温湿度", "fuse_terminal_ref": "-F2", "power_w": 0.5 },
-        { "slave_id": 4, "sensor_name": "7.5m 顶层 塞恩高精度 RS485 温湿度", "fuse_terminal_ref": "-F3", "power_w": 0.5 }
+        { "slave_id": 4, "sensor_name": "6.0m 顶层 塞恩高精度 RS485 温湿度", "fuse_terminal_ref": "-F3", "power_w": 0.5 }
       ]
     }
   ],
@@ -165,7 +165,7 @@
   ],
   "acceptance_checklist": [
     "确认 8 米承重立柱无任何焊接或钻孔损伤",
-    "1.0m / 4.0m / 7.5m 立体防辐射罩均处于有效遮阳通风位",
+    "1.0m / 4.0m / 6.0m 立体防辐射罩均处于有效遮阳通风位",
     "3 支微气候探头通过 SAKSI 4N LD 1A 熔断端子供电，站号设为 2~4"
   ]
 }

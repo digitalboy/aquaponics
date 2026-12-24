@@ -13,7 +13,7 @@ flowchart TD
     subgraph Layer1["1. 现场物理感知、视频与门禁层 (Phase 1 实采)"]
         direction LR
         PoolSensors["💧 调理池原位浮动水质探头 (×2池)<br>塞恩 RS485: pH / 宽量程EC / 氨氮三合一 / 荧光法DO(首批1支)"]
-        ColSensors["⛅ 8米立柱立体气象探头 (3高度)<br>1.0m CO2+温湿+光照四合一 / 4.0m & 7.5m 高精度温湿度"]
+        ColSensors["⛅ 8米立柱立体气象探头 (3高度)<br>1.0m CO2+温湿+光照四合一 / 4.0m & 6.0m 高精度温湿度"]
         Cams["📹 10路海康 DS-2CD1245-LA 400万 PoE 枪机<br>(Cat5e STP · H.265主码流 + 720p/5fps子码流)"]
         Door["🚪 正门 PoE 电磁门禁 (DOOR-GATE-01)<br>(280KG五线锁 + 12V PoE分离器 + NC出门按钮)"]
     end

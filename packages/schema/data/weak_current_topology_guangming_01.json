@@ -145,7 +145,7 @@
       "sensors": [
         { "slave_id": 2, "name": "1.0m 冠层四合一", "spec": "CO2 / 温湿度 / 光照" },
         { "slave_id": 3, "name": "4.0m 中层温湿度", "spec": "高精度 ±0.2℃" },
-        { "slave_id": 4, "name": "7.5m 顶层温湿度", "spec": "高精度 ±0.2℃" }
+        { "slave_id": 4, "name": "6.0m 顶层温湿度", "spec": "高精度 ±0.2℃" }
       ]
     }
   ],
