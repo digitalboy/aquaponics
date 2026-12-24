@@ -389,10 +389,20 @@ export async function syncSightingsToFeishuAttendance(
     const ackKey = `attendance_punch_ack:${siteId}:${info.dateStr}:${openId}:${win.punchType}`;
     if (seenKeys.has(ackKey)) continue;
 
+    const isOutPunch = win.punchType === "am_out" || win.punchType === "pm_out";
+    const isGateCam = GATE_CAMERA_IDS.has(item.camId);
+    const recordId = `att_${info.dateStr.replace(/-/g, "")}_${openId.slice(-8)}_${win.punchType}`;
+
     const prev = await getAlertState(env.VIDEO_DB, ackKey);
-    if (prev?.status === "ok") {
-      seenKeys.add(ackKey);
-      continue;
+    const isAlreadyAcked = prev?.status === "ok";
+    if (isAlreadyAcked) {
+      // 2026-12-24 经验教训（方案B）：
+      // 下班窗口(±10m)若此前已由室内全景（如鱼池全景）或更早的门禁抓拍写入，
+      // 当员工后续在门禁相机有更晚的有效离厂识别时，允许静默覆盖更新 punch_at 与 cam_id（不重复发卡片）。
+      if (!isOutPunch || !isGateCam) {
+        seenKeys.add(ackKey);
+        continue;
+      }
     }
 
     // 防误判 1：若员工当前半天/全天已在 attendance_leaves 登记休息或请假，静默拦截，禁止误触发打卡卡片
@@ -408,7 +418,6 @@ export async function syncSightingsToFeishuAttendance(
     if (activeLeave) continue;
 
     // 防误判 2：门禁相机高置信度（>= 0.43）单帧直通；否则需 10 分钟内累计 >= 2 次（>= 0.32）双确认
-    const isGateCam = GATE_CAMERA_IDS.has(item.camId);
     let confirmedPunchAtUtc = item.detectedAtUtc;
     let confirmedSimilarity = item.similarity;
 
@@ -428,8 +437,11 @@ export async function syncSightingsToFeishuAttendance(
 
       const count = recentRows?.length ?? 0;
       if (count < MULTI_FRAME_MIN_COUNT) continue;
-      // 窗口内取最早一次有效识别时间，避免双确认延迟吃掉员工早到记录
-      if (recentRows && recentRows[0]?.detected_at) {
+      // 2026-12-24 Bug 修复：
+      // - 上班打卡（am_in / pm_in）：窗口内取最早一次有效识别时间，避免双确认延迟吃掉员工早到记录；
+      // - 下班打卡（am_out / pm_out）：必须取当前触发时间（item.detectedAtUtc），
+      //   绝不可往前倒推 10 分钟，否则 11:22 触发的 am_out 会被错写成 11:12（越出 11:20~11:40 窗口）。
+      if (!isOutPunch && recentRows && recentRows[0]?.detected_at) {
         confirmedPunchAtUtc = recentRows[0].detected_at;
       }
       confirmedSimilarity = Math.max(
@@ -441,7 +453,55 @@ export async function syncSightingsToFeishuAttendance(
     seenKeys.add(ackKey);
     const confirmedInfo = toCstInfo(confirmedPunchAtUtc);
 
-    const recordId = `att_${info.dateStr.replace(/-/g, "")}_${openId.slice(-8)}_${win.punchType}`;
+    if (isAlreadyAcked) {
+      // 已打卡过的下班窗口，仅在门禁相机有更新的离厂记录且原记录非人工补录时静默校正
+      const existing = await env.VIDEO_DB.prepare(
+        `SELECT punch_at, cam_id, punch_source FROM attendance_records WHERE record_id = ?1 LIMIT 1`,
+      )
+        .bind(recordId)
+        .first<{ punch_at: string; cam_id: string | null; punch_source: string | null }>();
+      if (!existing || existing.punch_source === "manual_makeup") {
+        continue;
+      }
+      const existingMs = Date.parse(existing.punch_at);
+      const confirmedMs = Date.parse(confirmedPunchAtUtc);
+      const existingIsGate = existing.cam_id ? GATE_CAMERA_IDS.has(existing.cam_id) : false;
+      const shouldReplace =
+        (!existingIsGate && Number.isFinite(confirmedMs)) ||
+        (Number.isFinite(existingMs) && Number.isFinite(confirmedMs) && confirmedMs > existingMs);
+      if (!shouldReplace) continue;
+
+      await env.VIDEO_DB.prepare(
+        `UPDATE attendance_records
+         SET punch_at = ?1,
+             cam_id = ?2,
+             note = ?3,
+             updated_at = ?4
+         WHERE record_id = ?5 AND punch_source != 'manual_makeup'`,
+      )
+        .bind(
+          confirmedPunchAtUtc,
+          item.camId,
+          `摄像头无感刷脸（门禁校正，相似度 ${Math.round(confirmedSimilarity * 100)}%）`,
+          now,
+          recordId,
+        )
+        .run();
+
+      await upsertAlertState(env.VIDEO_DB, {
+        alertKey: ackKey,
+        siteId,
+        alertType: "attendance_punch_ack",
+        status: "ok",
+        lastTriggeredAt: prev?.last_triggered_at ?? now,
+        lastNotifiedAt: prev?.last_notified_at ?? now,
+        lastResolvedAt: now,
+        lastMessage: `${cfg.name} ${win.label} ${confirmedInfo.hhmm}`,
+        updatedAt: now,
+      });
+      continue;
+    }
+
     await env.VIDEO_DB.prepare(
       `INSERT OR IGNORE INTO attendance_records
          (record_id, site_id, person_id, person_name, work_date, punch_type, punch_at, cam_id,
