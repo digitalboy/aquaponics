@@ -579,7 +579,7 @@ async function buildPunchRestBalanceLines(
     const baseRestDays = Math.max(0, Number.isFinite(monthlyRestDays) ? monthlyRestDays : 4);
     const baseRestHours = Math.round(baseRestDays * 8 * 10) / 10;
 
-    const [balRow, monthLeavesRes, compUsedRes] = await Promise.all([
+    const [balRow, monthLeavesRes, compUsedRes, monthOtRes] = await Promise.all([
       db
         .prepare(
           `SELECT COALESCE(SUM(delta_hours), 0) AS total_delta,
@@ -609,7 +609,37 @@ async function buildPunchRestBalanceLines(
         )
         .bind(siteId, personId, monthStart)
         .first<{ used_hours: number }>(),
+      db
+        .prepare(
+          `SELECT work_date, punch_type, punch_at
+           FROM attendance_records
+           WHERE site_id = ?1 AND person_id = ?2
+             AND work_date >= ?3 AND work_date <= ?4
+             AND punch_type IN ('overtime_in', 'overtime_out')
+           ORDER BY work_date ASC, punch_at ASC`,
+        )
+        .bind(siteId, personId, monthStart, monthEnd)
+        .all<{ work_date: string; punch_type: string; punch_at: string }>(),
     ]);
+
+    // 2026-12-29 经验备注：统计本月已登记的成对加班记录（overtime_in ~ overtime_out），
+    // 不限定晚间（也可能发生在早上或中午），仅作透明展示，不提前修改往期月结可调休余额。
+    let monthOvertimeMs = 0;
+    const openOtByDate = new Map<string, number>();
+    for (const r of monthOtRes.results ?? []) {
+      const tMs = Date.parse(r.punch_at);
+      if (!Number.isFinite(tMs)) continue;
+      if (r.punch_type === "overtime_in") {
+        openOtByDate.set(r.work_date, tMs);
+      } else if (r.punch_type === "overtime_out") {
+        const startMs = openOtByDate.get(r.work_date);
+        if (startMs !== undefined && tMs > startMs) {
+          monthOvertimeMs += tMs - startMs;
+          openOtByDate.delete(r.work_date);
+        }
+      }
+    }
+    const monthOvertimeHours = Math.round((monthOvertimeMs / 3_600_000) * 10) / 10;
 
     const rawConfirmedDelta = Number(balRow?.total_delta ?? 0);
     const compUsedSinceCurrentMonth = Number(compUsedRes?.used_hours ?? 0);
@@ -662,6 +692,14 @@ async function buildPunchRestBalanceLines(
       lines.push(
         `- **本月休息额度**：本月基础可休 ${baseRestDays} 天，已休 **${formatHoursAsDaysAndHours(usedBaseHours)}**，还剩 **${formatHoursAsDaysAndHours(remainBase)}**`,
       );
+    }
+
+    if (monthOvertimeHours > 0) {
+      const otDisplay =
+        monthOvertimeHours >= 8
+          ? `**${formatHoursAsDaysAndHours(monthOvertimeHours)}**（共 ${monthOvertimeHours} 小时，月底统一并入可调休余额）`
+          : `**${monthOvertimeHours} 小时**（月底统一并入可调休余额）`;
+      lines.push(`- **本月累计加班**：${otDisplay}`);
     }
 
     return lines;
