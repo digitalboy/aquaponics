@@ -108,7 +108,10 @@ export async function ensureFactoryCalendarDay(
 export function formatCalendarDayBadge(day: FactoryCalendarDay): string {
   switch (day.day_type) {
     case "statutory_holiday":
-      return `法定假期·${day.holiday_name || "公众假日"}${day.wage_multiplier === 3 ? "(3倍)" : "(2倍调休)"}`;
+      // 2026-12-29 合规口径：厂区晚间/节假日弹性出勤统一按调休结余管理，界面文案不显示“3倍/2倍”等容易引发加班费误解的字样
+      return day.wage_multiplier === 3
+        ? `法定假期·${day.holiday_name || "公众假日"}`
+        : `假期调休·${day.holiday_name || "公众假日"}`;
     case "adjusted_workday":
       return `调休补班(${day.holiday_name || "工作日"})`;
     case "rest_sunday":
